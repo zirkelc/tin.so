@@ -50,6 +50,8 @@ const LINK_ERROR_TIME = 6_000;
 
 type ToastKind = "copy" | "save" | "link" | "done" | "error";
 type Toast = { message: string; kind: ToastKind; id: number };
+// An export that runs, or its result
+type ExportStatus = { busy: true; message: string; id: number } | (Toast & { busy?: false });
 
 const TOAST_ICONS: Record<ToastKind, ComponentType> = {
   copy: CopyIcon,
@@ -119,6 +121,18 @@ export function App() {
     clearTimeout(toastTimer.current);
     setToast((current) => ({ message, kind, id: (current?.id ?? 0) + 1 }));
     toastTimer.current = setTimeout(() => setToast(undefined), time);
+  }, []);
+  // The export shows its progress and its result over the image, not in a toast
+  const [exportStatus, setExportStatus] = useState<ExportStatus>();
+  const exportTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const startExport = useCallback((message: string) => {
+    clearTimeout(exportTimer.current);
+    setExportStatus((current) => ({ busy: true, message, id: (current?.id ?? 0) + 1 }));
+  }, []);
+  const endExport = useCallback((message: string, kind: ToastKind) => {
+    clearTimeout(exportTimer.current);
+    setExportStatus((current) => ({ message, kind, id: (current?.id ?? 0) + 1 }));
+    exportTimer.current = setTimeout(() => setExportStatus(undefined), TOAST_TIME);
   }, []);
   // The window that the pointer is on in the list of windows
   const [hovered, setHovered] = useState<number>();
@@ -279,12 +293,13 @@ export function App() {
   const exportImage = async (format: ImageFormat) => {
     const spec = withoutMissingParts(specRef.current);
     const name = specRef.current.windows[0]?.panes[0]?.title?.replace(/\.[^.]+$/, "") ?? "code";
+    startExport(`Exporting ${format.toUpperCase()}`);
     try {
       const { blob } = await renderImage(spec, format, scale, metadata);
       download(blob, `${name}.${format}`);
-      flash(`Saved ${name}.${format}`, "save");
+      endExport(`Saved ${name}.${format}`, "save");
     } catch {
-      flash("Could not export the image", "error");
+      endExport("Could not export the image", "error");
     }
   };
 
@@ -295,13 +310,14 @@ export function App() {
     const source = windowIndexes && scene ? windowsOnly(spec, scene, windowIndexes) : spec;
     // Safari needs the clipboard item to start in the click handler, so the blob is a promise
     const blob = renderImage(source, "png", scale, metadata).then((result) => result.blob);
+    startExport("Copying PNG");
     try {
       await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
       const count = windowIndexes?.length ?? 0;
       const what = count === 0 ? "PNG" : count === 1 ? "Window" : `${count} windows`;
-      flash(`${what} copied to clipboard`, "copy");
+      endExport(`${what} copied to clipboard`, "copy");
     } catch {
-      flash("Could not copy the image", "error");
+      endExport("Could not copy the image", "error");
     }
   };
 
@@ -436,6 +452,7 @@ export function App() {
       </aside>
       <main className="stage">
         <ToastMessage toast={toast} />
+        <ExportOverlay status={exportStatus} />
         <div className="toolbar">
           <a
             className="tool bordered"
@@ -555,6 +572,39 @@ export function App() {
           onRedo={redo}
         />
       </main>
+    </div>
+  );
+}
+
+/**
+ * A backdrop over the image while an export runs, with a bar that moves until the file is ready,
+ * and then the result. The export has no measure of its progress, so the bar shows only activity.
+ */
+function ExportOverlay(props: { status: ExportStatus | undefined }) {
+  const { status } = props;
+  const Icon = status && !status.busy && TOAST_ICONS[status.kind];
+  return (
+    <div
+      className="export-overlay"
+      role="status"
+      aria-label="Export"
+      data-open={status ? "" : undefined}
+      data-busy={status?.busy ? "" : undefined}
+      data-kind={status && !status.busy ? status.kind : undefined}
+    >
+      {status && (
+        <div className="export-card" key={status.id}>
+          <div className="export-message">
+            {Icon && <Icon />}
+            {status.busy ? `${status.message}…` : status.message}
+          </div>
+          {status.busy && (
+            <div className="export-bar" role="progressbar" aria-label={status.message}>
+              <span />
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -163,12 +163,12 @@ describe("export help", () => {
   });
 });
 
-describe("export toast", () => {
-  function toast() {
-    return page.getByRole("status", { name: "Notification" });
+describe("export status", () => {
+  function status() {
+    return page.getByRole("status", { name: "Export" });
   }
 
-  test("should show the file name after a save", async () => {
+  test("should show a progress bar over the image while the PNG renders", async () => {
     // Arrange
     await mountApp();
 
@@ -176,7 +176,19 @@ describe("export toast", () => {
     await page.getByRole("button", { name: "Save PNG", exact: true }).click();
 
     // Assert
-    await expect.element(toast(), EXPORT_WAIT).toHaveTextContent("Saved counter.png");
+    await expect.element(page.getByRole("progressbar", { name: "Exporting PNG" })).toBeVisible();
+  });
+
+  test("should show the file name after a save, without the progress bar", async () => {
+    // Arrange
+    await mountApp();
+
+    // Act
+    await page.getByRole("button", { name: "Save PNG", exact: true }).click();
+
+    // Assert
+    await expect.element(status(), EXPORT_WAIT).toHaveTextContent("Saved counter.png");
+    await expect.element(page.getByRole("progressbar")).not.toBeInTheDocument();
   });
 
   test("should show that the PNG is in the clipboard after a copy", async () => {
@@ -189,7 +201,7 @@ describe("export toast", () => {
     await exportAction("Copy image").click();
 
     // Assert
-    await expect.element(toast(), EXPORT_WAIT).toHaveTextContent("PNG copied to clipboard");
+    await expect.element(status(), EXPORT_WAIT).toHaveTextContent("PNG copied to clipboard");
   });
 
   test("should show an error when the copy fails", async () => {
@@ -202,7 +214,7 @@ describe("export toast", () => {
     await exportAction("Copy image").click();
 
     // Assert
-    await expect.element(toast(), EXPORT_WAIT).toHaveTextContent("Could not copy the image");
-    await expect.element(toast()).toHaveAttribute("data-kind", "error");
+    await expect.element(status(), EXPORT_WAIT).toHaveTextContent("Could not copy the image");
+    await expect.element(status()).toHaveAttribute("data-kind", "error");
   });
 });

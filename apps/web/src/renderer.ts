@@ -1,4 +1,5 @@
 import {
+  addPngMetadata,
   createImageMetadata,
   type Font,
   initPng,
@@ -11,6 +12,7 @@ import {
 } from "@tin.so/core";
 import wasmUrl from "@resvg/resvg-wasm/index_bg.wasm?url";
 import { cached } from "./cache.ts";
+import type { PngRequest, PngResponse } from "./png-worker.ts";
 
 export type ImageFormat = "png" | "svg";
 
@@ -113,8 +115,8 @@ export async function renderImage(
     };
   }
 
-  await initPng(() => fetch(wasmUrl));
-  const png = await svgToPng(toSvg(scene), fonts.values(), { scale, metadata });
+  const raster = await rasterize({ svg: toSvg(scene), fonts: [...fonts.values()], scale });
+  const png = metadata ? await addPngMetadata(raster, metadata) : raster;
   return {
     blob: new Blob([png as BlobPart], { type: "image/png" }),
     width: scene.width * scale,
@@ -129,4 +131,52 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(blob);
   });
+}
+
+let worker: Worker | undefined;
+let nextRequest = 0;
+const pending = new Map<
+  number,
+  { resolve: (png: Uint8Array) => void; reject: (error: Error) => void }
+>();
+
+function pngWorker(): Worker {
+  if (worker) return worker;
+  const created = new Worker(new URL("./png-worker.ts", import.meta.url), { type: "module" });
+  created.addEventListener("message", (event: MessageEvent<PngResponse>) => {
+    const request = pending.get(event.data.id);
+    pending.delete(event.data.id);
+    if (!request) return;
+    if ("png" in event.data) request.resolve(event.data.png);
+    else request.reject(new Error(event.data.error));
+  });
+  // A worker that does not load fails all its requests, and the next request starts a new one
+  created.addEventListener("error", () => {
+    for (const request of pending.values()) request.reject(new Error("The PNG worker failed"));
+    pending.clear();
+    created.terminate();
+    if (worker === created) worker = undefined;
+  });
+  worker = created;
+  return created;
+}
+
+/**
+ * Rasterizes the SVG in a worker, so that the page can show the progress of a long render. When
+ * the browser has no module workers or the worker fails, the main thread renders the PNG.
+ */
+async function rasterize(request: Omit<PngRequest, "id">): Promise<Uint8Array> {
+  if (typeof Worker !== "undefined") {
+    try {
+      return await new Promise<Uint8Array>((resolve, reject) => {
+        const id = nextRequest++;
+        pending.set(id, { resolve, reject });
+        pngWorker().postMessage({ ...request, id } satisfies PngRequest);
+      });
+    } catch {
+      // The main thread renders it below
+    }
+  }
+  await initPng(() => fetch(wasmUrl));
+  return svgToPng(request.svg, request.fonts, { scale: request.scale });
 }

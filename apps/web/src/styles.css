@@ -646,6 +646,98 @@ button.icon {
   white-space: nowrap;
 }
 
+/* Covers the image below the toolbar while an export runs, and shows its result */
+.export-overlay {
+  position: absolute;
+  inset: 56px 0 0;
+  z-index: 15;
+  display: grid;
+  place-items: center;
+  visibility: hidden;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  backdrop-filter: blur(3px);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 200ms ease-out,
+    visibility 0s linear 200ms;
+}
+
+.export-overlay[data-open] {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 120ms ease-out;
+}
+
+/* The image cannot change while it renders, so the backdrop takes the pointer */
+.export-overlay[data-busy] {
+  cursor: progress;
+  pointer-events: auto;
+}
+
+.export-card {
+  display: grid;
+  gap: 12px;
+  min-width: 240px;
+  padding: 16px 20px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--panel-raised);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.export-message {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.export-overlay[data-kind="error"] .export-card {
+  border-color: var(--error);
+}
+
+.export-overlay[data-kind="error"] .export-message svg {
+  color: var(--error);
+}
+
+.export-bar {
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+/* A segment that runs across the bar again and again. It uses transform only, so it moves also
+   while the page is busy. */
+.export-bar span {
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: var(--accent);
+  animation: export-bar 1.1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .export-bar span {
+    animation-duration: 3s;
+  }
+}
+
+@keyframes export-bar {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
 .toast-region[data-kind="error"] .toast {
   border-color: var(--error);
 }
