@@ -8,18 +8,27 @@ import wasmUrl from "@resvg/resvg-wasm/index_bg.wasm?url";
 
 export type PngRequest = { id: number; svg: string; fonts: Array<Uint8Array>; scale: number };
 
+// Loads resvg before the first export, so that the export does not wait for it
+export type PreloadRequest = { preload: true };
+
 export type PngResponse = { id: number; png: Uint8Array } | { id: number; error: string };
 
 let ready: Promise<void> | undefined;
 
-self.addEventListener("message", async (event: MessageEvent<PngRequest>) => {
+function loadResvg(): Promise<void> {
+  ready ??= initWasm(fetch(wasmUrl)).catch((error: unknown) => {
+    ready = undefined;
+    throw error;
+  });
+  return ready;
+}
+
+self.addEventListener("message", async (event: MessageEvent<PngRequest | PreloadRequest>) => {
+  // A failed preload loads again with the first export
+  if ("preload" in event.data) return void loadResvg().catch(() => {});
   const { id, svg, fonts, scale } = event.data;
   try {
-    ready ??= initWasm(fetch(wasmUrl)).catch((error: unknown) => {
-      ready = undefined;
-      throw error;
-    });
-    await ready;
+    await loadResvg();
     const resvg = new Resvg(svg, {
       fitTo: { mode: "zoom", value: scale },
       font: { fontBuffers: fonts },

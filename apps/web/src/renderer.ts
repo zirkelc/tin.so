@@ -12,7 +12,7 @@ import {
 } from "@tin.so/core";
 import wasmUrl from "@resvg/resvg-wasm/index_bg.wasm?url";
 import { cached } from "./cache.ts";
-import type { PngRequest, PngResponse } from "./png-worker.ts";
+import type { PngRequest, PngResponse, PreloadRequest } from "./png-worker.ts";
 
 export type ImageFormat = "png" | "svg";
 
@@ -159,6 +159,16 @@ function pngWorker(): Worker {
   });
   worker = created;
   return created;
+}
+
+/** Starts the PNG worker and loads resvg in it, so that the first export does not wait for them */
+export function preloadPngRenderer(): void {
+  if (typeof Worker === "undefined") return;
+  try {
+    pngWorker().postMessage({ preload: true } satisfies PreloadRequest);
+  } catch {
+    // The first export starts the worker again, or renders on the main thread
+  }
 }
 
 /**

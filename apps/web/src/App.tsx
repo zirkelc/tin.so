@@ -28,7 +28,13 @@ import {
 import { Dropdown } from "./menu.tsx";
 import { HelpTerm } from "./controls.tsx";
 import { type HoveredPopover, Preview, type Selection } from "./Preview.tsx";
-import { type ImageFormat, type Rendered, renderImage, renderPreview } from "./renderer.ts";
+import {
+  type ImageFormat,
+  preloadPngRenderer,
+  type Rendered,
+  renderImage,
+  renderPreview,
+} from "./renderer.ts";
 import {
   alignScene,
   canFitWindow,
@@ -253,6 +259,16 @@ export function App() {
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, [openSpec, update, flash]);
+
+  // The PNG renderer loads when the browser is idle, so that it does not slow down the first preview
+  useEffect(() => {
+    if (typeof requestIdleCallback === "undefined") {
+      const timer = setTimeout(preloadPngRenderer, 2_000);
+      return () => clearTimeout(timer);
+    }
+    const idle = requestIdleCallback(preloadPngRenderer, { timeout: 5_000 });
+    return () => cancelIdleCallback(idle);
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
