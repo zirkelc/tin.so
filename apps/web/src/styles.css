@@ -1045,7 +1045,8 @@ button.icon {
   inset: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  /* safe: an image that is larger than the stage starts at its edge, so that a scroll reaches all of it */
+  align-items: safe center;
   justify-content: safe center;
   gap: 16px;
   padding: 24px;

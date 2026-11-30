@@ -1811,6 +1811,43 @@ describe("zoom", () => {
     await expect.poll(() => window.tin.getSpec().windows[0]?.panes.length).toBe(2);
     await expect.poll(() => value.element().textContent, { timeout: 2_000 }).toBe(before);
   });
+
+  test("should scroll to the left edge of an image that is wider than the stage", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec({ windows: [{ panes: [{ title: "a.ts", code: "const a = 1;" }] }] });
+    const stage = document.querySelector<HTMLElement>(".preview")!;
+    const canvas = document.querySelector<HTMLElement>(".canvas")!;
+    for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Zoom in" }).click();
+    await expect.poll(() => canvas.offsetWidth > stage.clientWidth).toBe(true);
+
+    // Act
+    stage.scrollLeft = 0;
+
+    // Assert
+    const left = canvas.getBoundingClientRect().left - stage.getBoundingClientRect().left;
+    expect(left).toBe(24);
+  });
+
+  test("should keep the middle of the image in the middle of the stage after a zoom", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec({ windows: [{ panes: [{ title: "a.ts", code: "const a = 1;" }] }] });
+    const stage = document.querySelector<HTMLElement>(".preview")!;
+    const canvas = document.querySelector<HTMLElement>(".canvas")!;
+    const offset = () => {
+      const s = stage.getBoundingClientRect();
+      const c = canvas.getBoundingClientRect();
+      return Math.round(c.left + c.width / 2 - (s.left + stage.clientWidth / 2));
+    };
+
+    // Act
+    for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Zoom in" }).click();
+    await expect.poll(() => canvas.offsetWidth > stage.clientWidth).toBe(true);
+
+    // Assert
+    expect(Math.abs(offset()) <= 1).toBe(true);
+  });
 });
 
 describe("canvas pan", () => {

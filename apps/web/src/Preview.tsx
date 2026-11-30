@@ -20,6 +20,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -1872,6 +1873,30 @@ export function Preview(props: {
   }, [stage.width, stage.height]);
   // While a fit is pending, the new image shows at once at the zoom that fits it
   const zoom = userZoom ?? (fitNext.current ? fitZoom : (fitted ?? fitZoom));
+  // The point of the image at the middle of the stage, so that a zoom keeps it there. The image
+  // starts at the edge of the stage when it is larger, so a zoom alone would move the view.
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const viewCenter = useRef<{ x: number; y: number; zoom: number }>(undefined);
+  const readViewCenter = () => {
+    const stageElement = stageRef.current;
+    const canvas = canvasRef.current;
+    if (!stageElement || !canvas) return;
+    viewCenter.current = {
+      x: (stageElement.scrollLeft + stageElement.clientWidth / 2 - canvas.offsetLeft) / zoom,
+      y: (stageElement.scrollTop + stageElement.clientHeight / 2 - canvas.offsetTop) / zoom,
+      zoom,
+    };
+  };
+  useLayoutEffect(() => {
+    const stageElement = stageRef.current;
+    const canvas = canvasRef.current;
+    const center = viewCenter.current;
+    if (stageElement && canvas && center && center.zoom !== zoom) {
+      stageElement.scrollLeft = center.x * zoom + canvas.offsetLeft - stageElement.clientWidth / 2;
+      stageElement.scrollTop = center.y * zoom + canvas.offsetTop - stageElement.clientHeight / 2;
+    }
+    readViewCenter();
+  }, [zoom, rendered !== undefined]);
   const closeMenu = useCallback(() => setMenu(undefined), []);
   const popover = props.selected?.popover;
   const windows = props.selected && !popover ? props.selected.windows : [];
@@ -2150,6 +2175,7 @@ export function Preview(props: {
       <div
         ref={stageRef}
         className={["preview", props.stale && "stale", panClass].filter(Boolean).join(" ")}
+        onScroll={readViewCenter}
         onPointerDownCapture={panStart}
         onPointerDown={onBackgroundDown}
         onContextMenu={(event) => {
@@ -2160,7 +2186,11 @@ export function Preview(props: {
         }}
       >
         {rendered && (
-          <div className="canvas" style={{ width: width * zoom, height: height * zoom }}>
+          <div
+            ref={canvasRef}
+            className="canvas"
+            style={{ width: width * zoom, height: height * zoom }}
+          >
             <div
               ref={contentRef}
               className="canvas-content"
