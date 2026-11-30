@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.10.0](https://github.com/zirkelc/tin.so/compare/web-v1.9.0...web-v1.10.0) (2026-11-30)
+
+
+### Features
+
+* **web:** show the progress of an export over the image ([056ef6f](https://github.com/zirkelc/tin.so/commit/056ef6fdfdcddecac5fd7fdc3c3adeb99158270a))
+
+
+### Bug Fixes
+
+* **web:** keep highlights on format and undo a format as one step ([7d18ba3](https://github.com/zirkelc/tin.so/commit/7d18ba34d32e83f21e46915adc8f23d2ea4a7c1f))
+
 ## [1.9.0](https://github.com/zirkelc/tin.so/compare/web-v1.8.2...web-v1.9.0) (2026-11-27)
 
 
