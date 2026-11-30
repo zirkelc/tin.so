@@ -42,6 +42,11 @@ export function isTyping(target: EventTarget | null): boolean {
   );
 }
 
+/** true for a field with the code of a pane or a popover */
+export function isCodeField(target: EventTarget | null): boolean {
+  return target instanceof HTMLTextAreaElement && target.classList.contains("overlay-code");
+}
+
 /** The about dialog with the shortcuts, opened from the toolbar or with the ? key */
 export function AboutDialog(props: { open: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);

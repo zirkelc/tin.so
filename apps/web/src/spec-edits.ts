@@ -15,6 +15,20 @@ export type WindowInput = SpecInput["windows"][number];
 
 /** A new spec, or a function that makes it from the current spec when the change is applied */
 export type SpecUpdate = SpecInput | ((spec: SpecInput) => SpecInput);
+
+// The updates that are one undo step alone
+const OWN_STEPS = new WeakSet<(spec: SpecInput) => SpecInput>();
+
+/** Marks an update as one undo step alone, which quick changes before and after it do not join */
+export function asOwnStep(update: (spec: SpecInput) => SpecInput): SpecUpdate {
+  OWN_STEPS.add(update);
+  return update;
+}
+
+/** true when the update is one undo step alone */
+export function isOwnStep(update: SpecUpdate): boolean {
+  return typeof update === "function" && OWN_STEPS.has(update);
+}
 export type PaneInput = WindowInput["panes"][number];
 
 export function updateWindow(
@@ -475,10 +489,100 @@ export function paneLanguage(pane: PaneInput): string {
 
 /**
  * Sets the result of the formatter, which runs async. When the code changed while the formatter
- * ran, the pane keeps the new code, so that no typed text is lost.
+ * ran, the pane keeps the new code, so that no typed text is lost. The highlights, marks and
+ * popovers go to the lines that have their code after the format.
  */
 export function withFormattedCode(pane: PaneInput, input: string, formatted: string): PaneInput {
-  return pane.code === input ? withCode(pane, formatted) : pane;
+  if (pane.code !== input) return pane;
+  const span = formatSpans(input, formatted);
+  const newLines = formatted.split("\n");
+  // The first line of the span that has the text, else the first line of the span
+  const lineOf = (line: number, match: string | undefined) => {
+    const lines = span(line);
+    if (!lines) return undefined;
+    for (let to = lines.first; match && to <= lines.last; to++)
+      if (newLines[to - 1]?.includes(match)) return to;
+    return lines.first;
+  };
+  const moved = new Map<number, string | undefined>();
+  for (const [line, color] of highlightColors(pane.highlight ?? [])) {
+    const lines = span(line);
+    if (!lines) continue;
+    for (let to = lines.first; to <= lines.last; to++) moved.set(to, color);
+  }
+  return {
+    ...pane,
+    code: formatted,
+    highlight: highlightEntries(moved),
+    ...(pane.marks && {
+      marks: pane.marks.flatMap((mark) => {
+        const line = lineOf(mark.line, mark.match);
+        return line === undefined ? [] : [{ ...mark, line }];
+      }),
+    }),
+    ...(pane.annotations && {
+      annotations: pane.annotations.map((annotation) =>
+        annotation.line === undefined
+          ? annotation
+          : { ...annotation, line: lineOf(annotation.line, annotation.match) ?? 1 },
+      ),
+    }),
+  };
+}
+
+// A formatter changes white space, quotes, commas, semicolons and parentheses, but keeps the rest
+const FORMAT_ONLY = /[\s,;()]/;
+
+/** The characters of the code that a formatter keeps, each with its line */
+function keptCharacters(code: string): Array<{ char: string; line: number }> {
+  const chars: Array<{ char: string; line: number }> = [];
+  let line = 1;
+  for (const char of code) {
+    if (char === "\n") line++;
+    else if (!FORMAT_ONLY.test(char)) chars.push({ char: char === "'" ? '"' : char, line });
+  }
+  return chars;
+}
+
+/**
+ * The lines of the formatted code that hold the code of a line before the format. The kept
+ * characters of both are the same, except where the formatter changed more. There, a line gives
+ * undefined when none of its characters are in the same part at the start or the end.
+ */
+function formatSpans(
+  previous: string,
+  formatted: string,
+): (line: number) => { first: number; last: number } | undefined {
+  const before = keptCharacters(previous);
+  const after = keptCharacters(formatted);
+  let prefix = 0;
+  while (
+    prefix < before.length &&
+    prefix < after.length &&
+    before[prefix]!.char === after[prefix]!.char
+  )
+    prefix++;
+  let suffix = 0;
+  while (
+    suffix < before.length - prefix &&
+    suffix < after.length - prefix &&
+    before[before.length - 1 - suffix]!.char === after[after.length - 1 - suffix]!.char
+  )
+    suffix++;
+  const spans = new Map<number, { first: number; last: number }>();
+  before.forEach(({ line }, index) => {
+    const to =
+      index < prefix
+        ? after[index]
+        : index >= before.length - suffix
+          ? after[index - before.length + after.length]
+          : undefined;
+    if (!to) return;
+    const span = spans.get(line);
+    if (!span) spans.set(line, { first: to.line, last: to.line });
+    else span.last = Math.max(span.last, to.line);
+  });
+  return (line) => spans.get(line);
 }
 
 /**

@@ -43,8 +43,20 @@ export class SpecHistory {
     this.stepStart = undefined;
   }
 
-  /** Records a change. `now` is the time of the change in ms. */
-  change(spec: SpecInput, now: number): void {
+  /**
+   * Records a change. `now` is the time of the change in ms. A change with `ownStep` is one step
+   * alone, also when other changes come quickly before or after it, for example a format of the code
+   * just after the user typed it.
+   */
+  change(spec: SpecInput, now: number, options: { ownStep?: boolean } = {}): void {
+    if (options.ownStep) {
+      this.closeStep();
+      this.stepStart = this.current;
+      this.current = spec;
+      this.future = [];
+      this.closeStep();
+      return;
+    }
     if (this.stepStart === undefined || now - this.stepTime > STEP_GAP) {
       this.closeStep();
       this.stepStart = this.current;

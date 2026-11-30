@@ -207,6 +207,58 @@ describe("withFormattedCode", () => {
     expect(result.code).toBe("a = 1;");
   });
 
+  test("should move the highlights to the lines of their code when the format changes many lines", () => {
+    // Arrange
+    const input = [
+      "const message = {",
+      "  parts: [{",
+      "    type: 'text',",
+      "    meta: { openai: { cache: { mode: 'explicit' } } },",
+      "  }],",
+      "};",
+      "send({ options: { mode: 'explicit' } });",
+    ].join("\n");
+    const formatted = [
+      "const message = {",
+      "  parts: [",
+      "    {",
+      '      type: "text",',
+      "      meta: {",
+      '        openai: { cache: { mode: "explicit" } },',
+      "      },",
+      "    },",
+      "  ],",
+      "};",
+      'send({ options: { mode: "explicit" } });',
+    ].join("\n");
+    const pane = { code: input, highlight: [4, { lines: 7, color: "#2ea043" }] };
+
+    // Act
+    const result = withFormattedCode(pane, input, formatted);
+
+    // Assert
+    expect(result.highlight).toEqual([5, 6, 7, { lines: 11, color: "#2ea043" }]);
+  });
+
+  test("should move a popover and a mark to the lines of their code when the format changes many lines", () => {
+    // Arrange
+    const input = "const a = {\n  b: [{ c: 'x', d: { e: 'y' } }],\n};";
+    const formatted =
+      'const a = {\n  b: [\n    {\n      c: "x",\n      d: { e: "y" },\n    },\n  ],\n};';
+    const pane = {
+      code: input,
+      annotations: [{ line: 2, match: "c", code: "string" }],
+      marks: [{ line: 2, match: "e" }],
+    };
+
+    // Act
+    const result = withFormattedCode(pane, input, formatted);
+
+    // Assert
+    expect(result.annotations?.[0]?.line).toBe(4);
+    expect(result.marks).toEqual([{ line: 5, match: "e" }]);
+  });
+
   test("should keep the code that the user changed while the formatter ran", () => {
     // Arrange
     const pane = { code: "a=1\nb=2" };

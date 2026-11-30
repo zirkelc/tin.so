@@ -8,7 +8,7 @@ import {
   type SpecInput,
 } from "@tin.so/core";
 import { type ComponentType, useCallback, useEffect, useRef, useState } from "react";
-import { AboutDialog, isTyping } from "./about.tsx";
+import { AboutDialog, isCodeField, isTyping } from "./about.tsx";
 import { installApi, markApiReady } from "./api.ts";
 import { SpecHistory } from "./history.ts";
 import { JsonEditor, Settings, WindowEditor, WindowList } from "./editors.tsx";
@@ -34,6 +34,7 @@ import {
   canFitWindow,
   fitWindowToCode,
   followWindowSizes,
+  isOwnStep,
   isPositioned,
   type SpecUpdate,
   updateWindow,
@@ -190,7 +191,7 @@ export function App() {
   const update = useCallback(
     (change: SpecUpdate) => {
       const next = typeof change === "function" ? change(specRef.current) : change;
-      historyRef.current.change(next, performance.now());
+      historyRef.current.change(next, performance.now(), { ownStep: isOwnStep(change) });
       syncSteps();
       void showSpec(next).catch(() => {});
     },
@@ -229,9 +230,11 @@ export function App() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (isTyping(event.target)) return;
-      if (event.key === "?") setAbout(true);
-      // A text field keeps its own undo. Elsewhere the keys undo and redo changes of the image.
+      // A code field takes the undo of the image, because the editor also changes its code, for
+      // example with a format or an undo, and the undo of the field does not know these changes
+      if (isTyping(event.target) && !isCodeField(event.target)) return;
+      if (event.key === "?" && !isTyping(event.target)) setAbout(true);
+      // Other text fields keep their own undo. Elsewhere the keys undo and redo changes of the image.
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
       const key = event.key.toLowerCase();
       if (key === "z" || (key === "y" && event.ctrlKey)) {

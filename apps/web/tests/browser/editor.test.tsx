@@ -1549,6 +1549,42 @@ describe("undo", () => {
     await expect.element(page.getByRole("button", { name: "Redo" })).toBeEnabled();
   });
 
+  test("should bring back the code before a format with the keyboard in the code field", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec({ windows: [{ panes: [{ title: "a.ts", code: "old" }] }] });
+    await codeField(1).click();
+    await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
+    await userEvent.keyboard("const a='x'");
+    await expect.poll(() => window.tin.getSpec().windows[0]?.panes[0]?.code).toBe("const a='x'");
+    await userEvent.keyboard("{Shift>}{Alt>}f{/Alt}{/Shift}");
+    await expect.poll(() => window.tin.getSpec().windows[0]?.panes[0]?.code).toBe('const a = "x";');
+
+    // Act
+    await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
+
+    // Assert
+    await expect.element(codeField(1)).toHaveValue("const a='x'");
+  });
+
+  test("should bring back the code before a format with the undo button", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec({ windows: [{ panes: [{ title: "a.ts", code: "old" }] }] });
+    await codeField(1).click();
+    await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
+    await userEvent.keyboard("const a='x'");
+    await expect.poll(() => window.tin.getSpec().windows[0]?.panes[0]?.code).toBe("const a='x'");
+    await page.getByRole("button", { name: "Format the code (⇧⌥F)" }).click();
+    await expect.poll(() => window.tin.getSpec().windows[0]?.panes[0]?.code).toBe('const a = "x";');
+
+    // Act
+    await page.getByRole("button", { name: "Undo" }).click();
+
+    // Assert
+    await expect.element(codeField(1)).toHaveValue("const a='x'");
+  });
+
   test("should record no step for a theme that only showed as a preview", async () => {
     // Arrange
     await mountApp();

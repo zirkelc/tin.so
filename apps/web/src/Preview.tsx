@@ -82,6 +82,7 @@ import {
   copyWindows,
   pasteWindows,
   readCopiedWindows,
+  asOwnStep,
   removePopover,
   isDetached,
   removeWindows,
@@ -466,7 +467,13 @@ function CodeEditor(
   };
 
   const setFormatted = (input: string, formatted: string) =>
-    update((pane) => withFormattedCode(pane, input, formatted));
+    onChange(
+      asOwnStep((current) =>
+        updatePane(current, windowIndex, paneIndex, (pane) =>
+          withFormattedCode(pane, input, formatted),
+        ),
+      ),
+    );
 
   return (
     <>
@@ -1316,21 +1323,34 @@ export function formatPanes(
   windowIndexes: Array<number>,
   onChange: (update: SpecUpdate) => void,
 ) {
-  for (const windowIndex of windowIndexes) {
-    spec.windows[windowIndex]?.panes.forEach((pane, paneIndex) => {
+  const formats = windowIndexes.flatMap((windowIndex) =>
+    (spec.windows[windowIndex]?.panes ?? []).flatMap((pane, paneIndex) => {
       const language = paneLanguage(pane);
-      if (!canFormat(language)) return;
-      formatCode(pane.code, language, formatWidthOf(spec, scene, windowIndex, paneIndex)).then(
-        (code) =>
-          onChange((current) =>
-            updatePane(current, windowIndex, paneIndex, (next) =>
-              withFormattedCode(next, pane.code, code),
+      if (!canFormat(language)) return [];
+      return [
+        formatCode(pane.code, language, formatWidthOf(spec, scene, windowIndex, paneIndex)).then(
+          (code) => ({ windowIndex, paneIndex, input: pane.code, code }),
+          () => undefined,
+        ),
+      ];
+    }),
+  );
+  // All panes in one step, so that one undo brings back the code of all of them
+  void Promise.all(formats).then((results) => {
+    const formatted = results.filter((result) => result !== undefined);
+    if (formatted.length === 0) return;
+    onChange(
+      asOwnStep((current) =>
+        formatted.reduce(
+          (next, { windowIndex, paneIndex, input, code }) =>
+            updatePane(next, windowIndex, paneIndex, (pane) =>
+              withFormattedCode(pane, input, code),
             ),
-          ),
-        () => {},
-      );
-    });
-  }
+          current,
+        ),
+      ),
+    );
+  });
 }
 
 /** What the menus and the toolbar of the selected windows can do */
@@ -1604,7 +1624,14 @@ function codeItems(
           language,
           formatWidthOf(spec, scene, windowIndex, code.paneIndex),
         ).then(
-          (code) => update((next) => withFormattedCode(next, pane.code, code)),
+          (formatted) =>
+            onChange(
+              asOwnStep((current) =>
+                updatePane(current, windowIndex, code.paneIndex, (next) =>
+                  withFormattedCode(next, pane.code, formatted),
+                ),
+              ),
+            ),
           () => {},
         ),
     },

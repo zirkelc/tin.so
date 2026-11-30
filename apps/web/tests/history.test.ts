@@ -45,6 +45,22 @@ describe("SpecHistory", () => {
     expect(history.canUndo).toBe(false);
   });
 
+  test("should undo a change of its own step without the quick changes around it", () => {
+    // Arrange
+    const history = new SpecHistory(spec(64));
+    history.change(spec(60), 0);
+    history.change(spec(50), 100, { ownStep: true });
+    history.change(spec(40), 200);
+
+    // Act
+    const first = history.undo();
+    const second = history.undo();
+
+    // Assert
+    expect(first).toEqual(spec(50));
+    expect(second).toEqual(spec(60));
+  });
+
   test("should undo changes with a pause between them as separate steps", () => {
     // Arrange
     const history = new SpecHistory(spec(64));
