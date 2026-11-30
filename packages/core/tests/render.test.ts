@@ -865,6 +865,22 @@ describe("ambient backgrounds", () => {
     expect(svg.indexOf("ambient-blur)")).toBeLessThan(svg.indexOf("greeting"));
   });
 
+  test("should thicken the glyphs of the blurred copy with a stroke in their color, not with a filter", async () => {
+    // Act
+    const scene = await layout({ theme: "github", background: "ambient-blur", windows });
+    const svg = toSvg(scene);
+
+    // Assert
+    const copy = svg.slice(svg.indexOf('<g filter="url(#ambient-blur)">'), svg.indexOf("greeting"));
+    const texts = copy.match(/<text [^>]*>/g) ?? [];
+    expect(texts.length > 0).toBe(true);
+    for (const text of texts) {
+      const fill = text.match(/ fill="([^"]+)"/)![1];
+      expect(text).toContain(` stroke="${fill}"`);
+    }
+    expect(svg).not.toContain("feMorphology");
+  });
+
   test("should draw no blurred copy for the other backgrounds", async () => {
     // Act
     const scene = await layout({ theme: "github", windows });

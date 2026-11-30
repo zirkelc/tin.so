@@ -324,6 +324,19 @@ function renderPopover(
 
 // How much larger the blurred copy of the code is than the window, so that its colors reach out
 const AMBIENT_SCALE = 1.6;
+// How much thicker the glyphs of the blurred copy are, as a stroke on both sides of each outline
+const AMBIENT_STROKE = 8;
+
+/**
+ * Gives each filled shape a stroke in its fill color, so that it is thicker. A dilate filter does
+ * the same, but resvg needs much time for it at a large scale, and a stroke is almost free.
+ */
+function thicken(markup: string): string {
+  return markup.replace(
+    / fill="(#[0-9a-fA-F]{3,8}|rgba?\([^)"]*\))"/g,
+    ` fill="$1" stroke="$1" stroke-width="${AMBIENT_STROKE}" stroke-linejoin="round"`,
+  );
+}
 
 /**
  * Draws the code of each window again behind it: larger, with thicker glyphs, a strong blur and
@@ -338,7 +351,6 @@ function renderAmbientBlur(scene: Scene, defs: Array<string>, body: Array<string
       : "";
   defs.push(
     `<filter id="ambient-blur" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB">` +
-      `<feMorphology operator="dilate" radius="4"/>` +
       `<feGaussianBlur stdDeviation="${blur}"/>` +
       `<feColorMatrix type="saturate" values="1.8"/>` +
       pastel +
@@ -351,7 +363,7 @@ function renderAmbientBlur(scene: Scene, defs: Array<string>, body: Array<string
     const out: Array<string> = [];
     window.panes.forEach((pane, i) => renderPane(scene, pane, `ambient-${index}-${i}`, out));
     body.push(
-      `<g filter="url(#ambient-blur)"><g transform="translate(${cx} ${cy}) scale(${AMBIENT_SCALE}) translate(${-cx} ${-cy})">${out.join("")}</g></g>`,
+      `<g filter="url(#ambient-blur)"><g transform="translate(${cx} ${cy}) scale(${AMBIENT_SCALE}) translate(${-cx} ${-cy})">${thicken(out.join(""))}</g></g>`,
     );
   });
 }
