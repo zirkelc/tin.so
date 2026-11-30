@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.1](https://github.com/zirkelc/tin.so/compare/web-v1.11.0...web-v1.11.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **web:** let the stage scroll to the left edge of a zoomed image ([27a3bcb](https://github.com/zirkelc/tin.so/commit/27a3bcb01ab117f1daff600a64be036dd38360b4))
+
 ## [1.11.0](https://github.com/zirkelc/tin.so/compare/web-v1.10.0...web-v1.11.0) (2026-11-30)
 
 
