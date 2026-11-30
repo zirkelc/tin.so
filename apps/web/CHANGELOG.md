@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.11.0](https://github.com/zirkelc/tin.so/compare/web-v1.10.0...web-v1.11.0) (2026-11-30)
+
+
+### Features
+
+* **web:** tell why an export takes longer ([0467267](https://github.com/zirkelc/tin.so/commit/0467267c0cd4e3f17ae8a0d7722d6a00ca6b05b9))
+
+
+### Performance Improvements
+
+* **web:** load the PNG renderer before the first export ([09fbd5f](https://github.com/zirkelc/tin.so/commit/09fbd5f78a2033f303d95e81fe6aa73828cb1240))
+
 ## [1.10.0](https://github.com/zirkelc/tin.so/compare/web-v1.9.0...web-v1.10.0) (2026-11-30)
 
 

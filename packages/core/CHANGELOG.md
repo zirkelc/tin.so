@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.1](https://github.com/zirkelc/tin.so/compare/core-v1.6.0...core-v1.6.1) (2026-11-30)
+
+
+### Performance Improvements
+
+* **core:** draw the thick glyphs of the blurred background with a stroke ([1de2086](https://github.com/zirkelc/tin.so/commit/1de2086f8c9421feaa5241406e533b18421463d1))
+
 ## [1.6.0](https://github.com/zirkelc/tin.so/compare/core-v1.5.2...core-v1.6.0) (2026-11-27)
 
 
