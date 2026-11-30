@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.1](https://github.com/zirkelc/tin.so/compare/cli-v1.6.0...cli-v1.6.1) (2026-11-30)
+
+
+### Miscellaneous Chores
+
+* **cli:** Synchronize tin.so versions
+
 ## [1.6.0](https://github.com/zirkelc/tin.so/compare/cli-v1.5.2...cli-v1.6.0) (2026-11-27)
 
 
