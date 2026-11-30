@@ -179,6 +179,23 @@ describe("export status", () => {
     await expect.element(page.getByRole("progressbar", { name: "Exporting PNG" })).toBeVisible();
   });
 
+  test("should tell why the export of a blurred background takes longer", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec({
+      background: "ambient-blur",
+      windows: [{ panes: [{ title: "a.ts", code: "const a = 1;" }] }],
+    });
+
+    // Act
+    await page.getByRole("button", { name: "Save PNG", exact: true }).click();
+
+    // Assert
+    await expect
+      .element(page.getByText("The blurred background takes longer to render."))
+      .toBeInTheDocument();
+  });
+
   test("should show the file name after a save, without the progress bar", async () => {
     // Arrange
     await mountApp();

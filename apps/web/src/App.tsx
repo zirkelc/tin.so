@@ -51,7 +51,19 @@ const LINK_ERROR_TIME = 6_000;
 type ToastKind = "copy" | "save" | "link" | "done" | "error";
 type Toast = { message: string; kind: ToastKind; id: number };
 // An export that runs, or its result
-type ExportStatus = { busy: true; message: string; id: number } | (Toast & { busy?: false });
+type ExportStatus =
+  | { busy: true; message: string; hint: string; id: number }
+  | (Toast & { busy?: false });
+
+/** Why an export can take some time. The card shows it only when the export is not done soon. */
+function exportHint(spec: SpecInput, format: ImageFormat, scale: number): string {
+  const blur = spec.background === "ambient-blur";
+  const large = format === "png" && scale >= 4;
+  if (blur && large) return "The blurred background takes longer to render at 4x.";
+  if (blur) return "The blurred background takes longer to render.";
+  if (large) return "A 4x image takes longer to render.";
+  return "A large image takes longer to render.";
+}
 
 const TOAST_ICONS: Record<ToastKind, ComponentType> = {
   copy: CopyIcon,
@@ -125,9 +137,9 @@ export function App() {
   // The export shows its progress and its result over the image, not in a toast
   const [exportStatus, setExportStatus] = useState<ExportStatus>();
   const exportTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const startExport = useCallback((message: string) => {
+  const startExport = useCallback((message: string, hint: string) => {
     clearTimeout(exportTimer.current);
-    setExportStatus((current) => ({ busy: true, message, id: (current?.id ?? 0) + 1 }));
+    setExportStatus((current) => ({ busy: true, message, hint, id: (current?.id ?? 0) + 1 }));
   }, []);
   const endExport = useCallback((message: string, kind: ToastKind) => {
     clearTimeout(exportTimer.current);
@@ -293,7 +305,7 @@ export function App() {
   const exportImage = async (format: ImageFormat) => {
     const spec = withoutMissingParts(specRef.current);
     const name = specRef.current.windows[0]?.panes[0]?.title?.replace(/\.[^.]+$/, "") ?? "code";
-    startExport(`Exporting ${format.toUpperCase()}`);
+    startExport(`Exporting ${format.toUpperCase()}`, exportHint(spec, format, scale));
     try {
       const { blob } = await renderImage(spec, format, scale, metadata);
       download(blob, `${name}.${format}`);
@@ -310,7 +322,7 @@ export function App() {
     const source = windowIndexes && scene ? windowsOnly(spec, scene, windowIndexes) : spec;
     // Safari needs the clipboard item to start in the click handler, so the blob is a promise
     const blob = renderImage(source, "png", scale, metadata).then((result) => result.blob);
-    startExport("Copying PNG");
+    startExport("Copying PNG", exportHint(source, "png", scale));
     try {
       await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
       const count = windowIndexes?.length ?? 0;
@@ -599,9 +611,12 @@ function ExportOverlay(props: { status: ExportStatus | undefined }) {
             {status.busy ? `${status.message}…` : status.message}
           </div>
           {status.busy && (
-            <div className="export-bar" role="progressbar" aria-label={status.message}>
-              <span />
-            </div>
+            <>
+              <div className="export-bar" role="progressbar" aria-label={status.message}>
+                <span />
+              </div>
+              <p className="export-hint">{status.hint}</p>
+            </>
           )}
         </div>
       )}
