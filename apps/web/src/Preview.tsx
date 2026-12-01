@@ -111,7 +111,8 @@ import {
 // The preview shows the image larger than 1x, as a retina screen does, when there is space
 const MAX_ZOOM = 1.5;
 const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
-const EDITOR_PADDING = 16;
+// Space that formatted code keeps free at the right edge of its pane
+const FORMAT_MARGIN = 16;
 const STAGE_PADDING = 48;
 // The space below the image for its size and the button to add a window
 const FOOTER_HEIGHT = 56;
@@ -415,7 +416,8 @@ function CodeEditor(
   const style: CSSProperties = {
     left: pane.code.x + pane.gutter,
     top: pane.code.y + pane.codeTop,
-    width: Math.max(pane.code.width - pane.gutter - EDITOR_PADDING, text.cellWidth * 4),
+    // The image cuts off the code at the edge of the pane, so the field reaches that edge too
+    width: Math.max(pane.code.width - pane.gutter, text.cellWidth * 4),
     height: lineCount * text.lineHeight,
     ...gridText(scene, text),
   };
@@ -1312,7 +1314,7 @@ function formatWidthOf(
 ): number {
   const pane = scene.windows[windowIndex]?.panes[paneIndex];
   const columns = pane
-    ? Math.floor((pane.code.width - pane.gutter - EDITOR_PADDING) / scene.text.cellWidth)
+    ? Math.floor((pane.code.width - pane.gutter - FORMAT_MARGIN) / scene.text.cellWidth)
     : Infinity;
   return paneFormatWidth(columns, spec.aspectRatio);
 }

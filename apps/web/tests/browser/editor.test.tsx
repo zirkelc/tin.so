@@ -1461,6 +1461,39 @@ describe("pane sizes", () => {
     // Assert
     await expect.poll(() => page.getByText("300 px · 27%").elements().length).toBe(0);
   });
+
+  test("should let the code field reach the edge where the image cuts off the code", async () => {
+    // Arrange
+    await mountApp();
+    const long = "const result = await generateText({ model, tools, messages });";
+    const spec: SpecInput = {
+      windows: [
+        {
+          panes: [
+            { title: "a.ts", code: "const a = 1;", size: 300 },
+            { title: "b.ts", code: long, size: 300 },
+          ],
+        },
+      ],
+    };
+
+    // Act
+    await window.tin.setSpec(spec);
+
+    // Assert
+    const clipEdge = () => {
+      const svg = previewSvg();
+      const clip = svg?.querySelector("#pane-0-1 rect");
+      if (!svg || !clip) return undefined;
+      const bounds = svg.getBoundingClientRect();
+      const scale = bounds.width / svg.viewBox.baseVal.width;
+      const right = Number(clip.getAttribute("x")) + Number(clip.getAttribute("width"));
+      return Math.round(bounds.left + right * scale);
+    };
+    await expect.poll(clipEdge).toBeDefined();
+    const field = codeField(1, 2).element().getBoundingClientRect();
+    expect(Math.round(field.right)).toBe(clipEdge());
+  });
 });
 
 describe("format code", () => {
