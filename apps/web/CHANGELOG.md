@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.2](https://github.com/zirkelc/tin.so/compare/web-v1.11.1...web-v1.11.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* **web:** let a code selection reach the edge where the image cuts off the code ([805d02b](https://github.com/zirkelc/tin.so/commit/805d02b0f65f091c6a672f183b3df8a96cd2aff0))
+
 ## [1.11.1](https://github.com/zirkelc/tin.so/compare/web-v1.11.0...web-v1.11.1) (2026-11-30)
 
 
