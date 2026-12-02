@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.3](https://github.com/zirkelc/tin.so/compare/web-v1.11.2...web-v1.11.3) (2026-12-02)
+
+
+### Bug Fixes
+
+* **web:** return 404 for paths that have no file ([07b9462](https://github.com/zirkelc/tin.so/commit/07b94623fd6fbf901f6217721202ee7ff6f92739))
+
 ## [1.11.2](https://github.com/zirkelc/tin.so/compare/web-v1.11.1...web-v1.11.2) (2026-12-01)
 
 
