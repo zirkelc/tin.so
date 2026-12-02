@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.12.0](https://github.com/zirkelc/tin.so/compare/web-v1.11.3...web-v1.12.0) (2026-12-02)
+
+
+### Features
+
+* **web:** a page with a code image for each language and each theme ([187916e](https://github.com/zirkelc/tin.so/commit/187916eae82c9b07fff7697409de71294846ee5b))
+
 ## [1.11.3](https://github.com/zirkelc/tin.so/compare/web-v1.11.2...web-v1.11.3) (2026-12-02)
 
 
