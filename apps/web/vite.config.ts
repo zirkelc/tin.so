@@ -42,7 +42,12 @@ export default defineConfig(({ mode }) => {
     server: { port: 5_173 },
     build: {
       rollupOptions: {
-        input: { main: "index.html", privacy: "privacy.html", legal: "legal.html" },
+        input: {
+          main: "index.html",
+          privacy: "privacy.html",
+          legal: "legal.html",
+          notFound: "404.html",
+        },
       },
     },
     test: {

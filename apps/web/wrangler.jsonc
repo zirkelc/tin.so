@@ -14,6 +14,8 @@
   ],
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application",
+    // The editor keeps its state in the URL fragment and has no routes, so a path without a file
+    // is a 404. Requests of scanners to paths such as /admin then do not count as page views.
+    "not_found_handling": "404-page",
   },
 }
