@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vp dev",
-    "build": "vp build",
+    "build": "vp build && node scripts/generate-site-pages.ts",
     "preview": "vp preview",
     "deploy": "vp build && wrangler deploy",
     "test": "vp test",

@@ -473,6 +473,10 @@ export function App() {
               <p className="sidebar-hint">
                 Type in the image. Select code for colors and styles. Right-click code for
                 highlights and popovers.
+                <span className="sidebar-links">
+                  <a href="/languages/">Languages</a>
+                  <a href="/themes/">Themes</a>
+                </span>
               </p>
             </>
           )}

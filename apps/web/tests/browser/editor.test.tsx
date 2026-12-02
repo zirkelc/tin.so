@@ -1305,6 +1305,21 @@ describe("about dialog", () => {
   });
 });
 
+describe("site links", () => {
+  test("should link to the pages of the languages and the themes from the sidebar", async () => {
+    // Act
+    await mountApp();
+
+    // Assert
+    await expect
+      .element(page.getByRole("link", { name: "Languages" }))
+      .toHaveAttribute("href", "/languages/");
+    await expect
+      .element(page.getByRole("link", { name: "Themes" }))
+      .toHaveAttribute("href", "/themes/");
+  });
+});
+
 describe("examples", () => {
   function languageTrigger(pane: number) {
     const fields = [...document.querySelectorAll(".field.select")].filter(

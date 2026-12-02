@@ -361,6 +361,21 @@ h1 {
   font-size: 12px;
 }
 
+/* The pages of the site with a code image for each language and each theme */
+.sidebar-links {
+  display: flex;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.sidebar-links a {
+  color: var(--text-muted);
+}
+
+.sidebar-links a:hover {
+  color: var(--link-hover);
+}
+
 label {
   display: flex;
   flex-direction: column;
@@ -2527,4 +2542,44 @@ button.compact {
   height: 1px;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* The text of the page for browsers without JavaScript and for search engines that do not run it */
+.site-info {
+  max-width: 72ch;
+  margin: 0 auto;
+  padding: 64px 16px 80px;
+  color: var(--text-muted);
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.site-info h1 {
+  margin: 0 0 16px;
+  color: var(--text);
+  font-size: 28px;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.site-info h2 {
+  margin: 32px 0 8px;
+  color: var(--text);
+  font-size: 18px;
+}
+
+.site-info a {
+  color: var(--text);
+}
+
+.site-info a:hover {
+  color: var(--link-hover);
+}
+
+.site-info nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 32px;
+  font-size: 14px;
 }

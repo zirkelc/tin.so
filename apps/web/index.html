@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>tin.so · Beautiful code images for humans and agents</title>
+    <title>tin.so · Code screenshots and code images for humans and agents</title>
     <meta
       name="description"
       content="Beautiful code images for humans and agents, with several snippets in one image: split panes, stacked windows, popovers and 14 editor themes. A web editor for people, and a CLI and a skill for agents."
@@ -16,7 +16,10 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="tin.so" />
     <meta property="og:url" content="https://tin.so/" />
-    <meta property="og:title" content="tin.so · Beautiful code images for humans and agents" />
+    <meta
+      property="og:title"
+      content="tin.so · Code screenshots and code images for humans and agents"
+    />
     <meta
       property="og:description"
       content="Beautiful code images for humans and agents, with several snippets in one image: split panes, stacked windows, popovers and 14 editor themes. A web editor for people, and a CLI and a skill for agents."
@@ -29,15 +32,62 @@
       content='The tin.so logo and the headline "Beautiful code images. For humans and agents." above a code window with a SQL query and a Python script side by side'
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="tin.so · Beautiful code images for humans and agents" />
+    <meta
+      name="twitter:title"
+      content="tin.so · Code screenshots and code images for humans and agents"
+    />
     <meta
       name="twitter:description"
       content="Beautiful code images for humans and agents, with several snippets in one image: split panes, stacked windows, popovers and 14 editor themes. A web editor for people, and a CLI and a skill for agents."
     />
     <meta name="twitter:image" content="https://tin.so/og.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "tin.so",
+        "url": "https://tin.so/",
+        "description": "A web editor, a CLI and an agent skill that make images of code, with split panes, stacked windows, popovers, editor themes and gradient backgrounds.",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requires JavaScript",
+        "image": "https://tin.so/og.png",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "sameAs": ["https://github.com/zirkelc/tin.so", "https://www.npmjs.com/package/tin.so"]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <!-- The text of the page for browsers without JavaScript and for search engines that do not run it -->
+    <noscript>
+      <section class="site-info" aria-labelledby="site-info-title">
+        <h1 id="site-info-title">Code screenshots for humans and agents</h1>
+        <p>
+          tin.so makes images of code. Put several snippets in one image: split panes, stacked
+          windows and popovers that point to a word in the code. Pick an editor theme such as
+          GitHub, Dracula, Nord or Catppuccin, and a gradient background. Save a PNG or SVG, copy
+          the image, or share a link that opens it again. The image renders in your browser, with no
+          server and no account.
+        </p>
+        <h2>For agents and the command line</h2>
+        <p>
+          The <a href="https://www.npmjs.com/package/tin.so">tin CLI</a> makes the same images on
+          your machine: <code>npx tin.so main.ts</code>. The
+          <a href="https://github.com/zirkelc/tin.so/tree/main/skills/tin">agent skill</a> shows
+          coding agents such as Claude Code how to make a code image for a post, a doc or a pull
+          request.
+        </p>
+        <nav aria-label="More pages">
+          <a href="/languages/">Code images by language</a>
+          <a href="/themes/">Editor themes</a>
+          <a href="https://github.com/zirkelc/tin.so">GitHub</a>
+          <a href="/privacy">Privacy</a>
+          <a href="/legal">Legal notice</a>
+        </nav>
+        <p>The editor needs JavaScript.</p>
+      </section>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
     <!-- Cloudflare Web Analytics: no cookies and no local storage, see privacy.html -->
     <script
