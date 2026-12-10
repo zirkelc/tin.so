@@ -51,6 +51,19 @@ function windowRow(name: string) {
   return page.getByRole("button", { name, exact: true });
 }
 
+/** Waits until the element stops moving, because the zoom fits a new image first */
+async function untilStill(element: Element): Promise<void> {
+  let last = "";
+  await expect
+    .poll(() => {
+      const now = JSON.stringify(element.getBoundingClientRect());
+      const stable = now === last;
+      last = now;
+      return stable;
+    })
+    .toBe(true);
+}
+
 function windowCount(): number {
   return document.querySelectorAll(".window-row").length;
 }
@@ -3165,6 +3178,7 @@ describe("layers", () => {
     await expect.poll(() => document.querySelector(".handle-layer")).not.toBe(null);
     const element = document.querySelector<HTMLElement>(".handle-layer")!;
     const popover = document.querySelector<HTMLElement>(".handle-popover")!;
+    await untilStill(element);
     const { left, top } = element.getBoundingClientRect();
     const at = { clientX: left + 5, clientY: top + 5, button: 0, pointerId: 1, bubbles: true };
     element.dispatchEvent(new PointerEvent("pointerdown", at));
@@ -3196,6 +3210,7 @@ describe("layers", () => {
     });
     await expect.poll(() => document.querySelector(".handle-layer")).not.toBe(null);
     const element = document.querySelector<HTMLElement>(".handle-layer")!;
+    await untilStill(element);
     const { left, top } = element.getBoundingClientRect();
     const at = { clientX: left + 5, clientY: top + 5, button: 0, pointerId: 1, bubbles: true };
     element.dispatchEvent(new PointerEvent("pointerdown", at));
