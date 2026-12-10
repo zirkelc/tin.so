@@ -69,8 +69,10 @@ A spec is JSON with the image settings, its windows, the panes of each window, a
 
 | Level  | Fields                                                                                                                                                                                    |
 | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Image  | `theme`, `mode`, `background`, `backgroundOpacity`, `padding`, `font`, `lineNumbers`, `direction`, `gap`, `aspectRatio`, `width`, `height`, `windows`                                     |
+| Image  | `theme`, `mode`, `background`, `backgroundOpacity`, `padding`, `font`, `lineNumbers`, `direction`, `gap`, `aspectRatio`, `width`, `height`, `texts`, `images`, `windows`                  |
 | Window | `panes`, `split`, `titleBar`, `tabs`, `frame`, `controls`, `background`, `title`, `width`, `height`, `x`, `y`                                                                             |
+| Text   | `text`, `position`, `align`, `offset`, `x`, `y`, `font`, `size`, `weight`, `color`, `opacity`, `z`                                                                                        |
+| Image  | `src` (a data URL of an SVG, PNG or JPEG), `width`, `height`, `position`, `align`, `offset`, `x`, `y`, `opacity`, `z`                                                                     |
 | Pane   | `code`, `title`, `language`, `highlight`, `marks` (bold, italic, colors, highlighter fills), `annotations` (popovers, with an optional `background` and `padding`), `icon`, `lineNumbers` |
 
 The full spec, with a description, a default and the limits of each field, is the JSON Schema at [`https://tin.so/schema/v1.json`](https://tin.so/schema/v1.json). `specJsonSchema()` gives the same schema.

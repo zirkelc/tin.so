@@ -152,20 +152,6 @@ export const BackIcon = () => (
   </Glyph>
 );
 
-export const BringToFrontIcon = () => (
-  <Glyph>
-    <rect x="2" y="2" width="7" height="7" rx="1.5" strokeDasharray="2 1.6" />
-    <rect x="6" y="6" width="8" height="8" rx="1.5" fill="currentColor" fillOpacity="0.35" />
-  </Glyph>
-);
-
-export const SendToBackIcon = () => (
-  <Glyph>
-    <rect x="2" y="2" width="8" height="8" rx="1.5" fill="currentColor" fillOpacity="0.35" />
-    <rect x="7" y="7" width="7" height="7" rx="1.5" strokeDasharray="2 1.6" />
-  </Glyph>
-);
-
 export const AlignLeftIcon = () => (
   <Glyph>
     <path d="M2.5 1.5v13" />
@@ -266,4 +252,51 @@ export const XIcon = () => (
   <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
     <path d="M14.234 10.162 22.977 0h-2.072l-7.591 8.824L7.251 0H.258l9.168 13.343L.258 24H2.33l8.016-9.318L16.749 24h6.993zm-2.837 3.299-.929-1.329L3.076 1.56h3.182l5.965 8.532.929 1.329 7.754 11.09h-3.182z" />
   </svg>
+);
+
+export const TextIcon = () => (
+  <Glyph>
+    <path d="M3 4V3h10v1" />
+    <path d="M8 3v10" />
+    <path d="M6 13h4" />
+  </Glyph>
+);
+
+export const TextAlignLeftIcon = () => (
+  <Glyph>
+    <path d="M2.5 4h11" />
+    <path d="M2.5 8h7" />
+    <path d="M2.5 12h9" />
+  </Glyph>
+);
+
+export const TextAlignCenterIcon = () => (
+  <Glyph>
+    <path d="M2.5 4h11" />
+    <path d="M4.5 8h7" />
+    <path d="M3.5 12h9" />
+  </Glyph>
+);
+
+export const TextAlignRightIcon = () => (
+  <Glyph>
+    <path d="M2.5 4h11" />
+    <path d="M6.5 8h7" />
+    <path d="M4.5 12h9" />
+  </Glyph>
+);
+
+export const ImageIcon = () => (
+  <Glyph>
+    <rect x="2.5" y="3" width="11" height="10" rx="1.5" />
+    <circle cx="6" cy="6.5" r="1" />
+    <path d="m13.5 10.5-3-3-6 5.5" />
+  </Glyph>
+);
+
+export const WindowIcon = () => (
+  <Glyph>
+    <rect x="2" y="3" width="12" height="10" rx="1.5" />
+    <path d="M2 6h12" />
+  </Glyph>
 );

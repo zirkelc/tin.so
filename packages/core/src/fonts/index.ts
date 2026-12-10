@@ -7,6 +7,8 @@ export type FontFace = {
   file: string;
   /** Family name inside the font file, which resvg uses to match the face */
   family: string;
+  /** The advance of each ASCII character in font units, for the faces of a proportional font */
+  advances?: Record<string, number>;
 };
 
 export type FontMetrics = {
@@ -45,7 +47,24 @@ export const CODE_FONT_IDS = CODE_FONTS.map((font) => font.id);
 
 export const DEFAULT_CODE_FONT = "jetbrains-mono";
 
-export const UI_FONT = FONTS.find((font): font is UiFont => font.kind === "ui")!;
+/** The sans fonts: Inter for the user interface of the image, and both for the texts of an image */
+export const SANS_FONTS = FONTS.filter((font): font is UiFont => font.kind === "ui");
+
+export const UI_FONT = SANS_FONTS.find((font) => font.id === "inter")!;
+
+/** The value of a text font that takes the code font of the image */
+export const CODE_TEXT_FONT = "code";
+
+/** The fonts of the texts of an image: the sans fonts, and the code font of the image */
+export const TEXT_FONT_IDS = [...SANS_FONTS.map((font) => font.id), CODE_TEXT_FONT];
+
+export const DEFAULT_TEXT_FONT = "inter";
+
+export function getSansFont(id: string): UiFont {
+  const font = SANS_FONTS.find((font) => font.id === id);
+  if (!font) throw new Error(`Unknown font "${id}". Available fonts: ${TEXT_FONT_IDS.join(", ")}`);
+  return font;
+}
 
 export function getCodeFont(id: string): CodeFont {
   const font = CODE_FONTS.find((font) => font.id === id);
@@ -74,13 +93,37 @@ export function cssFontFamily(font: Font, face: FontFace): string {
   return `ci-${font.id}, ${face.family}`;
 }
 
-/** Width of a text in the UI font, for title layout. Characters outside of ASCII count as an "M". */
 /** The width of text in a code font, which gives each character the same advance */
 export function measureCodeText(text: string, fontSize: number, font: CodeFont): number {
   const { advance, unitsPerEm } = font.metrics;
   return (text.length * advance * fontSize) / unitsPerEm;
 }
 
+/**
+ * The face of a font nearest to a weight, without italic. On equal distance, the lighter face wins.
+ */
+export function nearestFace(font: Font, weight: number): FontFace {
+  return font.faces
+    .filter((face) => !face.italic)
+    .reduce((best, face) =>
+      Math.abs(face.weight - weight) < Math.abs(best.weight - weight) ? face : best,
+    );
+}
+
+/**
+ * The width of a text in a font at a weight. A proportional font measures each character with
+ * the advances of the face, and a character outside of ASCII counts as an "M".
+ */
+export function measureText(text: string, fontSize: number, font: Font, weight: number): number {
+  if (font.kind === "code") return measureCodeText(text, fontSize, font);
+  const { unitsPerEm } = font.metrics;
+  const advances = nearestFace(font, weight).advances ?? font.metrics.advances;
+  let width = 0;
+  for (const char of text) width += advances[char] ?? advances["M"]!;
+  return (width / unitsPerEm) * fontSize;
+}
+
+/** Width of a text in the UI font, for title layout. Characters outside of ASCII count as an "M". */
 export function measureUiText(text: string, fontSize: number): number {
   const { advances, unitsPerEm } = UI_FONT.metrics;
   let width = 0;

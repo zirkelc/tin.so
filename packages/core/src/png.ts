@@ -1,7 +1,8 @@
 import { initWasm, type InitInput, Resvg } from "@resvg/resvg-wasm";
-import { type FontLoader, UI_FONT } from "./fonts/index.ts";
+import type { FontLoader } from "./fonts/index.ts";
 import type { Scene } from "./layout.ts";
 import { addPngMetadata, type ImageMetadata } from "./metadata.ts";
+import { sceneFonts } from "./svg.ts";
 
 export type PngOptions = {
   /** Pixel ratio of the image. The default 2 matches a retina screen. */
@@ -31,7 +32,7 @@ export function initPng(load: () => InitInput | Promise<InitInput>): Promise<voi
 
 /** The font files that a scene uses, by their path relative to the fonts directory */
 export function sceneFontFiles(scene: Scene): Array<string> {
-  return [...scene.font.faces, ...UI_FONT.faces].map((face) => face.file);
+  return sceneFonts(scene).flatMap((font) => font.faces.map((face) => face.file));
 }
 
 export async function loadSceneFonts(

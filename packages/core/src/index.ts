@@ -8,6 +8,7 @@ export {
 export { BACKGROUNDS, type BackgroundPreset, themeBackground } from "./backgrounds.ts";
 export * from "./fonts/index.ts";
 export { isCssBackground } from "./gradient.ts";
+export { IMAGE_TYPES, imageSize, isImageSource, type ImageSize } from "./image.ts";
 export {
   AUTO_ICON,
   FILE_ICON,
@@ -55,6 +56,8 @@ export {
   type Rect,
   type Scene,
   type SpecWarning,
+  type ImageBox,
+  type TextBox,
   type TextMetrics,
   type WindowBox,
 } from "./layout.ts";
@@ -86,6 +89,14 @@ export {
   SPEC_LIMITS,
   SpecError,
   SpecSchema,
+  type ImageSpec,
+  LAYER_POSITIONS,
+  type LayerPosition,
+  TEXT_ALIGNS,
+  TEXT_LINE_HEIGHT,
+  TEXT_POSITIONS,
+  TEXT_WEIGHTS,
+  type TextSpec,
   type HighlightEntry,
   type MarkStyle,
   type PaneSpec,
@@ -93,5 +104,5 @@ export {
   type SpecInput,
   type WindowSpec,
 } from "./spec.ts";
-export { toSvg, type SvgOptions } from "./svg.ts";
+export { sceneFonts, toSvg, type SvgOptions } from "./svg.ts";
 export * from "./themes/index.ts";

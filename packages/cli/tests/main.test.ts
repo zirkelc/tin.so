@@ -1,10 +1,18 @@
 import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
-import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
-import { DEFAULT_THEME, readImageSpec, readLink, SPEC_SCHEMA_URL, THEME_IDS } from "@tin.so/core";
+import {
+  addPngMetadata,
+  createImageMetadata,
+  DEFAULT_THEME,
+  readImageSpec,
+  readLink,
+  SPEC_SCHEMA_URL,
+  THEME_IDS,
+} from "@tin.so/core";
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { type Io, main } from "../src/main.ts";
 
@@ -190,6 +198,147 @@ describe("render", () => {
     const spec = (await readLink(result.link)) as any;
     expect(spec.theme).toBe("dracula");
     expect(spec.backgroundOpacity).toBe(0);
+  });
+
+  test("should put the heading above the windows", async () => {
+    // Arrange
+    const io = createIo();
+
+    // Act
+    await main(["render", "main.ts", "--heading", "Lambdas", "--json"], io);
+
+    // Assert
+    const spec = (await readLink(JSON.parse(io.output()).link)) as any;
+    expect(spec.texts).toEqual([{ text: "Lambdas" }]);
+  });
+
+  test("should add the heading before the texts of a spec and keep the texts", async () => {
+    // Arrange
+    await writeFile(
+      join(cwd, "spec.json"),
+      JSON.stringify({
+        texts: [
+          { text: "tin.so", position: "bottom" },
+          { text: "Old", size: 48, weight: 700 },
+        ],
+        windows: [{ panes: [{ code: "x" }] }],
+      }),
+    );
+    const io = createIo();
+
+    // Act
+    await main(["render", "spec.json", "--heading", "Lambdas", "--json"], io);
+
+    // Assert
+    const spec = (await readLink(JSON.parse(io.output()).link)) as any;
+    expect(spec.texts).toEqual([
+      { text: "Lambdas" },
+      { text: "tin.so", position: "bottom" },
+      { text: "Old", size: 48, weight: 700 },
+    ]);
+  });
+
+  test("should add the heading before the texts of a spec without a text at the top", async () => {
+    // Arrange
+    await writeFile(
+      join(cwd, "spec.json"),
+      JSON.stringify({
+        texts: [{ text: "tin.so", position: "bottom" }],
+        windows: [{ panes: [{ code: "x" }] }],
+      }),
+    );
+    const io = createIo();
+
+    // Act
+    await main(["render", "spec.json", "--heading", "Lambdas", "--json"], io);
+
+    // Assert
+    const spec = (await readLink(JSON.parse(io.output()).link)) as any;
+    expect(spec.texts).toEqual([{ text: "Lambdas" }, { text: "tin.so", position: "bottom" }]);
+  });
+
+  test("should put the heading below the windows", async () => {
+    // Arrange
+    const io = createIo();
+
+    // Act
+    await main(
+      [
+        "render",
+        "main.ts",
+        "--heading",
+        "Lambdas",
+        "--heading-position",
+        "bottom-center",
+        "--json",
+      ],
+      io,
+    );
+
+    // Assert
+    const spec = (await readLink(JSON.parse(io.output()).link)) as any;
+    expect(spec.texts).toEqual([{ text: "Lambdas", position: "bottom" }]);
+  });
+
+  test("should add the heading below the windows before the texts of a spec", async () => {
+    // Arrange
+    await writeFile(
+      join(cwd, "spec.json"),
+      JSON.stringify({
+        texts: [{ text: "Title" }, { text: "tin.so", position: "bottom", size: 20 }],
+        windows: [{ panes: [{ code: "x" }] }],
+      }),
+    );
+    const io = createIo();
+
+    // Act
+    await main(
+      [
+        "render",
+        "spec.json",
+        "--heading",
+        "Lambdas",
+        "--heading-position",
+        "bottom-center",
+        "--json",
+      ],
+      io,
+    );
+
+    // Assert
+    const spec = (await readLink(JSON.parse(io.output()).link)) as any;
+    expect(spec.texts).toEqual([
+      { text: "Lambdas", position: "bottom" },
+      { text: "Title" },
+      { text: "tin.so", position: "bottom", size: 20 },
+    ]);
+  });
+
+  test("should put the heading at the bottom right of the windows", async () => {
+    // Arrange
+    const io = createIo();
+
+    // Act
+    await main(
+      ["render", "main.ts", "--heading", "Lambdas", "--heading-position", "bottom-right", "--json"],
+      io,
+    );
+
+    // Assert
+    const spec = (await readLink(JSON.parse(io.output()).link)) as any;
+    expect(spec.texts).toEqual([{ text: "Lambdas", position: "bottom", align: "right" }]);
+  });
+
+  test("should reject a heading position without a heading", async () => {
+    // Arrange
+    const io = createIo();
+
+    // Act
+    const code = await main(["render", "main.ts", "--heading-position", "bottom-center"], io);
+
+    // Assert
+    expect(code).toBe(1);
+    expect(io.errors()).toContain("--heading-position needs --heading");
   });
 
   test.each([
@@ -1385,5 +1534,245 @@ describe("colors", () => {
     expect(code).toBe(1);
     expect(io.errors().includes(ESC)).toBe(false);
     expect(io.errors()).toContain("--format (gif). Expected one of: png, svg.");
+  });
+});
+
+describe("images", () => {
+  const LOGO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>';
+  const LOGO_URL = `data:image/svg+xml;base64,${Buffer.from(LOGO_SVG).toString("base64")}`;
+
+  async function writeSpec(spec: Record<string, unknown>) {
+    await mkdir(join(cwd, "specs", "assets"), { recursive: true });
+    await writeFile(join(cwd, "specs", "assets", "logo.svg"), LOGO_SVG);
+    await writeFile(
+      join(cwd, "specs", "spec.json"),
+      JSON.stringify({ windows: [{ panes: [{ code: "x" }] }], ...spec }),
+    );
+  }
+
+  test("should read an image of a spec from a path next to the spec", async () => {
+    // Arrange
+    await writeSpec({ images: [{ src: "assets/logo.svg" }] });
+    const io = createIo();
+
+    // Act
+    const code = await main(["specs/spec.json", "--json"], io);
+
+    // Assert
+    expect(code).toBe(0);
+    const spec = (await readLink(JSON.parse(io.output()).link)) as any;
+    expect(spec.images).toEqual([{ src: LOGO_URL }]);
+  });
+
+  test("should not read an image path from the spec of a shared image", async () => {
+    // Arrange
+    await writeSpec({});
+    await main(["render", "main.ts", "--no-metadata", "-o", "plain.png"], createIo());
+    const spec = {
+      windows: [{ panes: [{ code: "x" }] }],
+      images: [{ src: join(cwd, "specs", "assets", "logo.svg") }],
+    };
+    const png = await addPngMetadata(
+      await readFile(join(cwd, "plain.png")),
+      await createImageMetadata(spec),
+    );
+    await writeFile(join(cwd, "shared.png"), png);
+    const io = createIo();
+
+    // Act
+    const code = await main(["shared.png", "-o", "new.png"], io);
+
+    // Assert
+    expect(code).toBe(1);
+    expect(io.errors()).toContain("images.0.src");
+  });
+
+  test("should put an image file above the windows", async () => {
+    // Arrange
+    await writeSpec({});
+    const io = createIo();
+
+    // Act
+    const code = await main(["main.ts", "--image", "specs/assets/logo.svg", "--json"], io);
+
+    // Assert
+    expect(code).toBe(0);
+    const spec = (await readLink(JSON.parse(io.output()).link)) as any;
+    expect(spec.images).toEqual([{ src: LOGO_URL }]);
+  });
+
+  test("should add an image file below the windows after the images of a spec", async () => {
+    // Arrange
+    await writeSpec({ images: [{ src: "assets/logo.svg", width: 80 }] });
+    const io = createIo();
+
+    // Act
+    const code = await main(
+      [
+        "specs/spec.json",
+        "--image",
+        "specs/assets/logo.svg",
+        "--image-position",
+        "bottom-center",
+        "--json",
+      ],
+      io,
+    );
+
+    // Assert
+    expect(code).toBe(0);
+    const spec = (await readLink(JSON.parse(io.output()).link)) as any;
+    expect(spec.images).toEqual([
+      { src: LOGO_URL, width: 80 },
+      { src: LOGO_URL, position: "bottom" },
+    ]);
+  });
+
+  test("should put an image file at the top left of the windows", async () => {
+    // Arrange
+    await writeSpec({});
+    const io = createIo();
+
+    // Act
+    const code = await main(
+      ["main.ts", "--image", "specs/assets/logo.svg", "--image-position", "top-left", "--json"],
+      io,
+    );
+
+    // Assert
+    expect(code).toBe(0);
+    const spec = (await readLink(JSON.parse(io.output()).link)) as any;
+    expect(spec.images).toEqual([{ src: LOGO_URL, align: "left" }]);
+  });
+
+  test("should give an image file a width", async () => {
+    // Arrange
+    await writeSpec({});
+    const io = createIo();
+
+    // Act
+    const code = await main(
+      ["main.ts", "--image", "specs/assets/logo.svg", "--image-width", "120", "--json"],
+      io,
+    );
+
+    // Assert
+    expect(code).toBe(0);
+    const spec = (await readLink(JSON.parse(io.output()).link)) as any;
+    expect(spec.images).toEqual([{ src: LOGO_URL, width: 120 }]);
+  });
+
+  test("should give an image file a width and a height", async () => {
+    // Arrange
+    await writeSpec({});
+    const io = createIo();
+
+    // Act
+    const code = await main(
+      [
+        "main.ts",
+        "--image",
+        "specs/assets/logo.svg",
+        "--image-width",
+        "120",
+        "--image-height",
+        "40",
+        "--json",
+      ],
+      io,
+    );
+
+    // Assert
+    expect(code).toBe(0);
+    const spec = (await readLink(JSON.parse(io.output()).link)) as any;
+    expect(spec.images).toEqual([{ src: LOGO_URL, width: 120, height: 40 }]);
+  });
+
+  test("should reject an image size without an image", async () => {
+    // Arrange
+    const io = createIo();
+
+    // Act
+    const code = await main(["main.ts", "--image-height", "40"], io);
+
+    // Assert
+    expect(code).toBe(1);
+    expect(io.errors()).toContain("--image-height needs --image");
+  });
+
+  test("should reject an image width that is not a number", async () => {
+    // Arrange
+    await writeSpec({});
+    const io = createIo();
+
+    // Act
+    const code = await main(
+      ["main.ts", "--image", "specs/assets/logo.svg", "--image-width", "wide"],
+      io,
+    );
+
+    // Assert
+    expect(code).toBe(1);
+    expect(io.errors()).toContain('--image-width must be a number, received "wide"');
+  });
+
+  test("should put an image file at the top center of the windows", async () => {
+    // Arrange
+    await writeSpec({});
+    const io = createIo();
+
+    // Act
+    const code = await main(
+      ["main.ts", "--image", "specs/assets/logo.svg", "--image-position", "top-center", "--json"],
+      io,
+    );
+
+    // Assert
+    expect(code).toBe(0);
+    const spec = (await readLink(JSON.parse(io.output()).link)) as any;
+    expect(spec.images).toEqual([{ src: LOGO_URL }]);
+  });
+
+  test("should reject a place without a side", async () => {
+    // Arrange
+    await writeSpec({});
+    const io = createIo();
+
+    // Act
+    const code = await main(
+      ["main.ts", "--image", "specs/assets/logo.svg", "--image-position", "top"],
+      io,
+    );
+
+    // Assert
+    expect(code).toBe(1);
+    expect(io.errors()).toContain("--image-position (top)");
+  });
+
+  test("should reject an image position without an image", async () => {
+    // Arrange
+    const io = createIo();
+
+    // Act
+    const code = await main(["main.ts", "--image-position", "bottom-center"], io);
+
+    // Assert
+    expect(code).toBe(1);
+    expect(io.errors()).toContain("--image-position needs --image");
+  });
+
+  test("should reject an image file that is not SVG, PNG or JPEG", async () => {
+    // Arrange
+    await writeSpec({ images: [{ src: "assets/logo.gif" }] });
+    const io = createIo();
+
+    // Act
+    const code = await main(["specs/spec.json"], io);
+
+    // Assert
+    expect(code).toBe(1);
+    expect(io.errors()).toBe(
+      "images.0.src: assets/logo.gif is not an SVG, PNG or JPEG file. Use a .svg, .png, .jpg or .jpeg file.\n",
+    );
   });
 });

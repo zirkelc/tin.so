@@ -48,9 +48,9 @@ Open [tin.so](https://tin.so), type or paste your code into the window, and save
 
 ### Arrange windows
 
-- Move and resize windows, panes and popovers with the mouse, with snapping to the center and to other windows.
-- Select several windows, then align or distribute them.
-- Change the order of overlapping windows, as in Figma.
+- Move and resize windows, panes and popovers with the mouse. A moved window, text or image and the edges of a resized window snap to the center of the image and to the edges and centers of the other windows, texts, images and popovers. While you move a window, a text or an image, lines show its distances in pixels to the four edges of the image.
+- Select several windows, then align or distribute them. Center one window, text or image in the image with the buttons in its toolbar.
+- Change the order of overlapping windows, texts and images, as in Figma.
 - Duplicate, copy and paste windows, also between browser tabs.
 - Fit a window to its code, or give all panes of a window the same size.
 - Zoom in and out, and move around a zoomed image with the hand tool.
@@ -63,7 +63,7 @@ Open [tin.so](https://tin.so), type or paste your code into the window, and save
 
 A popover points to a word in the code and looks like the hover card of an editor. Use it to show a type, a signature or a value next to the code that uses it.
 
-- Right-click a word and choose "Add popover".
+- Right-click a word and choose "Add popover". The popover adds no mark on the word: underline it with ⌘U when you want a line.
 - A popover has its own code and language.
 - A popover stays on its line when you edit the code.
 - Move a popover anywhere in the pane, or attach it to its line again.
@@ -75,8 +75,8 @@ A popover points to a word in the code and looks like the hover card of an edito
 </p>
 
 - Highlight lines, in the default color or in a color such as blue for a note or red for an error.
-- Bold, italic, underline, strikethrough and a wavy error line on any part of a line.
-- Text colors and highlighter fills from a palette, or any hex color.
+- Bold, italic, underline, strikethrough and a wavy error line on any part of a line. An underline or a strikethrough has one color over the whole part: the color of the mark, else the text color of the theme.
+- Text colors and highlighter fills from a palette, or any color from a color picker with a hue slider, RGB fields and an eyedropper.
 - Line numbers for all panes or for one pane.
 
 ### Themes
@@ -134,10 +134,24 @@ A popover points to a word in the code and looks like the hover card of an edito
 - Format the code with Prettier.
 - Edit the full spec as JSON.
 
+### Texts and images
+
+- Add a text, such as a title, and edit it directly in the image. Shift+Enter starts a new line.
+- Set the font (Inter, Geist or the code font), the size, the weight, the alignment and the color of a text, from the solid colors of the backgrounds or any color from the color picker.
+- Add an SVG, PNG or JPEG image, such as a logo, with the button, a drop or a paste. Resize it at its corner and set its opacity. Replace its file with a double-click on it or in its settings, and it keeps its place and its width or height. The other side follows the new file. A large PNG or JPEG gets smaller, so that the link can hold it.
+- Add a text or an image with the buttons below the image or from the right-click menu of the background. Drag texts and images anywhere. They snap to the center and to the other windows, texts, images and popovers.
+- Select windows, texts and images together with Shift-click or a box, then move, align, distribute or center them in the image as a group.
+- Duplicate, copy and paste, and remove texts and images, with the context menu or the shortcuts. The toolbar also has a remove button.
+- `--heading "Title"` in the CLI puts a title at the top of the image, and `--image logo.svg` adds an image file, with `--image-width` or `--image-height` for its size. `--heading-position` and `--image-position` put them in a row higher or lower than the windows in the image, at their left edge, center or right edge: `top-left`, `top-center`, `top-right`, `bottom-left`, `bottom-center` or `bottom-right`. A spec has `texts` and `images`: without `x` and `y`, a text or an image goes in a row higher or lower than the windows, and the image grows for it. Its `z` sets only what is in front where layers cover each other. In the CLI, an image can be a path to a file.
+
+### Layers
+
+- One list of all windows, texts and images, with the front layer at the top. Drag a row, or use its arrow buttons, to put a layer in front or behind. The context menu of a window, a text, an image or a selected group also has Bring to front, Bring forward, Send backward and Send to back. A spec keeps the order in the field `z`.
+- A selected window, text or image opens its settings in the list. A text has its text, font, weight, size, color, alignment and opacity there, and an image has its file, width, height and opacity. The popovers of a window are below it, and a popover is painted in front of its window. Of the windows after it, only a window that overlaps its window hides it.
+
 ### Export
 
 - Save a PNG (1x, 2x or 4x) or an SVG, or copy the image to the clipboard.
-- Copy an image of one window or of the selected windows.
 - The SVG contains the fonts, so it looks the same everywhere.
 - The image file holds its spec. Drop it into the editor to edit it again, or render it again with the CLI.
 
@@ -148,20 +162,22 @@ A popover points to a word in the code and looks like the hover card of an edito
 
 ### Keyboard shortcuts
 
-| Keys             | Action                                                                                      |
-| ---------------- | ------------------------------------------------------------------------------------------- |
-| ⌘B, ⌘I, ⌘U, ⌘⇧X  | Bold, italic, underline, strikethrough                                                      |
-| ⇧⌥F              | Format the code                                                                             |
-| ⌥-click          | Highlight a line                                                                            |
-| ⌘Z, ⇧⌘Z          | Undo and redo a change of the image. In a text field, they undo and redo the typing         |
-| ⌘A, Esc          | Select all windows, clear the selection                                                     |
-| ⌘D               | Duplicate the selected window                                                               |
-| ⌘C, ⌘V           | Copy and paste windows                                                                      |
-| ⌘], ⌘⇧], ⌘[, ⌘⇧[ | Bring the selected window forward or to front, or send it backward or to back (free layout) |
-| ⌫                | Remove the selected windows or popover                                                      |
-| V, H             | Select tool, hand tool                                                                      |
-| Space + drag     | Move around the image                                                                       |
-| ?                | Show all shortcuts                                                                          |
+| Keys             | Action                                                                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------ |
+| ⌘B, ⌘I, ⌘U, ⌘⇧X  | Bold, italic, underline, strikethrough                                                                             |
+| ⇧⌥F              | Format the code                                                                                                    |
+| ⌥-click          | Highlight a line                                                                                                   |
+| ⌘Z, ⇧⌘Z          | Undo and redo a change of the image. In a text field, they undo and redo the typing                                |
+| ⌘A, Esc          | Select all windows, texts and images, clear the selection                                                          |
+| Esc in a field   | Leave the code or title field. The window stays selected, so that the arrow keys move it                           |
+| ←, →, ↑, ↓       | Move the selection by 1 px, or by 10 px with Shift. Lines show its distances to the edges of the image             |
+| ⌘D               | Duplicate the selected window, text or image                                                                       |
+| ⌘C, ⌘V           | Copy and paste windows, texts and images. Paste an image file to add it as an image                                |
+| ⌘], ⌘⇧], ⌘[, ⌘⇧[ | Bring the selection forward or to front, or send it backward or to back. In a text field, the field keeps the keys |
+| ⌫                | Remove the selected windows, texts, images or popover                                                              |
+| V, H             | Select tool, hand tool                                                                                             |
+| Space + drag     | Move around the image                                                                                              |
+| ?                | Show all shortcuts                                                                                                 |
 
 ## CLI
 
@@ -214,7 +230,7 @@ tin link main.ts --open
 
 - Render several files in one image: one pane per file, or one window per file with `--windows`.
 - Pipe code from the clipboard or another command, and copy the image back with `--copy`.
-- Options set the theme, mode, font, background, padding, line numbers and aspect ratio.
+- Options set the theme, mode, font, background, padding, line numbers and aspect ratio, and add a heading (`--heading`) or an image such as a logo (`--image`).
 - The CLI prints the saved file and an editor link, or JSON with `--json`.
 - An error names the closest option, theme or font, and an invalid spec gives a list of all its problems.
 
@@ -297,6 +313,5 @@ TODO (not shown on GitHub)
 - VS Code extension: make a code image of the selected code, with the file name and the language of the editor.
 - PWA: install the web editor as an app, with offline use and the share target for code and images.
 - Hidden watermark: a weak pattern in the pixels of a PNG that marks it as made with tin.so (about 32 bits: a marker and a version, no user or image ID). Phase 1 survives JPEG at the same size (8×8 DCT blocks, repeated bits, a `tin detect` command and a check on drop in the editor), about 1 to 2 days. Phase 2 survives scaling, cropping and screenshots (a sync pattern or a scale search), about a week, with an open result. Risk: noise or banding in the smooth gradients and flat panels of code images. The privacy notice must mention it. A cheap alternative is an optional visible "tin.so" text in a corner.
-- Branding: upload a logo image and move it in the image, for example a company logo in a corner. The spec keeps its position and size.
 - Saved preferences: the web editor and the CLI keep the last theme, mode, background, font and other image settings as local state, so a user does not have to give them again. The editor keeps them in the browser storage (it keeps only the export format now). The CLI keeps them in a config file, for example `~/.config/tin/config.json`, with a command to show and reset them. A value in a spec or an option always comes first. Open question: does the CLI save the values of each run, or only the values that `tin config set` writes, so that the output of an agent does not change from one run to the next?
 -->

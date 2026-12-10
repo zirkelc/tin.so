@@ -32,6 +32,9 @@ const regular = (weight: number): Array<Face> => [
 ];
 const withItalic = (weight: number): Array<Face> => [...regular(weight), { weight, italic: true }];
 
+// The weights of the sans fonts, for the user interface and for the texts of an image
+const TEXT_WEIGHTS = [400, 500, 600, 700];
+
 // The default weight of each font
 const SOURCES: Array<FontSource> = [
   {
@@ -111,10 +114,15 @@ const SOURCES: Array<FontSource> = [
     kind: "ui",
     google: "Inter",
     licenseDir: "ofl/inter",
-    faces: [
-      { weight: 400, italic: false },
-      { weight: 500, italic: false },
-    ],
+    faces: TEXT_WEIGHTS.map((weight) => ({ weight, italic: false })),
+  },
+  {
+    id: "geist",
+    name: "Geist",
+    kind: "ui",
+    google: "Geist",
+    licenseDir: "ofl/geist",
+    faces: TEXT_WEIGHTS.map((weight) => ({ weight, italic: false })),
   },
 ];
 
@@ -186,12 +194,17 @@ function measure(buffer: Buffer, kind: "code" | "ui") {
     return { ...metrics, advance: font.glyphForCodePoint("0".codePointAt(0)!).advanceWidth };
   }
 
-  // Proportional UI fonts need an advance per character to measure titles
-  const advances: Record<string, number> = {};
+  return { ...metrics, advances: advances(buffer) };
+}
+
+// Proportional fonts need an advance per character to measure text. Each weight has its own.
+function advances(buffer: Buffer): Record<string, number> {
+  const font = fontkit.create(buffer) as fontkit.Font;
+  const result: Record<string, number> = {};
   for (let code = 32; code < 127; code++) {
-    advances[String.fromCodePoint(code)] = font.glyphForCodePoint(code).advanceWidth;
+    result[String.fromCodePoint(code)] = font.glyphForCodePoint(code).advanceWidth;
   }
-  return { ...metrics, advances };
+  return result;
 }
 
 async function main() {
@@ -221,7 +234,12 @@ async function main() {
         );
       const file = fileName(source.id, face);
       await writeFile(new URL(file, dir), buffer);
-      faces.push({ ...face, file: `${source.id}/${file}`, family: familyName(buffer) });
+      faces.push({
+        ...face,
+        file: `${source.id}/${file}`,
+        family: familyName(buffer),
+        ...(source.kind === "ui" && { advances: advances(buffer) }),
+      });
     }
     await writeFile(new URL("LICENSE.txt", dir), license);
 

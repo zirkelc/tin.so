@@ -46,6 +46,8 @@ Only `windows`, `panes` and `code` are required, but always add `"$schema"`. Lea
 | `gap`               | `24`             | px between the windows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `aspectRatio`       | none             | `"16:9"`, `"1.91:1"`, `"1:1"`, `"4:5"`, `"9:16"` and so on: the image grows in one direction, and the windows stay in the center                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `width`, `height`   | fit              | the image size in px; the image cuts off what is outside                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `texts`             | `[]`             | texts of the image, such as a title at the top of the image (see below)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `images`            | `[]`             | image layers, such as a logo: SVG, PNG or JPEG (see below)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 **Window** (each item of `windows`)
 
@@ -101,7 +103,63 @@ Use several marks on the same text to combine them, for example one with `"style
 | `marks`               | `[]`                | marks on the popover code; `line` counts the lines of the popover code                                                                                                                |
 | `background`          | raised window color | a hex color for the popover; without it, the popover is a little lighter than the window in dark mode and darker in light mode                                                        |
 
+**Places of texts and images.** Without `x` and `y`, `position` puts a layer in a row higher (`top`) or lower (`bottom`) than the windows that follow `direction` and `gap`. The layer does not cover the windows: the image grows for it, and the layers of one position stack in their order (the first top layer at the top edge, the first bottom layer nearest to the windows). `x` and `y` give a fixed place of the top left corner instead, and the image does not grow for it. `z` is a different thing: it sets which layer is in front where layers cover each other, for example a text with `x` and `y` on a window. A higher `z` is in front, and the default is 0 for windows, 1 for images and 2 for texts. A popover is painted in front of its window. Of the windows after it, only a window that overlaps its window hides it.
+
+**Text** (each item of `texts`): a title, a subtitle, a name or a handle.
+
+| Field      | Default  | What it does                                                                |
+| ---------- | -------- | --------------------------------------------------------------------------- |
+| `text`     | required | the text; `\n` starts a new line                                            |
+| `position` | `top`    | see the places above                                                        |
+| `align`    | `center` | `left`, `center` or `right`, at the edges of the windows                    |
+| `offset`   | `24`     | px to the windows or the next layer                                         |
+| `x`, `y`   | none     | a fixed place in px                                                         |
+| `font`     | `inter`  | `inter`, `geist`, or `code` for the code font of the image                  |
+| `size`     | `32`     | the font size in px, from 8 to 256                                          |
+| `weight`   | `600`    | `400`, `500`, `600` or `700`                                                |
+| `color`    | white    | a hex color; the default is white in dark mode and near black in light mode |
+| `opacity`  | `1`      | from `0` to `1`                                                             |
+| `z`        | `2`      | the layer order                                                             |
+
+**Image** (each item of `images`): a logo, an icon or a picture.
+
+| Field             | Default        | What it does                                                                                                                                                                                                         |
+| ----------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src`             | required       | a data URL in base64 (`data:image/svg+xml;base64,...`, PNG or JPEG), at most 200,000 characters. The CLI also takes a path to a file, relative to the spec file. A spec from the metadata of an image reads no files |
+| `width`, `height` | the image size | the size in px; with only one of them, the other follows the aspect ratio of the image                                                                                                                               |
+| `position`        | `top`          | see the places above                                                                                                                                                                                                 |
+| `align`, `offset` | `center`, `24` | as for a text                                                                                                                                                                                                        |
+| `x`, `y`          | none           | a fixed place in px                                                                                                                                                                                                  |
+| `opacity`         | `1`            | from `0` to `1`                                                                                                                                                                                                      |
+| `z`               | `1`            | the layer order                                                                                                                                                                                                      |
+
 ## Recipes
+
+**A title at the top of the image and a handle at the bottom**
+
+```json
+{
+  "aspectRatio": "16:9",
+  "texts": [
+    { "text": "Lambdas", "weight": 700 },
+    {
+      "text": "@tin_so",
+      "position": "bottom",
+      "font": "code",
+      "size": 14,
+      "weight": 400,
+      "opacity": 0.6
+    }
+  ],
+  "windows": [
+    { "panes": [{ "title": "main.ts", "code": "const add = (a: number, b: number) => a + b;" }] }
+  ]
+}
+```
+
+From the CLI, `--heading "Lambdas"` adds a title as a new text, also to a spec. `--image logo.svg` adds an image layer. `--heading-position` and `--image-position` take a place: `top-left`, `top-center`, `top-right`, `bottom-left`, `bottom-center` or `bottom-right`. The CLI turns a place into `position` and `align`.
+
+**A logo in a corner**: `"images": [{ "src": "./logo.svg", "x": 24, "y": 24, "height": 28 }]` with the CLI, which reads the file.
 
 **A type in a popover, as in an editor hover**
 

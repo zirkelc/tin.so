@@ -16,10 +16,10 @@ import {
   THEMES,
   themeBackground,
 } from "@tin.so/core";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BackgroundPicker, PreviewWindow, themePreview } from "./background-picker.tsx";
 import { Field, Segmented, Switch, ValueRow } from "./controls.tsx";
-import { ChevronIcon, CloseIcon, PlusIcon, SplitColumnIcon, SplitRowIcon } from "./icons.tsx";
+import { ChevronIcon, CloseIcon, SplitColumnIcon, SplitRowIcon } from "./icons.tsx";
 import { jsonTokens } from "./json-tokens.ts";
 import { registerRegularFaces } from "./renderer.ts";
 import { AUTO_LANGUAGE, iconOptions, LANGUAGE_OPTIONS } from "./options.tsx";
@@ -308,10 +308,6 @@ function PaneEditor(props: {
   canRemove: boolean;
   onChange: (pane: PaneInput) => void;
   onRemove: () => void;
-  /** The selected popover of this pane, by its index in the spec */
-  selectedPopover: number | undefined;
-  onSelectPopover: (index: number | undefined) => void;
-  onHoverPopover: (index: number | undefined) => void;
 }) {
   const { pane, onChange } = props;
   const language = paneLanguage(pane);
@@ -376,16 +372,6 @@ function PaneEditor(props: {
           }}
         />
       </div>
-      {(pane.annotations ?? []).length > 0 && (
-        <PopoverList
-          pane={pane}
-          paneIndex={props.index}
-          selected={props.selectedPopover}
-          onSelect={props.onSelectPopover}
-          onHover={props.onHoverPopover}
-          onChange={onChange}
-        />
-      )}
       {hidden.length > 0 && (
         <div className="notice">
           <span>
@@ -412,89 +398,6 @@ function PaneEditor(props: {
   );
 }
 
-/** The name of a window in the list: its title, or the file names of its panes */
-function windowName(window: WindowInput, index: number): string {
-  const titles = window.panes.flatMap((pane) => (pane.title ? [pane.title] : []));
-  return window.title || titles.join(", ") || `Window ${index + 1}`;
-}
-
-/**
- * All windows, also the windows that other windows hide in the image. A click selects a window,
- * and shift-click or ⌘-click adds it to the selection. The only selected window shows its settings.
- */
-export function WindowList(props: {
-  windows: Array<WindowInput>;
-  selected: Array<number>;
-  /** The window that shows its settings */
-  open: number | undefined;
-  /** Shift-click and ⌘-click add windows, and do not open their settings */
-  onSelect: (windows: Array<number>, added: boolean) => void;
-  onHover: (index: number | undefined) => void;
-  onAdd: () => void;
-  /** The settings of the open window */
-  children?: ReactNode;
-}) {
-  const { selected, open } = props;
-  return (
-    <section className="section">
-      <div className="section-header">
-        <h2 className="section-title">Windows</h2>
-        {selected.length > 1 && <span className="badge">{selected.length} selected</span>}
-        <button
-          type="button"
-          className="tool"
-          aria-label="Add window"
-          title="Add window"
-          onClick={props.onAdd}
-        >
-          <PlusIcon />
-        </button>
-      </div>
-      <ul className="window-list" onPointerLeave={() => props.onHover(undefined)}>
-        {props.windows.map((window, index) => {
-          const isSelected = selected.includes(index);
-          return (
-            <li key={index} className={isSelected ? "selected" : undefined}>
-              <button
-                type="button"
-                className="window-row"
-                aria-pressed={isSelected}
-                aria-expanded={open === index}
-                onPointerEnter={() => props.onHover(index)}
-                // Shift does not select the text of the list
-                onMouseDown={(event) => event.shiftKey && event.preventDefault()}
-                onClick={(event) => {
-                  if (event.shiftKey || event.metaKey || event.ctrlKey) {
-                    props.onSelect(
-                      isSelected ? selected.filter((i) => i !== index) : [...selected, index],
-                      true,
-                    );
-                  } else {
-                    // A click on the open window closes it
-                    props.onSelect(open === index ? [] : [index], false);
-                  }
-                }}
-              >
-                <ChevronIcon />
-                <span className="window-row-name">{windowName(window, index)}</span>
-                {window.panes.length > 1 && (
-                  <span className="window-row-meta">{window.panes.length} panes</span>
-                )}
-              </button>
-              {open === index && <div className="window-row-body">{props.children}</div>}
-            </li>
-          );
-        })}
-      </ul>
-      {selected.length > 1 && (
-        <p className="hint">
-          Drag one of them in the image to move all. The toolbar above them aligns them.
-        </p>
-      )}
-    </section>
-  );
-}
-
 /**
  * The settings of a window, in the list of windows. The code, highlights, styles and popovers are
  * edited in the image.
@@ -506,10 +409,6 @@ export function WindowEditor(props: {
   onChange: (window: WindowInput) => void;
   /** Fits the window and its panes to the code, or undefined when that changes nothing */
   fit: (() => void) | undefined;
-  /** The selected popover of this window, by the index of its pane and its index in the pane */
-  selectedPopover?: PopoverRef;
-  onSelectPopover: (popover: PopoverRef | undefined) => void;
-  onHoverPopover: (popover: PopoverRef | undefined) => void;
   /** true when the theme can show a window without its frame */
   frameless: boolean;
   /** The settings of this window that the image ignores */
@@ -653,17 +552,6 @@ export function WindowEditor(props: {
           onRemove={() =>
             onChange({ ...window, panes: window.panes.filter((_, i) => i !== index) })
           }
-          selectedPopover={
-            props.selectedPopover?.pane === index ? props.selectedPopover.annotation : undefined
-          }
-          onSelectPopover={(annotation) =>
-            props.onSelectPopover(
-              annotation === undefined ? undefined : { pane: index, annotation },
-            )
-          }
-          onHoverPopover={(annotation) =>
-            props.onHoverPopover(annotation === undefined ? undefined : { pane: index, annotation })
-          }
         />
       ))}
     </div>
@@ -679,7 +567,7 @@ export type PopoverRef = { pane: number; annotation: number };
  * The popovers of a pane, as the list of windows: a click on a row selects the popover and opens its
  * settings, and the pointer on a row highlights the popover in the image.
  */
-function PopoverList(props: {
+export function PopoverList(props: {
   pane: PaneInput;
   paneIndex: number;
   selected: number | undefined;

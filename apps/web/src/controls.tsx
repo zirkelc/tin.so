@@ -90,6 +90,54 @@ export function ValueRow(props: {
   );
 }
 
+/**
+ * A number input that keeps the typed text while it has the focus, so that a value can pass through
+ * values out of range on its way, such as 1 on the way to 16. A value in range changes the setting
+ * at once. When the field loses the focus or gets Enter, a value out of range goes to the nearest
+ * limit.
+ */
+export function NumberField(props: {
+  label: string;
+  title?: string;
+  className?: string;
+  value: number;
+  min: number;
+  max?: number;
+  onChange: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState<string>();
+  const inRange = (value: number) =>
+    value >= props.min && (props.max === undefined || value <= props.max);
+  const commit = () => {
+    if (draft === undefined) return;
+    setDraft(undefined);
+    const value = Number(draft);
+    if (draft.trim() === "" || !Number.isFinite(value)) return;
+    const clamped = Math.min(props.max ?? Infinity, Math.max(props.min, value));
+    if (clamped !== props.value) props.onChange(clamped);
+  };
+  return (
+    <input
+      aria-label={props.label}
+      title={props.title}
+      className={props.className}
+      type="number"
+      min={props.min}
+      max={props.max}
+      value={draft ?? props.value}
+      onChange={(event) => {
+        setDraft(event.target.value);
+        const value = Number(event.target.value);
+        if (event.target.value.trim() !== "" && inRange(value)) props.onChange(value);
+      }}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") commit();
+      }}
+    />
+  );
+}
+
 export function Field(props: { label: string; children: ReactNode }) {
   return (
     <label className="field">

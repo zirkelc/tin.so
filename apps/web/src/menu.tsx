@@ -49,7 +49,12 @@ export function ContextMenu(props: {
     if (focus) ref.current?.focus();
     const outside = (event: Event) =>
       !(event.target instanceof Node && ref.current?.contains(event.target)) && onClose();
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+    // The menu takes the Escape, so that the page does not also act on it
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      onClose();
+    };
     // The capture phase, because a drag in the image stops the pointerdown before it reaches the page
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("scroll", outside, true);

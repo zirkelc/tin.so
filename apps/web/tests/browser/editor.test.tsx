@@ -8,7 +8,7 @@ import {
   THEMES,
   UI_FONT,
 } from "@tin.so/core";
-import { afterEach, describe, expect, test } from "vite-plus/test";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { DEFAULT_SPEC } from "../../src/state.ts";
 import {
@@ -1979,6 +1979,30 @@ describe("canvas pan", () => {
 });
 
 describe("style panel", () => {
+  test("should give the selected code a custom text color", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec({
+      windows: [{ panes: [{ title: "a.ts", code: "const a = 1;" }] }],
+    });
+    await codeField(1).click();
+    await userEvent.keyboard(
+      "{Home}{Shift>}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{/Shift}",
+    );
+    const panel = page.getByRole("toolbar", { name: "Text style" });
+    await panel.getByRole("button", { name: "Text custom color" }).click();
+
+    // Act
+    await userEvent.fill(panel.getByRole("spinbutton", { name: "R" }), "0");
+    await userEvent.fill(panel.getByRole("spinbutton", { name: "G" }), "128");
+    await userEvent.fill(panel.getByRole("spinbutton", { name: "B" }), "255");
+
+    // Assert
+    await expect
+      .poll(() => window.tin.getSpec().windows[0]?.panes[0]?.marks)
+      .toEqual([{ line: 1, match: "const", occurrence: 1, color: "#0080ff" }]);
+  });
+
   test("should color and style the selected text", async () => {
     // Arrange
     await mountApp();
@@ -2442,5 +2466,723 @@ describe("highlight submenu preview", () => {
 
     // Assert
     await expect.poll(highlight).toEqual([]);
+  });
+});
+
+describe("texts", () => {
+  const ONE_WINDOW: SpecInput = { windows: [{ panes: [{ title: "a.ts", code: "const a = 1;" }] }] };
+
+  test("should add a title above the windows and edit it in the image", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(ONE_WINDOW);
+
+    // Act
+    await page.getByRole("button", { name: "Add text" }).click();
+    await expect.element(page.getByRole("textbox", { name: "Text 1" })).toHaveFocus();
+    await userEvent.keyboard("Lambdas");
+    await userEvent.keyboard("{Enter}");
+
+    // Assert
+    await expect
+      .poll(async () => (await specInUrl())?.texts?.map((text) => text.text))
+      .toEqual(["Lambdas"]);
+    await expect.poll(() => previewSvg()?.textContent?.includes("Lambdas")).toBe(true);
+  });
+
+  test("should center the selected text in the image with its toolbar", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec({
+      ...ONE_WINDOW,
+      width: 800,
+      height: 600,
+      texts: [{ text: "Lambdas", x: 10, y: 10 }],
+    });
+    await page.getByRole("button", { name: "Text 1: Lambdas" }).click();
+
+    // Act
+    await page
+      .getByRole("toolbar", { name: "Tools of text 1" })
+      .getByRole("button", { name: "Center vertically" })
+      .click();
+
+    // Assert
+    await expect.poll(async () => (await specInUrl())?.texts?.[0]?.y).toBe(280);
+  });
+
+  test("should remove the selected text with Backspace", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec({ ...ONE_WINDOW, texts: [{ text: "Lambdas" }] });
+    await page.getByRole("button", { name: "Text 1: Lambdas" }).click();
+
+    // Act
+    await userEvent.keyboard("{Backspace}");
+
+    // Assert
+    await expect.poll(async () => (await specInUrl())?.texts).toBeUndefined();
+  });
+});
+
+describe("layer settings", () => {
+  const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>';
+  const WIDE = '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="10"/>';
+  const SETTINGS: SpecInput = {
+    texts: [{ text: "Title", x: 10, y: 10 }],
+    images: [{ src: `data:image/svg+xml;base64,${btoa(SVG)}`, x: 200, y: 10, height: 20 }],
+    windows: [{ x: 100, y: 100, panes: [{ title: "a.ts", code: "const a = 1;" }] }],
+  };
+  const row = (name: string) =>
+    [...document.querySelectorAll<HTMLElement>(".layer-row")].find(
+      (item) => item.textContent === name,
+    )!;
+
+  test("should change the text and the size of a text from its row in the layer list", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(SETTINGS);
+    await expect.poll(() => document.querySelectorAll(".layer-row").length).toBe(2);
+    row("Title").click();
+    const settings = page.getByRole("group", { name: "Settings of text 1" });
+
+    // Act
+    await userEvent.fill(settings.getByRole("textbox", { name: "Text" }), "Hello\nworld");
+    await userEvent.fill(settings.getByRole("spinbutton", { name: "Size" }), "48");
+
+    // Assert
+    await expect
+      .poll(() => window.tin.getSpec().texts?.map((text) => [text.text, text.size]))
+      .toEqual([["Hello\nworld", 48]]);
+  });
+
+  test("should take a size that is typed one key at a time", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(SETTINGS);
+    await expect.poll(() => document.querySelectorAll(".layer-row").length).toBe(2);
+    row("Title").click();
+    const field = page
+      .getByRole("group", { name: "Settings of text 1" })
+      .getByRole("spinbutton", { name: "Size" });
+    await field.click();
+    await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
+
+    // Act
+    await userEvent.keyboard("16");
+    await userEvent.keyboard("{Tab}");
+
+    // Assert
+    await expect.poll(() => window.tin.getSpec().texts?.[0]?.size).toBe(16);
+  });
+
+  test("should give a typed size that is too small the smallest size when the field is left", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(SETTINGS);
+    await expect.poll(() => document.querySelectorAll(".layer-row").length).toBe(2);
+    row("Title").click();
+    const field = page
+      .getByRole("group", { name: "Settings of text 1" })
+      .getByRole("spinbutton", { name: "Size" });
+    await field.click();
+    await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
+
+    // Act
+    await userEvent.keyboard("3");
+    await userEvent.keyboard("{Tab}");
+
+    // Assert
+    await expect.poll(() => window.tin.getSpec().texts?.[0]?.size).toBe(8);
+    await expect.element(field).toHaveValue(8);
+  });
+
+  test("should keep the fields of an open layer out of the row drag, so that a drag selects their text", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(SETTINGS);
+    await expect.poll(() => document.querySelectorAll(".layer-row").length).toBe(2);
+
+    // Act
+    row("Title").click();
+
+    // Assert
+    const field = page
+      .getByRole("group", { name: "Settings of text 1" })
+      .getByRole("textbox", { name: "Text" });
+    await expect.element(field).toBeVisible();
+    expect(field.element().closest('[draggable="true"]')).toBe(null);
+    expect(row("Title").closest('[draggable="true"]')).not.toBe(null);
+  });
+
+  test("should show the whole color list of a text in its settings", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(SETTINGS);
+    await expect.poll(() => document.querySelectorAll(".layer-row").length).toBe(2);
+    row("Title").click();
+    const settings = page.getByRole("group", { name: "Settings of text 1" });
+
+    // Act
+    await settings.getByRole("button", { name: /^Text color/ }).click();
+
+    // Assert
+    const list = page.getByRole("dialog", { name: "Text colors" });
+    await expect.element(list).toBeVisible();
+    const box = list.element().getBoundingClientRect();
+    const corner = document.elementFromPoint(box.right - 4, box.top + 4);
+    expect(list.element().contains(corner)).toBe(true);
+  });
+
+  test("should give a text a custom color from the color picker", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(SETTINGS);
+    await expect.poll(() => document.querySelectorAll(".layer-row").length).toBe(2);
+    row("Title").click();
+    await page
+      .getByRole("group", { name: "Settings of text 1" })
+      .getByRole("button", { name: /^Text color/ })
+      .click();
+    const colors = page.getByRole("dialog", { name: "Text colors" });
+    await colors.getByRole("radio", { name: "Custom" }).click();
+
+    // Act
+    await userEvent.fill(colors.getByRole("spinbutton", { name: "R" }), "255");
+    await userEvent.fill(colors.getByRole("spinbutton", { name: "G" }), "0");
+    await userEvent.fill(colors.getByRole("spinbutton", { name: "B" }), "0");
+
+    // Assert
+    await expect.poll(() => window.tin.getSpec().texts?.[0]?.color).toBe("#ff0000");
+  });
+
+  test("should close the color list of the settings when the toolbar opens its own", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(SETTINGS);
+    await expect.poll(() => document.querySelectorAll(".layer-row").length).toBe(2);
+    row("Title").click();
+    await page
+      .getByRole("group", { name: "Settings of text 1" })
+      .getByRole("button", { name: /^Text color/ })
+      .click();
+
+    // Act
+    await page
+      .getByRole("toolbar", { name: "Tools of text 1" })
+      .getByRole("button", { name: "Text color" })
+      .click();
+
+    // Assert
+    await expect.poll(() => document.querySelectorAll(".color-popover").length).toBe(1);
+  });
+
+  test("should replace the file of an image and keep its place and height", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(SETTINGS);
+    await expect.poll(() => document.querySelectorAll(".layer-row").length).toBe(2);
+    row("Image 1").click();
+    const settings = page.getByRole("group", { name: "Settings of image 1" });
+
+    // Act
+    await settings
+      .getByLabelText("Replacement image file")
+      .upload(new File([WIDE], "wide.svg", { type: "image/svg+xml" }));
+
+    // Assert
+    await expect
+      .poll(() => window.tin.getSpec().images)
+      .toEqual([{ src: `data:image/svg+xml;base64,${btoa(WIDE)}`, x: 200, y: 10, height: 20 }]);
+  });
+
+  test("should set the width of an image and let the height follow its ratio", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(SETTINGS);
+    await expect.poll(() => document.querySelectorAll(".layer-row").length).toBe(2);
+    row("Image 1").click();
+    const settings = page.getByRole("group", { name: "Settings of image 1" });
+
+    // Act
+    await userEvent.fill(settings.getByRole("spinbutton", { name: "Width" }), "80");
+
+    // Assert
+    await expect
+      .poll(() => window.tin.getSpec().images?.map((image) => [image.width, image.height]))
+      .toEqual([[80, undefined]]);
+    await expect.element(settings.getByRole("spinbutton", { name: "Height" })).toHaveValue(40);
+  });
+
+  test("should open the file picker with a double-click on an image", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(SETTINGS);
+    await expect
+      .poll(() => document.querySelector(".handle-layer[aria-label='Image 1']"))
+      .not.toBe(null);
+    const opened: Array<string | null> = [];
+    vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(function (
+      this: HTMLInputElement,
+    ) {
+      opened.push(this.getAttribute("aria-label"));
+    });
+
+    // Act
+    document
+      .querySelector(".handle-layer[aria-label='Image 1']")!
+      .dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+
+    // Assert
+    expect(opened).toEqual(["Replacement image file"]);
+  });
+});
+
+describe("image layers", () => {
+  const ONE_WINDOW: SpecInput = { windows: [{ panes: [{ title: "a.ts", code: "const a = 1;" }] }] };
+  const SVG =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#f00"/></svg>';
+  const SVG_URL = `data:image/svg+xml;base64,${btoa(SVG)}`;
+
+  test("should add an image file from the button in the middle of the image", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(ONE_WINDOW);
+
+    // Act
+    await page
+      .getByLabelText("Image file")
+      .upload(new File([SVG], "logo.svg", { type: "image/svg+xml" }));
+
+    // Assert
+    const { width, height } = previewSvg()!.viewBox.baseVal;
+    await expect
+      .poll(async () => (await specInUrl())?.images?.map((image) => [image.x, image.y]))
+      .toEqual([[Math.round(width / 2 - 20), Math.round(height / 2 - 10)]]);
+    await expect
+      .poll(async () => (await specInUrl())?.images?.map((image) => [image.src, image.height]))
+      .toEqual([[SVG_URL, 20]]);
+    await expect.element(page.getByRole("toolbar", { name: "Tools of image 1" })).toBeVisible();
+  });
+
+  test("should add a pasted image file", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(ONE_WINDOW);
+    const clipboard = new DataTransfer();
+    clipboard.items.add(new File([SVG], "logo.svg", { type: "image/svg+xml" }));
+
+    // Act
+    document.body.dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, clipboardData: clipboard }),
+    );
+
+    // Assert
+    await expect
+      .poll(async () => (await specInUrl())?.images?.map((image) => [image.src, image.height]))
+      .toEqual([[SVG_URL, 20]]);
+  });
+
+  test("should paste a copied text as a new text", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec({ ...ONE_WINDOW, texts: [{ text: "Title", x: 10, y: 10 }] });
+    await page.getByRole("button", { name: "Text 1: Title" }).click();
+    const clipboard = new DataTransfer();
+    document.body.dispatchEvent(
+      new ClipboardEvent("copy", { bubbles: true, clipboardData: clipboard }),
+    );
+
+    // Act
+    document.body.dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, clipboardData: clipboard }),
+    );
+
+    // Assert
+    await expect
+      .poll(async () => (await specInUrl())?.texts)
+      .toEqual([
+        { text: "Title", x: 10, y: 10 },
+        { text: "Title", x: 34, y: 34 },
+      ]);
+  });
+
+  test("should put a text behind the window with the layer list", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec({ ...ONE_WINDOW, texts: [{ text: "Title" }] });
+
+    // Act
+    await page.getByRole("button", { name: "Send Title backward" }).click();
+
+    // Assert
+    await expect.poll(async () => (await specInUrl())?.texts).toEqual([{ text: "Title", z: 0 }]);
+    await expect.poll(async () => (await specInUrl())?.windows[0]?.z).toBe(1);
+  });
+});
+
+describe("layers", () => {
+  const LAYERS: SpecInput = {
+    width: 800,
+    height: 600,
+    texts: [{ text: "Title", x: 10, y: 10 }],
+    windows: [
+      {
+        x: 100,
+        y: 100,
+        panes: [
+          {
+            title: "a.ts",
+            code: "const plans = 1;",
+            annotations: [{ line: 1, match: "plans", code: "type Plans = number" }],
+          },
+        ],
+      },
+    ],
+  };
+
+  test("should select a text and a window together and center them as a group", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(LAYERS);
+    await page.getByRole("button", { name: "Text 1: Title" }).click();
+    await page.getByRole("button", { name: "a.ts", exact: true }).click({ modifiers: ["Shift"] });
+
+    // Act
+    await page
+      .getByRole("toolbar", { name: "2 layers" })
+      .getByRole("button", { name: "Center horizontally in the image" })
+      .click();
+
+    // Assert
+    await expect.poll(async () => (await specInUrl())?.texts?.[0]?.x).not.toBe(10);
+    const spec = (await specInUrl())!;
+    // The group moves as one, so the text and the window move the same distance
+    expect(spec.texts![0]!.x! - 10).toBe(spec.windows[0]!.x! - 100);
+  });
+
+  test("should give a text a solid color of the palette", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(LAYERS);
+    await page.getByRole("button", { name: "Text 1: Title" }).click();
+    await page
+      .getByRole("toolbar", { name: "Tools of text 1" })
+      .getByRole("button", { name: "Text color" })
+      .click();
+
+    // Act
+    await page
+      .getByRole("dialog", { name: "Text colors" })
+      .getByRole("button", { name: "Blue", exact: true })
+      .click();
+
+    // Assert
+    await expect.poll(async () => (await specInUrl())?.texts?.[0]?.color).toBe("#2563eb");
+  });
+
+  test("should show the popovers of a window below it in the layer list", async () => {
+    // Act
+    await mountApp();
+    await window.tin.setSpec(LAYERS);
+
+    // Assert
+    await expect.poll(() => document.querySelectorAll(".layer-list > li").length).toBe(2);
+    await expect.element(page.getByRole("button", { name: "Popover plans, line 1" })).toBeVisible();
+  });
+
+  test("should send a text behind a window from the menu of the text", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(LAYERS);
+    await page.getByRole("button", { name: "Text 1: Title" }).click({ button: "right" });
+
+    // Act
+    await page.getByRole("menuitem", { name: /^Send to back/ }).click();
+
+    // Assert
+    await expect.poll(async () => (await specInUrl())?.texts?.[0]?.z).toBe(0);
+    expect((await specInUrl())!.windows[0]!.z).toBe(1);
+  });
+
+  test("should bring a window in front of a text from the menu of the window", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(LAYERS);
+    await expect.poll(() => document.querySelector(".window-hit")).not.toBe(null);
+    const hit = document.querySelector<HTMLElement>(".window-hit")!;
+    const { left, top } = hit.getBoundingClientRect();
+    hit.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, clientX: left + 20, clientY: top + 20 }),
+    );
+
+    // Act
+    await page.getByRole("menuitem", { name: /^Bring to front/ }).click();
+
+    // Assert
+    await expect.poll(async () => (await specInUrl())?.windows[0]?.z).toBe(1);
+    expect((await specInUrl())!.texts![0]!.z).toBe(0);
+  });
+
+  test("should bring a window and an image in front of a text from the group menu", async () => {
+    // Arrange
+    const svg = btoa('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>');
+    await mountApp();
+    await window.tin.setSpec({
+      ...LAYERS,
+      images: [{ src: `data:image/svg+xml;base64,${svg}`, x: 400, y: 50 }],
+    });
+    await expect.poll(() => document.querySelectorAll(".layer-row").length).toBe(2);
+    const imageRow = [...document.querySelectorAll<HTMLElement>(".layer-row")].find(
+      (row) => row.textContent === "Image 1",
+    )!;
+    imageRow.click();
+    await page.getByRole("button", { name: "a.ts", exact: true }).click({ modifiers: ["Shift"] });
+    await expect.element(page.getByRole("toolbar", { name: "2 layers" })).toBeVisible();
+    const hit = document.querySelector<HTMLElement>(".window-hit")!;
+    const { left, top } = hit.getBoundingClientRect();
+    hit.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, clientX: left + 20, clientY: top + 20 }),
+    );
+
+    // Act
+    await page.getByRole("menuitem", { name: /^Bring to front/ }).click();
+
+    // Assert
+    await expect.poll(async () => (await specInUrl())?.texts?.[0]?.z).toBe(0);
+    const spec = (await specInUrl())!;
+    expect([spec.windows[0]!.z, spec.images![0]!.z]).toEqual([1, 2]);
+  });
+
+  test("should select the windows, texts and images with the select all shortcut", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(LAYERS);
+    await expect.poll(() => document.querySelector(".window-hit")).not.toBe(null);
+
+    // Act
+    await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
+
+    // Assert
+    await expect.element(page.getByRole("toolbar", { name: "2 layers" })).toBeVisible();
+  });
+
+  test("should move the selection by 1 px with an arrow key and by 10 px with Shift", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(LAYERS);
+    await page.getByRole("button", { name: "Text 1: Title" }).click();
+
+    // Act
+    await userEvent.keyboard("{ArrowRight}");
+    await userEvent.keyboard("{Shift>}{ArrowDown}{/Shift}");
+
+    // Assert
+    await expect
+      .poll(() => window.tin.getSpec().texts?.map((text) => [text.x, text.y]))
+      .toEqual([[11, 20]]);
+    await expect.poll(() => document.querySelectorAll(".distance").length).toBe(4);
+  });
+
+  test("should move the selection with every arrow key after a click on a tool", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(LAYERS);
+    await page.getByRole("button", { name: "Text 1: Title" }).click();
+    await page.getByRole("button", { name: "Hand (H)" }).click();
+
+    // Act
+    await userEvent.keyboard("{ArrowRight}");
+    await userEvent.keyboard("{ArrowRight}");
+    await userEvent.keyboard("{ArrowRight}");
+
+    // Assert
+    await expect.poll(() => window.tin.getSpec().texts?.[0]?.x).toBe(13);
+  });
+
+  const TWO_WINDOWS: SpecInput = {
+    windows: [
+      { x: 0, y: 0, panes: [{ title: "a.ts", code: "const a = 1;" }] },
+      { x: 400, y: 0, panes: [{ title: "b.ts", code: "const b = 2;" }] },
+    ],
+  };
+
+  test("should leave the code field with Escape and then move the window with an arrow key", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(TWO_WINDOWS);
+    await codeField(1).click();
+
+    // Act
+    await userEvent.keyboard("{Escape}");
+    await userEvent.keyboard("{ArrowRight}");
+
+    // Assert
+    await expect.poll(() => window.tin.getSpec().windows[0]?.x).toBe(1);
+    expect(document.activeElement?.tagName).toBe("BODY");
+    expect(window.tin.getSpec().windows[0]?.panes[0]?.code).toBe("const a = 1;");
+  });
+
+  test("should take the focus from the code of a window when another window is clicked", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(TWO_WINDOWS);
+    await codeField(1).click();
+    await expect.poll(() => document.querySelectorAll(".handle-header").length).toBe(2);
+    const header = document.querySelectorAll<HTMLElement>(".handle-header")[1]!;
+
+    // Act
+    await page.elementLocator(header).click({ position: { x: 6, y: 6 } });
+    await userEvent.keyboard("{ArrowRight}");
+
+    // Assert
+    await expect.poll(() => window.tin.getSpec().windows[1]?.x).toBe(401);
+    expect(window.tin.getSpec().windows[0]?.panes[0]?.code).toBe("const a = 1;");
+  });
+
+  test("should keep the layer order when the order shortcut is pressed in the code field", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(TWO_WINDOWS);
+    await codeField(1).click();
+
+    // Act
+    await userEvent.keyboard("{ControlOrMeta>}]{/ControlOrMeta}");
+
+    // Assert
+    const spec = window.tin.getSpec();
+    expect(spec.windows.map((item) => item.z)).toEqual([undefined, undefined]);
+    expect(spec.windows[0]?.panes[0]?.title).toBe("a.ts");
+  });
+
+  test("should send a text that was just added to the back with the order shortcut", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(TWO_WINDOWS);
+    await page.getByRole("button", { name: "Add text" }).click();
+    await expect.poll(() => window.tin.getSpec().texts?.length).toBe(1);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.activeElement?.tagName).toBe("BODY");
+
+    // Act
+    await userEvent.keyboard("{ControlOrMeta>}{Shift>}[[{/Shift}{/ControlOrMeta}");
+
+    // Assert
+    await expect.poll(() => window.tin.getSpec().texts?.[0]?.z).toBeDefined();
+    const spec = window.tin.getSpec();
+    expect(spec.texts![0]!.z! < Math.min(...spec.windows.map((item) => item.z ?? 0))).toBe(true);
+  });
+
+  test("should keep the image in place while a resize makes it larger", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec({ windows: [{ panes: [{ title: "a.ts", code: "const a = 1;" }] }] });
+    await expect.poll(() => document.querySelectorAll(".resize-handle.corner").length).toBe(4);
+    const canvas = document.querySelector<HTMLElement>(".canvas")!;
+    const corner = document.querySelectorAll<HTMLElement>(".resize-handle.corner")[1]!;
+    const center = () => {
+      const box = corner.getBoundingClientRect();
+      return Math.round(box.left + box.width / 2);
+    };
+    const canvasLeft = Math.round(canvas.getBoundingClientRect().left);
+    const start = center();
+    const at = { clientX: start, clientY: 0, button: 0, pointerId: 1, bubbles: true };
+    corner.dispatchEvent(new PointerEvent("pointerdown", at));
+    const width = window.tin.getSpec().width;
+
+    // Act
+    corner.dispatchEvent(new PointerEvent("pointermove", { ...at, clientX: start + 150 }));
+
+    // Assert
+    await expect.poll(() => window.tin.getSpec().width).not.toBe(width);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(Math.round(canvas.getBoundingClientRect().left)).toBe(canvasLeft);
+    expect(center()).toBe(start + 150);
+    corner.dispatchEvent(new PointerEvent("pointerup", at));
+  });
+
+  test("should snap a moved layer to the top of a popover", async () => {
+    // Arrange
+    const svg = btoa('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>');
+    await mountApp();
+    await window.tin.setSpec({
+      width: 900,
+      height: 600,
+      windows: [
+        {
+          x: 40,
+          y: 40,
+          panes: [
+            {
+              code: "const a = 1;",
+              annotations: [{ code: "const a: number", x: 300, y: 137 }],
+            },
+          ],
+        },
+      ],
+      images: [{ src: `data:image/svg+xml;base64,${svg}`, x: 700, y: 450 }],
+    });
+    await expect.poll(() => document.querySelector(".handle-layer")).not.toBe(null);
+    const element = document.querySelector<HTMLElement>(".handle-layer")!;
+    const popover = document.querySelector<HTMLElement>(".handle-popover")!;
+    const { left, top } = element.getBoundingClientRect();
+    const at = { clientX: left + 5, clientY: top + 5, button: 0, pointerId: 1, bubbles: true };
+    element.dispatchEvent(new PointerEvent("pointerdown", at));
+    const target = popover.getBoundingClientRect().top + 3;
+
+    // Act
+    element.dispatchEvent(
+      new PointerEvent("pointermove", { ...at, clientX: at.clientX - 20, clientY: target + 5 }),
+    );
+
+    // Assert
+    await expect.poll(() => window.tin.getSpec().images![0]!.y).not.toBe(450);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(
+      Math.round(element.getBoundingClientRect().top - popover.getBoundingClientRect().top),
+    ).toBe(0);
+    expect(document.querySelectorAll(".guide.horizontal").length).toBe(1);
+    element.dispatchEvent(new PointerEvent("pointerup", at));
+  });
+
+  test("should show the distances to the edges of the image while a layer moves", async () => {
+    // Arrange
+    const svg = btoa('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>');
+    await mountApp();
+    await window.tin.setSpec({
+      ...LAYERS,
+      texts: [],
+      images: [{ src: `data:image/svg+xml;base64,${svg}`, x: 100, y: 50 }],
+    });
+    await expect.poll(() => document.querySelector(".handle-layer")).not.toBe(null);
+    const element = document.querySelector<HTMLElement>(".handle-layer")!;
+    const { left, top } = element.getBoundingClientRect();
+    const at = { clientX: left + 5, clientY: top + 5, button: 0, pointerId: 1, bubbles: true };
+    element.dispatchEvent(new PointerEvent("pointerdown", at));
+
+    // Act
+    element.dispatchEvent(
+      new PointerEvent("pointermove", {
+        ...at,
+        clientX: at.clientX + 37,
+        clientY: at.clientY + 23,
+      }),
+    );
+
+    // Assert
+    const side = (name: string) =>
+      document.querySelector(`.distance[data-side="${name}"]`)?.textContent ?? null;
+    await expect.poll(() => side("left")).not.toBe("100");
+    await expect.poll(() => side("left")).not.toBe(null);
+    const spec = window.tin.getSpec();
+    const image = spec.images![0]!;
+    expect([side("left"), side("right"), side("top"), side("bottom")]).toEqual([
+      `${image.x}`,
+      `${spec.width! - image.x! - 40}`,
+      `${image.y}`,
+      `${spec.height! - image.y! - 20}`,
+    ]);
+    element.dispatchEvent(new PointerEvent("pointerup", at));
+    await expect.poll(() => document.querySelectorAll(".distance").length).toBe(0);
   });
 });

@@ -6,7 +6,7 @@
 <g clip-path="url(#window-0)">
 <text x="80 88.5 97 105.5 114 122.5" y="129.54" fill="#C586C0" font-family="ci-jetbrains-mono, JetBrains Mono" font-size="14" font-weight="500">import</text>
 <text x="139.5 148 156.5 165 173.5" y="129.54" fill="#9CDCFE" font-family="ci-jetbrains-mono, JetBrains Mono" font-size="14" font-weight="500">posts</text>
-<rect x="139.5" y="131.78" width="42.5" height="1" rx="0" fill="#9CDCFE"/>
+<rect x="139.5" y="131.78" width="42.5" height="1" rx="0" fill="#d4d4d4"/>
 <text x="190.5 199 207.5 216" y="129.54" fill="#C586C0" font-family="ci-jetbrains-mono, JetBrains Mono" font-size="14" font-weight="500">from</text>
 <text x="233 241.5 250 258.5 267 275.5 284 292.5 301 309.5 318 326.5 335" y="129.54" fill="#CE9178" font-family="ci-jetbrains-mono, JetBrains Mono" font-size="14" font-weight="500">&#34;./posts.csv&#34;</text>
 <text x="343.5" y="129.54" fill="#D4D4D4" font-family="ci-jetbrains-mono, JetBrains Mono" font-size="14" font-weight="500">;</text>

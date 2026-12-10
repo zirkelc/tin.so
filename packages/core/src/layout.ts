@@ -1,12 +1,18 @@
 import { eastAsianWidth } from "get-east-asian-width";
 import {
+  CODE_TEXT_FONT,
   type CodeFont,
   DEFAULT_CODE_FONT,
+  type Font,
   getCodeFont,
+  getSansFont,
   measureCodeText,
+  measureText,
   measureUiText,
+  nearestFace,
 } from "./fonts/index.ts";
 import { type Icon, resolveIcon } from "./icons/index.ts";
+import { imageSize } from "./image.ts";
 import { type Frame, getFrame } from "./frames/index.ts";
 import { MAC_HEADER, WINDOW_RADIUS } from "./sizes.ts";
 import {
@@ -37,6 +43,9 @@ import {
   type Spec,
   SPEC_LIMITS,
   SpecError,
+  type LayerPosition,
+  TEXT_LINE_HEIGHT,
+  type TextSpec,
   type WindowSpec,
 } from "./spec.ts";
 import {
@@ -166,6 +175,22 @@ export type SpecWarning = {
   message: string;
 };
 
+/** A text of the image, such as a title, with the box of all its lines */
+export type TextBox = Rect & {
+  lines: Array<string>;
+  font: Font;
+  /** The weight of the face that draws the text */
+  weight: number;
+  size: number;
+  lineHeight: number;
+  color: string;
+  opacity: number;
+  align: TextSpec["align"];
+};
+
+/** An image layer, such as a logo */
+export type ImageBox = Rect & { src: string; opacity: number };
+
 export type Scene = {
   width: number;
   height: number;
@@ -187,6 +212,12 @@ export type Scene = {
   text: TextMetrics;
   popoverText: TextMetrics;
   windows: Array<WindowBox>;
+  /** The texts of the image, in the order of the spec */
+  texts: Array<TextBox>;
+  /** The image layers, in the order of the spec */
+  images: Array<ImageBox>;
+  /** The windows, images and texts in the order that paints them, from the back to the front */
+  layers: Array<{ kind: "window" | "image" | "text"; index: number }>;
   /** The settings of the spec that the image ignores */
   warnings: Array<SpecWarning>;
 };
@@ -294,7 +325,10 @@ type PaneDraft = Omit<PaneBox, keyof Rect | "code" | "tab" | "annotations" | "cl
   annotations: Array<AnnotationDraft>;
 };
 
-type SceneBase = Omit<Scene, "windows" | "width" | "height" | "warnings">;
+type SceneBase = Omit<
+  Scene,
+  "windows" | "texts" | "images" | "layers" | "width" | "height" | "warnings"
+>;
 
 type WindowDraft = {
   spec: WindowSpec;
@@ -846,6 +880,31 @@ function bounds(windows: Array<WindowBox>): {
   };
 }
 
+/** The right and bottom edge of an extent together with more boxes */
+function withRects(
+  edges: { right: number; bottom: number },
+  boxes: Array<Rect>,
+): { right: number; bottom: number } {
+  return {
+    right: Math.max(edges.right, ...boxes.map((box) => box.x + box.width)),
+    bottom: Math.max(edges.bottom, ...boxes.map((box) => box.y + box.height)),
+  };
+}
+
+/** The edges of bounds together with more boxes */
+function withBounds(
+  edges: { left: number; top: number; right: number; bottom: number },
+  boxes: Array<Rect>,
+): { left: number; top: number; right: number; bottom: number } {
+  if (boxes.length === 0) return edges;
+  return {
+    left: Math.min(edges.left, ...boxes.map((box) => box.x)),
+    top: Math.min(edges.top, ...boxes.map((box) => box.y)),
+    right: Math.max(edges.right, ...boxes.map((box) => box.x + box.width)),
+    bottom: Math.max(edges.bottom, ...boxes.map((box) => box.y + box.height)),
+  };
+}
+
 function withoutFixedPopovers(window: WindowBox): WindowBox {
   return {
     ...window,
@@ -898,6 +957,137 @@ function shiftWindow(window: WindowBox, dx: number, dy: number): WindowBox {
       })),
     })),
   };
+}
+
+// The color of a text without its own color, by the mode
+const TEXT_COLOR: Record<Mode, string> = { dark: "#ffffff", light: "#0a0a0a" };
+
+/** The box of a text: its lines in a font, and the place of the text */
+function textBox(
+  text: {
+    text: string;
+    font: string;
+    weight: number;
+    size: number;
+    color?: string;
+    opacity: number;
+    align: TextSpec["align"];
+  },
+  base: SceneBase,
+): TextBox {
+  const font = text.font === CODE_TEXT_FONT ? base.font : getSansFont(text.font);
+  const weight = nearestFace(font, text.weight).weight;
+  const lines = text.text.split(/\r?\n/);
+  const lineHeight = text.size * TEXT_LINE_HEIGHT;
+  const width = Math.max(...lines.map((line) => measureText(line, text.size, font, weight)));
+  return {
+    x: 0,
+    y: 0,
+    width,
+    height: lines.length * lineHeight,
+    lines,
+    font,
+    weight,
+    size: text.size,
+    lineHeight,
+    color: text.color ?? TEXT_COLOR[base.mode],
+    opacity: text.opacity,
+    align: text.align,
+  };
+}
+
+/** The size of an image layer from its width or height and the aspect ratio of the image */
+function imageBoxSize(
+  src: string,
+  set: { width?: number; height?: number },
+  path: string,
+): { width: number; height: number } {
+  if (set.width !== undefined && set.height !== undefined)
+    return { width: set.width, height: set.height };
+  const natural = imageSize(src);
+  if (!natural || natural.width <= 0 || natural.height <= 0)
+    throw new SpecError([
+      `${path}: The image has no size. Give it a width or a height, or give the SVG a width, a height or a viewBox.`,
+    ]);
+  const ratio = natural.width / natural.height;
+  if (set.width !== undefined) return { width: set.width, height: set.width / ratio };
+  if (set.height !== undefined) return { width: set.height * ratio, height: set.height };
+  return natural;
+}
+
+type LayerKind = "window" | "image" | "text";
+
+/** A text or an image before the layout places it, with the fields that place it */
+type LayerDraft = {
+  kind: "text" | "image";
+  index: number;
+  position: LayerPosition;
+  align: TextSpec["align"];
+  offset: number;
+  x?: number;
+  y?: number;
+  box: TextBox | ImageBox;
+};
+
+/** A layer above or below the windows, where it takes space */
+function inFlow(draft: LayerDraft): boolean {
+  return draft.x === undefined && draft.y === undefined;
+}
+
+/** The left edge of a layer with an alignment between two edges */
+function alignedX(draft: LayerDraft, left: number, right: number): number {
+  const { width } = draft.box;
+  if (draft.align === "left") return left;
+  if (draft.align === "right") return right - width;
+  return (left + right) / 2 - width / 2;
+}
+
+/**
+ * Places the layers of the top and the bottom from the edges of a block: the top layers stack
+ * down from the top edge, and the bottom layers from the bottom edge, each after its offset.
+ */
+function stackLayers<BOX extends Rect>(
+  drafts: Array<LayerDraft>,
+  edges: { top: number; bottom: number; left: number; right: number },
+): Array<BOX> {
+  let top = edges.top;
+  let bottom = edges.bottom;
+  return drafts.map((draft) => {
+    const x = alignedX(draft, edges.left, edges.right);
+    if (draft.position === "top") {
+      const placed = { ...draft.box, x, y: top };
+      top += draft.box.height + draft.offset;
+      return placed as unknown as BOX;
+    }
+    const placed = { ...draft.box, x, y: bottom + draft.offset };
+    bottom = placed.y + draft.box.height;
+    return placed as unknown as BOX;
+  });
+}
+
+/** The height of the layers of a position, with the offset of each layer */
+function stackHeight(drafts: Array<LayerDraft>): number {
+  return drafts.reduce((sum, draft) => sum + draft.box.height + draft.offset, 0);
+}
+
+// The order of the kinds of layers with the same z
+const KIND_ORDER: Record<LayerKind, number> = { window: 0, image: 1, text: 2 };
+
+/** The order in which the layers are painted, from the back to the front */
+function layerOrder(spec: Spec): Array<{ kind: LayerKind; index: number }> {
+  const layers = [
+    ...spec.windows.map((window, index) => ({ kind: "window" as const, index, z: window.z })),
+    ...spec.images.map((image, index) => ({ kind: "image" as const, index, z: image.z })),
+    ...spec.texts.map((text, index) => ({ kind: "text" as const, index, z: text.z })),
+  ];
+  return layers
+    .sort(
+      (a, b) =>
+        (a.z ?? KIND_ORDER[a.kind]) - (b.z ?? KIND_ORDER[b.kind]) ||
+        KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
+        a.index - b.index,
+    )
+    .map(({ kind, index }) => ({ kind, index }));
 }
 
 // The largest width and height of the image, as the spec allows for a set size
@@ -1006,12 +1196,66 @@ export async function layout(input: unknown, options: LayoutOptions = {}): Promi
   // A window with a position stays there. The other windows follow direction and gap.
   const positioned = (draft: WindowDraft) =>
     draft.spec.x !== undefined || draft.spec.y !== undefined;
-  const flow = placeFlow(
+  let flow = placeFlow(
     drafts.filter((draft) => !positioned(draft)),
     spec,
     spec.padding,
     base.text,
   );
+
+  // The texts and images above and below the windows of the flow move the windows down, and the
+  // image grows for them. Without windows in the flow, they are at the edges of the image.
+  const layerDrafts = [
+    ...spec.images.map((image, index): LayerDraft => ({
+      kind: "image",
+      index,
+      position: image.position,
+      align: image.align,
+      offset: image.offset,
+      x: image.x,
+      y: image.y,
+      box: {
+        x: image.x ?? 0,
+        y: image.y ?? 0,
+        ...imageBoxSize(image.src, image, `images.${index}`),
+        src: image.src,
+        opacity: image.opacity,
+      },
+    })),
+    ...spec.texts.map((text, index): LayerDraft => ({
+      kind: "text",
+      index,
+      position: text.position,
+      align: text.align,
+      offset: text.offset,
+      x: text.x,
+      y: text.y,
+      box: { ...textBox(text, base), x: text.x ?? 0, y: text.y ?? 0 },
+    })),
+  ];
+  // The layers of one position stack in their order in the spec: the images, then the texts
+  const anchored = layerDrafts.filter(inFlow);
+  let stacked: Array<Rect> = [];
+  if (flow.length > 0 && anchored.length > 0) {
+    const above = stackHeight(anchored.filter((draft) => draft.position === "top"));
+    flow = flow.map((window) => shiftWindow(window, 0, above));
+    // The layers align at the edges of the windows. Below the windows, they start below the
+    // popovers that go out of their window, so that they do not cover them.
+    const own = bounds(flow.map(withoutPopovers));
+    const reach = bounds(flow.map(withoutFixedPopovers));
+    stacked = stackLayers(anchored, {
+      ...own,
+      top: own.top - above,
+      bottom: Math.max(own.bottom, reach.bottom),
+    });
+    // A layer wider than the windows must keep the padding at the left
+    const left = Math.min(...stacked.map((box) => box.x));
+    if (left < spec.padding) {
+      const dx = spec.padding - left;
+      flow = flow.map((window) => shiftWindow(window, dx, 0));
+      stacked = stacked.map((box) => shiftRect(box, dx, 0));
+    }
+  }
   const fixed = new Map(
     drafts.flatMap((draft, index) => {
       if (!positioned(draft)) return [];
@@ -1028,8 +1272,8 @@ export async function layout(input: unknown, options: LayoutOptions = {}): Promi
   // and the image grows only when a popover below its line would leave it. A popover with a fixed
   // place never changes the image, which cuts off what of it is outside.
   const placed = [...flow, ...fixed.values()];
-  const windowsExtent = extent(placed.map(withoutPopovers));
-  const allExtent = extent(placed.map(withoutFixedPopovers));
+  const windowsExtent = withRects(extent(placed.map(withoutPopovers)), stacked);
+  const allExtent = withRects(extent(placed.map(withoutFixedPopovers)), stacked);
   const natural = {
     width: Math.max(windowsExtent.right + spec.padding, allExtent.right),
     height: Math.max(windowsExtent.bottom + spec.padding, allExtent.bottom),
@@ -1061,8 +1305,8 @@ export async function layout(input: unknown, options: LayoutOptions = {}): Promi
   // Their popovers do not count for the center, so a window stays in place while its popover moves.
   // The windows move only as far as needed to keep their padding and the popovers below their
   // lines in the image.
-  const own = bounds(flow.map(withoutPopovers));
-  const all = bounds(flow.map(withoutFixedPopovers));
+  const own = withBounds(bounds(flow.map(withoutPopovers)), stacked);
+  const all = withBounds(bounds(flow.map(withoutFixedPopovers)), stacked);
   const center = (
     size: number,
     naturalSize: number,
@@ -1089,6 +1333,26 @@ export async function layout(input: unknown, options: LayoutOptions = {}): Promi
   const shifted = flow.map((window) => shiftWindow(window, dx, dy));
   const windows = drafts.map((_, index) => fixed.get(index) ?? shifted.shift()!);
 
+  // The layers at the edges of the image, when no window follows direction and gap
+  const edgeLayers =
+    flow.length === 0
+      ? stackLayers<Rect>(anchored, {
+          top: spec.padding,
+          bottom:
+            height -
+            spec.padding -
+            stackHeight(anchored.filter((draft) => draft.position === "bottom")),
+          left: spec.padding,
+          right: width - spec.padding,
+        })
+      : stacked.map((box) => shiftRect(box, dx, dy));
+  const placedLayers = layerDrafts.map((draft) => {
+    if (inFlow(draft)) return edgeLayers.shift()!;
+    return draft.box;
+  });
+  const images = placedLayers.slice(0, spec.images.length) as Array<ImageBox>;
+  const texts = placedLayers.slice(spec.images.length) as Array<TextBox>;
+
   const lines = windows.flatMap((window) => window.panes.flatMap((pane) => pane.lines));
   return {
     ...base,
@@ -1098,6 +1362,9 @@ export async function layout(input: unknown, options: LayoutOptions = {}): Promi
     width: Math.ceil(width),
     height: Math.ceil(height),
     windows,
+    texts,
+    images,
+    layers: layerOrder(spec),
     warnings,
   };
 }

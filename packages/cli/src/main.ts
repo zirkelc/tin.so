@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
-import { basename, extname, resolve } from "node:path";
+import { basename, dirname, extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   AMBIENT_BACKGROUNDS,
@@ -60,6 +60,16 @@ export type Io = {
   stdout: (text: string) => void;
   stderr: (text: string) => void;
 };
+
+// The places of a heading and an image: a row higher or lower than the windows in the image, at their left edge, center or right edge
+const PLACES = [
+  "top-left",
+  "top-center",
+  "top-right",
+  "bottom-left",
+  "bottom-center",
+  "bottom-right",
+] as const;
 
 const CODE_ARGS = defineArgs({
   code: {
@@ -181,6 +191,42 @@ const IMAGE_ARGS = defineArgs({
     type: "string",
     valueHint: "w:h",
     description: "Aspect ratio of the image, such as 16:9 for an X post",
+  },
+  heading: {
+    type: "string",
+    valueHint: "text",
+    description:
+      "A heading in a row higher than the windows in the image. In a spec, it is a new text before the texts of the spec",
+  },
+  "heading-position": {
+    type: "enum",
+    options: [...PLACES],
+    description:
+      "Put the heading in a row higher or lower than the windows in the image, at their left edge, center or right edge (default: top-center). The heading does not cover the windows",
+  },
+  image: {
+    type: "string",
+    valueHint: "path",
+    description:
+      "An SVG, PNG or JPEG file in a row higher than the windows in the image, after the images of a spec. The path is relative to the current directory",
+  },
+  "image-position": {
+    type: "enum",
+    options: [...PLACES],
+    description:
+      "Put the image in a row higher or lower than the windows in the image, at their left edge, center or right edge (default: top-center). The image does not cover the windows",
+  },
+  "image-width": {
+    type: "string",
+    valueHint: "px",
+    description:
+      "Width of the image. Without --image-height, the height follows the aspect ratio of the image",
+  },
+  "image-height": {
+    type: "string",
+    valueHint: "px",
+    description:
+      "Height of the image. Without --image-width, the width follows the aspect ratio of the image",
   },
 });
 
@@ -390,7 +436,60 @@ function windowFromOptions(values: SourceValues, panes: Array<unknown>): Record<
   };
 }
 
-type Source = { spec: unknown; name: string };
+/** A spec, the name of its output file, and the directory that its image paths start from */
+/**
+ * A spec and where it comes from. `dir` is the folder that its image paths are relative to.
+ * `embedded` is true for a spec from the metadata of an image, which can come from another person
+ * and so must not read local files.
+ */
+type Source = { spec: unknown; name: string; dir?: string; embedded?: boolean };
+
+// The media types of the image files that an image layer can show
+const IMAGE_FILE_TYPES: Record<string, string> = {
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+};
+
+/** A data URL from an image path, or the value as it is when it is not a path */
+async function imageSource(value: unknown, dir: string | null, path: string): Promise<unknown> {
+  if (typeof value !== "string" || value.startsWith("data:")) return value;
+  if (dir === null)
+    throw new UsageError(
+      `${path}: ${value} is a file path in the spec of an image. A spec from an image reads no files. Give the image as a data URL.`,
+    );
+  const type = IMAGE_FILE_TYPES[extname(value).toLowerCase()];
+  if (!type)
+    throw new UsageError(
+      `${path}: ${value} is not an SVG, PNG or JPEG file. Use a .svg, .png, .jpg or .jpeg file.`,
+    );
+  let bytes: Buffer;
+  try {
+    bytes = await readFile(resolve(dir, value));
+  } catch {
+    throw new UsageError(`${path}: cannot read the image file ${resolve(dir, value)}`);
+  }
+  return `data:${type};base64,${bytes.toString("base64")}`;
+}
+
+/** The spec with the image paths of its image layers as data URLs */
+async function withImageFiles(spec: unknown, dir: string | null): Promise<unknown> {
+  if (!isRecord(spec)) return spec;
+  const images = Array.isArray(spec.images)
+    ? await Promise.all(
+        spec.images.map(async (image, index) =>
+          isRecord(image)
+            ? { ...image, src: await imageSource(image.src, dir, `images.${index}.src`) }
+            : image,
+        ),
+      )
+    : spec.images;
+  return {
+    ...spec,
+    ...(images !== undefined && { images }),
+  };
+}
 
 async function specFromFiles(files: Array<string>, values: SourceValues, io: Io): Promise<Source> {
   // A PNG is never code, and only one input can give the spec of the image
@@ -452,7 +551,7 @@ async function specFromStdin(values: SourceValues, io: Io): Promise<Source> {
  */
 async function specFromImage(file: string, name: string, io: Io): Promise<Source | null> {
   const spec = await readImageSpec(await readFile(resolve(io.cwd, file)));
-  if (spec !== undefined) return { spec, name };
+  if (spec !== undefined) return { spec, name, embedded: true };
   if (extname(file).toLowerCase() === ".svg") return null;
   throw new UsageError(
     `${file} has no tin spec. tin renders only a PNG that it made with metadata again.`,
@@ -469,11 +568,12 @@ async function specFromFile(file: string, values: SourceValues, io: Io): Promise
   if ([".png", ".svg"].includes(extname(file).toLowerCase())) return specFromImage(file, name, io);
   if (values.spec === undefined && extname(file) !== ".json") return null;
   const text = await readFile(resolve(io.cwd, file), "utf8");
-  if (values.spec === true) return { spec: parseSpecText(text, file), name };
+  if (values.spec === true)
+    return { spec: parseSpecText(text, file), name, dir: dirname(resolve(io.cwd, file)) };
   const json = parseJson(text);
   // A spec from before the "$schema" field has a windows array
   if (hasSpecSchema(json, io) || (isRecord(json) && Array.isArray(json.windows)))
-    return { spec: json, name };
+    return { spec: json, name, dir: dirname(resolve(io.cwd, file)) };
   return null;
 }
 
@@ -512,9 +612,52 @@ async function readSource(values: SourceValues, io: Io): Promise<Source> {
   return specFromFiles(positionals, values, io);
 }
 
+type LayerPosition = "top" | "bottom";
+type LayerAlign = "left" | "center" | "right";
+type Place = (typeof PLACES)[number];
+
+// A new layer at a place, such as "bottom-right", without the fields that have their default value
+function layerAt(place: Place = "top-center"): { position?: LayerPosition; align?: LayerAlign } {
+  const [position, align] = place.split("-") as [LayerPosition, LayerAlign];
+  return {
+    ...(position === "bottom" && { position }),
+    ...(align !== "center" && { align }),
+  };
+}
+
+// The texts of a spec with the heading as a new text before them. The texts of the spec stay.
+function withHeading(texts: unknown, heading: string, place?: Place): Array<unknown> {
+  const list = Array.isArray(texts) ? texts : [];
+  return [{ text: heading, ...layerAt(place) }, ...list];
+}
+
 async function buildSpec(values: SourceValues, io: Io) {
-  const { spec, name } = await readSource(values, io);
+  const source = await readSource(values, io);
+  const { name } = source;
+  const spec = await withImageFiles(source.spec, source.embedded ? null : (source.dir ?? io.cwd));
+  if (values["heading-position"] !== undefined && values.heading === undefined)
+    throw new UsageError("--heading-position needs --heading, the text of the heading");
+  for (const option of ["image-position", "image-width", "image-height"] as const)
+    if (values[option] !== undefined && values.image === undefined)
+      throw new UsageError(`--${option} needs --image, the path of the image file`);
   const merged = { ...(spec as Record<string, unknown>), ...specOverrides(values) };
+  if (values.heading !== undefined)
+    merged.texts = withHeading(merged.texts, values.heading, values["heading-position"]);
+  if (values.image !== undefined) {
+    const src = await imageSource(values.image, io.cwd, "--image");
+    const images = Array.isArray(merged.images) ? merged.images : [];
+    const width = toNumber(values["image-width"], "image-width");
+    const height = toNumber(values["image-height"], "image-height");
+    merged.images = [
+      ...images,
+      {
+        src,
+        ...layerAt(values["image-position"]),
+        ...(width !== undefined && { width }),
+        ...(height !== undefined && { height }),
+      },
+    ];
+  }
   return {
     spec: Object.fromEntries(Object.entries(merged).filter(([, value]) => value !== null)),
     name,

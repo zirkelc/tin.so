@@ -109,6 +109,8 @@ The CLI checks the spec and names every problem with its path, for example `wind
 
 Do not ask the user about each setting. The defaults make a good image: theme `github`, dark mode, the theme's background, padding 64, a window with a title bar, JetBrains Mono, a PNG at 2x. Follow what the user asked for, and choose the rest yourself. For example, a post for X gets `--aspect-ratio 16:9`, and two related files get tabs side by side. Then tell the user what you chose, so that they can ask for changes.
 
+When the user asks for a title, a name or a handle on the image, add a text: `--heading "Title"` for a title at the top of the image (`--heading-position` with a place such as `bottom-center` or `top-left`), or `texts` in a spec for more texts and their styles. For a logo, use `--image logo.svg --image-width 48` (`--image-position` with a place such as `bottom-right`), or add `images` with a path to the file as `src` in a spec.
+
 Use the code exactly as the user gave it. Do not reformat it or add lines. For a long file, ask which part to show, or show the part that the user talks about: an image with more than about 40 lines is hard to read.
 
 ## Output

@@ -1,5 +1,7 @@
 import {
   cellCount,
+  getSansFont,
+  measureText,
   highlightColors,
   MARK_STYLES,
   inferLanguage,
@@ -320,41 +322,22 @@ function onPart(code: string, annotation: Annotation, part: LinePart): boolean {
 
 /**
  * Adds a popover below a part of a line, or below the start of a line. The popover keeps only the
- * line and the column, so that it stays when the text there changes. The part gets an underline
- * mark, so that the style panel can change its style and color. A line of a mark that is there
- * already stays.
+ * line and the column, so that it stays when the text there changes. The popover adds no mark: the
+ * style panel adds an underline or another style to the part when the image needs it.
  */
 export function addPopover(pane: PaneInput, at: LinePart | { line: number }): PaneInput {
-  if (!("match" in at)) {
-    return {
-      ...pane,
-      annotations: [...(pane.annotations ?? []), { line: at.line, column: 1, code: "" }],
-    };
-  }
-  const marks = pane.marks ?? [];
-  const lined = marks.some(
-    (mark) => (mark.style === "underline" || mark.style === "wavy") && samePart(at, mark),
-  );
-  const column = partColumn(pane.code, at) ?? 1;
+  const column = "match" in at ? (partColumn(pane.code, at) ?? 1) : 1;
+  const code = "match" in at ? at.match : "";
   return {
     ...pane,
-    marks: lined ? marks : [...marks, { ...at, style: "underline" }],
-    annotations: [...(pane.annotations ?? []), { line: at.line, column, code: at.match }],
+    annotations: [...(pane.annotations ?? []), { line: at.line, column, code }],
   };
 }
 
-/** Removes a popover and the underline mark of the part that it starts below */
+/** Removes a popover. The marks of the part that it starts below stay */
 export function removePopover(pane: PaneInput, index: number): PaneInput {
-  const annotation = pane.annotations?.[index];
-  if (!annotation) return pane;
-  const underline = (mark: NonNullable<PaneInput["marks"]>[number]) =>
-    mark.style === "underline" &&
-    onPart(pane.code, annotation, { ...mark, occurrence: mark.occurrence ?? 1 });
-  return {
-    ...pane,
-    marks: (pane.marks ?? []).filter((mark) => !underline(mark)),
-    annotations: (pane.annotations ?? []).filter((_, i) => i !== index),
-  };
+  if (!pane.annotations?.[index]) return pane;
+  return { ...pane, annotations: pane.annotations.filter((_, i) => i !== index) };
 }
 
 /** The index of the popover below the part, or -1 */
@@ -397,7 +380,235 @@ type SceneWindow = {
   natural: { width: number; height: number };
 };
 
-type SceneSize = { width: number; height: number; windows: Array<SceneWindow> };
+type SceneSize = {
+  width: number;
+  height: number;
+  windows: Array<SceneWindow>;
+  /** The boxes of the texts of the spec, in their order */
+  texts?: Array<{ x: number; y: number; width?: number; height?: number }>;
+  /** The boxes of the image layers of the spec, in their order */
+  images?: Array<{ x: number; y: number; width?: number; height?: number }>;
+};
+
+export type TextInput = NonNullable<SpecInput["texts"]>[number];
+export type ImageInput = NonNullable<SpecInput["images"]>[number];
+
+/** A text or an image layer of the spec, by its index in its list */
+export type LayerRef = { kind: "text" | "image"; index: number };
+/** A window, a text or an image of the spec, by its index in its list */
+export type AnyLayerRef = { kind: "window" | "text" | "image"; index: number };
+
+type LayerInput = TextInput | ImageInput;
+
+const LIST = { text: "texts", image: "images" } as const;
+
+/** True when the layer has no place of its own, so that it is above or below the windows */
+function isInFlow(layer: { position?: string; x?: number; y?: number }, defaultPosition: string) {
+  const position = layer.position ?? defaultPosition;
+  return (
+    layer.x === undefined && layer.y === undefined && (position === "top" || position === "bottom")
+  );
+}
+
+// The positions of the spec schema for a layer without one
+const DEFAULT_POSITION = { text: "top", image: "top" } as const;
+
+/** Gives each text and image above or below the windows its place in the image, so that it stays there */
+function positionLayers(spec: SpecInput, scene: SceneSize): SpecInput {
+  let result = spec;
+  for (const kind of ["text", "image"] as const) {
+    const list = spec[LIST[kind]];
+    if (!list) continue;
+    const boxes = kind === "text" ? scene.texts : scene.images;
+    result = {
+      ...result,
+      [LIST[kind]]: list.map((layer, index) => {
+        const box = boxes?.[index];
+        if (!box || !isInFlow(layer, DEFAULT_POSITION[kind])) return layer;
+        return { ...layer, x: Math.round(box.x), y: Math.round(box.y) };
+      }),
+    };
+  }
+  return result;
+}
+
+/** Changes a text or an image, or removes it when the change gives undefined */
+export function updateLayer<LAYER extends LayerInput>(
+  spec: SpecInput,
+  ref: LayerRef,
+  change: (layer: LAYER) => LAYER | undefined,
+): SpecInput {
+  const key = LIST[ref.kind];
+  const list = ((spec[key] ?? []) as Array<LAYER>).flatMap((layer, i) => {
+    if (i !== ref.index) return [layer];
+    const changed = change(layer);
+    return changed ? [changed] : [];
+  });
+  if (list.length > 0) return { ...spec, [key]: list };
+  const { [key]: _list, ...rest } = spec;
+  return rest as SpecInput;
+}
+
+/** Changes a text, or removes it when the change gives undefined */
+export function updateText(
+  spec: SpecInput,
+  index: number,
+  change: (text: TextInput) => TextInput | undefined,
+): SpecInput {
+  return updateLayer<TextInput>(spec, { kind: "text", index }, change);
+}
+
+/**
+ * Moves a text or an image to a place in the image. The windows and the other layers get their
+ * places first, so that they stay where they are when the layer no longer takes space above or
+ * below them.
+ */
+export function moveLayerTo(
+  spec: SpecInput,
+  scene: SceneSize,
+  ref: LayerRef,
+  place: { x: number; y: number },
+): SpecInput {
+  const base = isPositioned(spec)
+    ? keepImageSize(positionLayers(spec, scene), scene)
+    : positionWindows(spec, scene);
+  return updateLayer<LayerInput>(base, ref, (layer) => ({
+    ...layer,
+    x: Math.round(place.x),
+    y: Math.round(place.y),
+  }));
+}
+
+export function moveText(
+  spec: SpecInput,
+  scene: SceneSize,
+  index: number,
+  place: { x: number; y: number },
+): SpecInput {
+  return moveLayerTo(spec, scene, { kind: "text", index }, place);
+}
+
+/** Adds a copy of a text or an image, a little below and right of it, with a place of its own */
+export function duplicateLayer(
+  spec: SpecInput,
+  scene: SceneSize,
+  ref: LayerRef,
+): { spec: SpecInput; index: number } {
+  const key = LIST[ref.kind];
+  const list = (spec[key] ?? []) as Array<LayerInput>;
+  const layer = list[ref.index];
+  const box = (ref.kind === "text" ? scene.texts : scene.images)?.[ref.index];
+  if (!layer || !box) return { spec, index: ref.index };
+  const { z: _z, ...copy } = layer;
+  const placed = {
+    ...copy,
+    x: Math.round(box.x + DUPLICATE_OFFSET),
+    y: Math.round(box.y + DUPLICATE_OFFSET),
+  };
+  return { spec: { ...spec, [key]: [...list, placed] }, index: list.length };
+}
+
+// The largest height of a new image layer
+const NEW_IMAGE_HEIGHT = 64;
+
+/**
+ * Adds an image layer, at most 64 px high, with its center at a point, for example where the user
+ * dropped the file
+ */
+export function addImage(
+  spec: SpecInput,
+  src: string,
+  size: { width: number; height: number },
+  at: { x: number; y: number },
+): { spec: SpecInput; index: number } {
+  const height = Math.min(NEW_IMAGE_HEIGHT, Math.round(size.height));
+  const width = (size.width / size.height) * height;
+  const image: ImageInput = {
+    src,
+    height,
+    x: Math.round(at.x - width / 2),
+    y: Math.round(at.y - height / 2),
+  };
+  const images = spec.images ?? [];
+  return { spec: { ...spec, images: [...images, image] }, index: images.length };
+}
+
+/**
+ * Gives an image layer a new file. The image keeps its place and the size that the spec sets: a
+ * width or a height, so that the ratio of the new file applies. An image without a size keeps the
+ * height that it shows.
+ */
+export function replaceImage(
+  spec: SpecInput,
+  scene: SceneSize,
+  index: number,
+  src: string,
+): SpecInput {
+  const box = scene.images?.[index];
+  return updateLayer<ImageInput>(spec, { kind: "image", index }, (old) => {
+    const { width, height, ...rest } = old;
+    if (width !== undefined) return { ...rest, src, width };
+    const shown = height ?? (box?.height === undefined ? undefined : Math.round(box.height));
+    return { ...rest, src, ...(shown !== undefined && { height: shown }) };
+  });
+}
+
+const KIND_ORDER = { window: 0, image: 1, text: 2 } as const;
+
+/**
+ * Gives the windows, images and texts the order of the list, from the back to the front. The
+ * default order (windows, images, texts, each in its list order) needs no z.
+ */
+export function orderLayers(spec: SpecInput, order: ReadonlyArray<AnyLayerRef>): SpecInput {
+  const sorted = [...order].sort(
+    (a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.index - b.index,
+  );
+  const isDefault = sorted.every(
+    (ref, i) => ref.kind === order[i]!.kind && ref.index === order[i]!.index,
+  );
+  const zOf = (kind: AnyLayerRef["kind"], index: number) =>
+    isDefault ? undefined : order.findIndex((ref) => ref.kind === kind && ref.index === index);
+  const withZ = <LAYER extends { z?: number }>(layer: LAYER, z: number | undefined): LAYER => {
+    const { z: _z, ...rest } = layer;
+    return (z === undefined || z < 0 ? rest : { ...rest, z }) as LAYER;
+  };
+  return {
+    ...spec,
+    windows: spec.windows.map((window, index) => withZ(window, zOf("window", index))),
+    ...(spec.images && {
+      images: spec.images.map((image, index) => withZ(image, zOf("image", index))),
+    }),
+    ...(spec.texts && {
+      texts: spec.texts.map((text, index) => withZ(text, zOf("text", index))),
+    }),
+  };
+}
+
+// The text, size and weight of a new text, as the defaults of the spec
+const NEW_TEXT = { size: 32, weight: 600, lineHeight: 40 } as const;
+// The top edge of a title when the windows leave no space above them
+const NEW_TITLE_TOP = 16;
+
+/**
+ * Adds a text with a place of its own: the first text is a title in the middle of the space above
+ * the windows, and the next texts are in the middle of the image
+ */
+export function addText(spec: SpecInput, scene: SceneSize): { spec: SpecInput; index: number } {
+  const texts = spec.texts ?? [];
+  const content = texts.length === 0 ? "Title" : "Text";
+  const width = measureText(content, NEW_TEXT.size, getSansFont("inter"), NEW_TEXT.weight);
+  const top = Math.min(...scene.windows.map((window) => window.y));
+  const y =
+    texts.length > 0
+      ? (scene.height - NEW_TEXT.lineHeight) / 2
+      : Math.max(NEW_TITLE_TOP, (top - NEW_TEXT.lineHeight) / 2);
+  const text: TextInput = {
+    text: content,
+    x: Math.round((scene.width - width) / 2),
+    y: Math.round(y),
+  };
+  return { spec: { ...spec, texts: [...texts, text] }, index: texts.length };
+}
 
 /**
  * Makes the current image size the smallest size, so that a window that moves inside the image
@@ -452,7 +663,7 @@ export function canFitWindow(spec: SpecInput, box: FitBox, windowIndex: number):
  */
 export function positionWindows(spec: SpecInput, scene: SceneSize): SpecInput {
   return {
-    ...keepImageSize(spec, scene),
+    ...keepImageSize(positionLayers(spec, scene), scene),
     windows: spec.windows.map((window, index) => {
       const box = scene.windows[index]!;
       return {
@@ -908,55 +1119,54 @@ export function fittedPadding(spec: SpecInput, scene: SceneSize): number | undef
 export type Layer = "front" | "forward" | "backward" | "back";
 
 /**
- * Moves a window in the paint order. The image paints the windows in their order in the spec, so
- * the last window is in front. Gives the spec and the new index of the window.
+ * Moves a window, a text or an image in the paint order of all layers. The order goes from the back
+ * to the front, as the scene gives it. The indexes of the layers stay, so a selection stays valid.
  */
-export function moveLayer(
+export function stackLayer(
   spec: SpecInput,
-  index: number,
+  order: ReadonlyArray<AnyLayerRef>,
+  ref: AnyLayerRef,
   layer: Layer,
-): { spec: SpecInput; index: number } {
-  const last = spec.windows.length - 1;
-  const target = {
-    front: last,
-    forward: Math.min(last, index + 1),
-    backward: Math.max(0, index - 1),
-    back: 0,
-  }[layer];
-  if (target === index) return { spec, index };
-  const windows = spec.windows.filter((_, i) => i !== index);
-  windows.splice(target, 0, spec.windows[index]!);
-  return { spec: { ...spec, windows }, index: target };
+): SpecInput {
+  return stackLayers(spec, order, [ref], layer);
+}
+
+/**
+ * Moves some layers in the paint order. To the front or the back, they move as one block and keep
+ * their order. Forward or backward, each one moves past the next layer that is not in the group.
+ */
+export function stackLayers(
+  spec: SpecInput,
+  order: ReadonlyArray<AnyLayerRef>,
+  refs: ReadonlyArray<AnyLayerRef>,
+  layer: Layer,
+): SpecInput {
+  const inGroup = (item: AnyLayerRef) =>
+    refs.some((ref) => ref.kind === item.kind && ref.index === item.index);
+  const group = order.filter(inGroup);
+  if (group.length === 0) return spec;
+  const others = order.filter((item) => !inGroup(item));
+  let next: Array<AnyLayerRef>;
+  if (layer === "front") next = [...others, ...group];
+  else if (layer === "back") next = [...group, ...others];
+  else {
+    next = [...order];
+    // Forward walks from the front, so a member does not jump over the member in front of it
+    const step = layer === "forward" ? 1 : -1;
+    const places = next.map((_, i) => i);
+    if (step === 1) places.reverse();
+    for (const i of places) {
+      const j = i + step;
+      if (!inGroup(next[i]!) || j < 0 || j >= next.length || inGroup(next[j]!)) continue;
+      [next[i], next[j]] = [next[j]!, next[i]!];
+    }
+  }
+  const same = next.every((item, i) => item === order[i]);
+  return same ? spec : orderLayers(spec, next);
 }
 
 // The default space around the windows, as in the spec schema
 const DEFAULT_PADDING = 64;
-
-/**
- * A spec with only some windows. In the free layout, the windows keep their places to each other,
- * and the padding goes around them. In the other layouts, direction and gap place them again.
- */
-export function windowsOnly(spec: SpecInput, scene: SceneSize, indexes: Array<number>): SpecInput {
-  const kept = [...indexes].sort((a, b) => a - b);
-  if (!isPositioned(spec)) {
-    return resetPositions({ ...spec, windows: kept.map((index) => spec.windows[index]!) });
-  }
-  const positioned = positionWindows(spec, scene);
-  const bounds = boundsOf(kept.map((index) => scene.windows[index]!));
-  const padding = spec.padding ?? DEFAULT_PADDING;
-  const { width: _width, height: _height, aspectRatio: _ratio, ...rest } = positioned;
-  return {
-    ...rest,
-    windows: kept.map((index) => {
-      const window = positioned.windows[index]!;
-      return {
-        ...window,
-        x: (window.x ?? 0) - Math.round(bounds.x) + padding,
-        y: (window.y ?? 0) - Math.round(bounds.y) + padding,
-      };
-    }),
-  };
-}
 
 type Bounds = { x: number; y: number; width: number; height: number };
 
@@ -1266,5 +1476,251 @@ export function withLanguage(
     code: example.code,
     // The file name gives the language, unless it is a language that no file name gives
     language: inferLanguage(example.title) === language ? undefined : language,
+  };
+}
+
+/** A text or an image as text for the clipboard */
+export function copyLayer(spec: SpecInput, ref: LayerRef): string {
+  const layer = spec[LIST[ref.kind]]?.[ref.index];
+  return JSON.stringify({ [LIST[ref.kind]]: layer ? [layer] : [] }, null, 2);
+}
+
+type CopiedLayers = { texts?: Array<TextInput>; images?: Array<ImageInput> };
+
+/** The texts or images in a text from the clipboard, or undefined for other text */
+export function readCopiedLayers(text: string): CopiedLayers | undefined {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (typeof value !== "object" || value === null || "windows" in value) return undefined;
+  const { texts, images } = value as CopiedLayers;
+  if (!texts?.length && !images?.length) return undefined;
+  try {
+    // The schema checks the layers, with a window that the spec needs
+    parseSpec({ texts, images, windows: [{ panes: [{ code: "" }] }] });
+  } catch {
+    return undefined;
+  }
+  return { ...(texts && { texts }), ...(images && { images }) };
+}
+
+/**
+ * Adds copied texts and images at the end. A layer with a place goes a little to the right and
+ * down from it, so that the copy does not hide the layer it came from.
+ */
+export function pasteLayers(
+  spec: SpecInput,
+  copied: CopiedLayers,
+): { spec: SpecInput; ref: LayerRef } {
+  const shift = <LAYER extends LayerInput>({ z: _z, ...layer }: LAYER): LAYER =>
+    (layer.x !== undefined || layer.y !== undefined
+      ? {
+          ...layer,
+          x: (layer.x ?? 0) + DUPLICATE_OFFSET,
+          y: (layer.y ?? 0) + DUPLICATE_OFFSET,
+        }
+      : layer) as LAYER;
+  const texts = [...(spec.texts ?? []), ...(copied.texts ?? []).map(shift)];
+  const images = [...(spec.images ?? []), ...(copied.images ?? []).map(shift)];
+  const ref: LayerRef = copied.texts?.length
+    ? { kind: "text", index: texts.length - 1 }
+    : { kind: "image", index: images.length - 1 };
+  return {
+    spec: {
+      ...spec,
+      ...(texts.length > 0 && { texts }),
+      ...(images.length > 0 && { images }),
+    },
+    ref,
+  };
+}
+
+/** The box of a window, a text or an image in the scene */
+function itemBox(scene: SceneSize, ref: AnyLayerRef): Bounds | undefined {
+  const box =
+    ref.kind === "window"
+      ? scene.windows[ref.index]
+      : (ref.kind === "text" ? scene.texts : scene.images)?.[ref.index];
+  if (!box) return undefined;
+  return { x: box.x, y: box.y, width: box.width ?? 0, height: box.height ?? 0 };
+}
+
+/**
+ * Gives windows, texts and images new places. All windows and layers get their places first, so
+ * that the others stay where they are.
+ */
+function placeItems(
+  spec: SpecInput,
+  scene: SceneSize,
+  places: Array<{ ref: AnyLayerRef; x: number; y: number }>,
+): SpecInput {
+  let result = isPositioned(spec)
+    ? keepImageSize(positionLayers(spec, scene), scene)
+    : positionWindows(spec, scene);
+  for (const { ref, x, y } of places) {
+    const place = { x: Math.round(x), y: Math.round(y) };
+    result =
+      ref.kind === "window"
+        ? updateWindow(result, ref.index, (window) => ({ ...window, ...place }))
+        : updateLayer<LayerInput>(result, { kind: ref.kind, index: ref.index }, (layer) => ({
+            ...layer,
+            ...place,
+          }));
+  }
+  return result;
+}
+
+/** The items with their boxes, without the items that the scene does not have */
+function boxesOf(scene: SceneSize, refs: Array<AnyLayerRef>) {
+  return refs.flatMap((ref) => {
+    const box = itemBox(scene, ref);
+    return box ? [{ ref, box }] : [];
+  });
+}
+
+/** Moves windows, texts and images by a distance */
+export function moveItems(
+  spec: SpecInput,
+  scene: SceneSize,
+  refs: Array<AnyLayerRef>,
+  by: { dx: number; dy: number },
+): SpecInput {
+  return placeItems(
+    spec,
+    scene,
+    boxesOf(scene, refs).map(({ ref, box }) => ({ ref, x: box.x + by.dx, y: box.y + by.dy })),
+  );
+}
+
+/**
+ * Moves windows, texts and images by a small step, as an arrow key does. Items that all have a
+ * place in the spec move from that place, so that steps faster than the image renders all count.
+ * Else the scene gives the places, as for a drag.
+ */
+export function nudgeItems(
+  spec: SpecInput,
+  scene: SceneSize,
+  refs: Array<AnyLayerRef>,
+  by: { dx: number; dy: number },
+): SpecInput {
+  const layerOf = (ref: AnyLayerRef): { x?: number; y?: number } | undefined =>
+    ref.kind === "window"
+      ? spec.windows[ref.index]
+      : ref.kind === "text"
+        ? spec.texts?.[ref.index]
+        : spec.images?.[ref.index];
+  const placed = refs.every((ref) => {
+    const layer = layerOf(ref);
+    return layer?.x !== undefined && layer.y !== undefined;
+  });
+  if (!placed) return moveItems(spec, scene, refs, by);
+  const shift = <LAYER extends { x?: number; y?: number }>(layer: LAYER): LAYER => ({
+    ...layer,
+    x: layer.x! + by.dx,
+    y: layer.y! + by.dy,
+  });
+  const has = (kind: AnyLayerRef["kind"], index: number) =>
+    refs.some((ref) => ref.kind === kind && ref.index === index);
+  return {
+    ...spec,
+    windows: spec.windows.map((window, index) => (has("window", index) ? shift(window) : window)),
+    ...(spec.texts && {
+      texts: spec.texts.map((text, index) => (has("text", index) ? shift(text) : text)),
+    }),
+    ...(spec.images && {
+      images: spec.images.map((image, index) => (has("image", index) ? shift(image) : image)),
+    }),
+  };
+}
+
+/** Aligns windows, texts and images to an edge or the center of the box around them */
+export function alignItems(
+  spec: SpecInput,
+  scene: SceneSize,
+  refs: Array<AnyLayerRef>,
+  alignment: Alignment,
+): SpecInput {
+  const items = boxesOf(scene, refs);
+  const bounds = boundsOf(items.map((item) => item.box));
+  return placeItems(
+    spec,
+    scene,
+    items.map(({ ref, box }) => ({
+      ref,
+      x:
+        {
+          left: bounds.x,
+          center: bounds.x + (bounds.width - box.width) / 2,
+          right: bounds.x + bounds.width - box.width,
+        }[alignment as "left" | "center" | "right"] ?? box.x,
+      y:
+        {
+          top: bounds.y,
+          middle: bounds.y + (bounds.height - box.height) / 2,
+          bottom: bounds.y + bounds.height - box.height,
+        }[alignment as "top" | "middle" | "bottom"] ?? box.y,
+    })),
+  );
+}
+
+/** Centers windows, texts and images in the image as a group, so that they keep their places to each other */
+export function centerItems(
+  spec: SpecInput,
+  scene: SceneSize,
+  refs: Array<AnyLayerRef>,
+  axis: Axis,
+): SpecInput {
+  const bounds = boundsOf(boxesOf(scene, refs).map((item) => item.box));
+  const by =
+    axis === "horizontal"
+      ? { dx: (scene.width - bounds.width) / 2 - bounds.x, dy: 0 }
+      : { dx: 0, dy: (scene.height - bounds.height) / 2 - bounds.y };
+  return moveItems(spec, scene, refs, by);
+}
+
+/**
+ * Puts the same space between windows, texts and images. The first and the last item stay in
+ * their places.
+ */
+export function distributeItems(
+  spec: SpecInput,
+  scene: SceneSize,
+  refs: Array<AnyLayerRef>,
+  axis: Axis,
+): SpecInput {
+  const horizontal = axis === "horizontal";
+  const start = (box: Bounds) => (horizontal ? box.x : box.y);
+  const size = (box: Bounds) => (horizontal ? box.width : box.height);
+  const items = boxesOf(scene, refs).sort((a, b) => start(a.box) - start(b.box));
+  if (items.length < 3) return spec;
+  const first = items[0]!.box;
+  const last = items.at(-1)!.box;
+  const sizes = items.reduce((sum, item) => sum + size(item.box), 0);
+  const gap = (start(last) + size(last) - start(first) - sizes) / (items.length - 1);
+  let position = start(first);
+  const places = items.map(({ ref, box }) => {
+    const place = horizontal ? { ref, x: position, y: box.y } : { ref, x: box.x, y: position };
+    position += size(box) + gap;
+    return place;
+  });
+  return placeItems(spec, scene, places);
+}
+
+/** Removes windows, texts and images */
+export function removeItems(spec: SpecInput, refs: Array<AnyLayerRef>): SpecInput {
+  const removed = (kind: AnyLayerRef["kind"], index: number) =>
+    refs.some((ref) => ref.kind === kind && ref.index === index);
+  const windows = spec.windows.filter((_, index) => !removed("window", index));
+  const texts = spec.texts?.filter((_, index) => !removed("text", index));
+  const images = spec.images?.filter((_, index) => !removed("image", index));
+  const { texts: _texts, images: _images, ...rest } = spec;
+  return {
+    ...rest,
+    windows,
+    ...(texts?.length && { texts }),
+    ...(images?.length && { images }),
   };
 }

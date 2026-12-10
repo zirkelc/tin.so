@@ -9,13 +9,19 @@ export type BackgroundPreset = {
   css: string;
 };
 
-// The neutral solid colors, from dark to light
+// The neutral solid colors in two rows of the editor palette, the dark row and the light row, each from dark to light
 const NEUTRALS: Array<[id: string, name: string, css: string]> = [
   ["black", "Black", "#000000"],
+  ["jet", "Jet", "#0e0e0e"],
+  ["onyx", "Onyx", "#111113"],
   ["charcoal", "Charcoal", "#18181b"],
+  ["iron", "Iron", "#27272a"],
   ["graphite", "Graphite", "#3f3f46"],
+  ["steel", "Steel", "#71717a"],
   ["gray", "Gray", "#a1a1aa"],
+  ["ash", "Ash", "#d4d4d8"],
   ["silver", "Silver", "#e4e4e7"],
+  ["snow", "Snow", "#f4f4f5"],
   ["white", "White", "#ffffff"],
 ];
 
@@ -54,10 +60,22 @@ const GRADIENTS: Array<BackgroundPreset> = [
     css: "linear-gradient(135deg, #71717a 0%, #a1a1aa 50%, #e4e4e7 100%)",
   },
   {
-    id: "carbon",
-    name: "Carbon",
+    id: "smoke",
+    name: "Smoke",
     kind: "gradient",
-    css: "linear-gradient(160deg, #09090b 0%, #27272a 55%, #52525b 100%)",
+    css: "linear-gradient(135deg, #18181b 0%, #0a0a0a 60%, #000000 100%)",
+  },
+  {
+    id: "obsidian",
+    name: "Obsidian",
+    kind: "gradient",
+    css: "linear-gradient(160deg, #000000 0%, #111113 55%, #27272a 100%)",
+  },
+  {
+    id: "eclipse",
+    name: "Eclipse",
+    kind: "gradient",
+    css: "radial-gradient(at 50% 0%, #2a2a2e 0px, transparent 70%), #09090b",
   },
   {
     id: "strawberry",

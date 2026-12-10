@@ -74,6 +74,11 @@ body {
 button,
 input,
 select,
+/* The filled part and the thumb of a slider get the color of a switch that is on, not the blue of the browser */
+input[type="range"] {
+  accent-color: var(--accent);
+}
+
 textarea {
   font: inherit;
   color: inherit;
@@ -352,6 +357,25 @@ h1 {
   flex-direction: column;
   gap: 14px;
   padding-top: 10px;
+}
+
+/* The settings of a text or an image below its row in the layer list */
+.layer-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 10px;
+}
+
+.layer-settings-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.layer-settings .segmented svg {
+  display: block;
+  margin: auto;
 }
 
 .sidebar-hint {
@@ -1212,6 +1236,61 @@ button.icon {
   font-size: 13px;
 }
 
+.overlay-text {
+  overflow: hidden;
+  resize: none;
+  white-space: pre;
+}
+
+.handle-layer {
+  position: absolute;
+  cursor: grab;
+}
+
+.layer-toolbar {
+  align-items: center;
+}
+
+.layer-toolbar > * {
+  flex: none;
+}
+
+.layer-toolbar .toolbar-range {
+  width: 88px;
+  margin: 0 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.layer-toolbar .toolbar-select {
+  width: auto;
+  min-width: 96px;
+}
+
+.layer-toolbar .toolbar-select .select-trigger {
+  height: 30px;
+  padding: 4px 8px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.layer-toolbar .toolbar-number {
+  width: 52px;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+
+.toolbar-number:hover,
+.toolbar-number:focus {
+  border-color: var(--border);
+}
+
 .overlay-title::placeholder,
 .overlay-tab::placeholder {
   color: var(--placeholder);
@@ -1610,6 +1689,7 @@ button.icon {
 .hover-group .overlay-select,
 .hover-group .window-hit,
 .hover-group .window-toolbar,
+.hover-group .layer-toolbar,
 .hover-group button {
   pointer-events: auto;
 }
@@ -2041,9 +2121,23 @@ button.compact {
   background: var(--swatch);
 }
 
-.swatch[aria-pressed="true"] {
+.swatch[aria-pressed="true"],
+.swatch[aria-expanded="true"] {
   outline: 2px solid var(--text);
   outline-offset: 1px;
+}
+
+/* The swatch that opens the picker for any color: a ring of all hues */
+.swatch-custom {
+  background: conic-gradient(#f43f5e, #f59e0b, #22c55e, #06b6d4, #3b82f6, #a855f7, #f43f5e);
+}
+
+.mark-panel .color-picker {
+  padding-top: 4px;
+}
+
+.mark-panel .color-square {
+  height: 110px;
 }
 
 /* No color: an empty swatch with a slash */
@@ -2268,11 +2362,6 @@ button.compact {
   grid-template-columns: auto 1fr 3.5em;
   align-items: center;
   gap: 10px;
-}
-
-/* The filled part and the thumb get the color of a switch that is on, not the blue of the browser */
-.background-opacity input[type="range"] {
-  accent-color: var(--accent);
 }
 
 .background-opacity output {
@@ -2582,4 +2671,125 @@ button.compact {
   gap: 8px 20px;
   margin-top: 32px;
   font-size: 14px;
+}
+
+/* The list of all layers, with the front layer at the top */
+.layer-list > li.drop-above {
+  box-shadow: 0 -2px 0 var(--selection);
+}
+
+.layer-list > li.drop-below {
+  box-shadow: 0 2px 0 var(--selection);
+}
+
+.layer-row-line {
+  display: flex;
+  align-items: center;
+}
+
+.layer-row-line > .window-row {
+  min-width: 0;
+  flex: 1;
+}
+
+.layer-row svg {
+  transform: none;
+}
+
+.layer-order {
+  display: flex;
+  padding-right: 4px;
+  opacity: 0;
+}
+
+.layer-list > li:hover > .layer-row-line > .layer-order,
+.layer-row-line:focus-within > .layer-order {
+  opacity: 1;
+}
+
+.layer-order .tool {
+  width: 22px;
+  height: 22px;
+  font-size: 12px;
+}
+
+/* The popovers of a window are below its row, indented as its children */
+.layer-popovers {
+  padding: 0 6px 6px 22px;
+}
+
+.layer-popovers > .field > .field-label {
+  display: none;
+}
+
+.color-button {
+  position: relative;
+}
+
+/* The color of a text as a field: a swatch and the hex value, as high as the other fields */
+.color-button-field {
+  width: 100%;
+}
+
+.color-field {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-raised);
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.color-field:hover,
+.color-field[aria-expanded="true"] {
+  border-color: var(--text-muted);
+}
+
+.color-field-value {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
+}
+
+.color-dot {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+}
+
+.color-popover {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  width: 240px;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--panel-raised);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  white-space: normal;
+}
+
+.color-custom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.color-custom input {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
 }

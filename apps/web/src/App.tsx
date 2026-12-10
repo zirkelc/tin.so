@@ -11,7 +11,7 @@ import { type ComponentType, useCallback, useEffect, useRef, useState } from "re
 import { AboutDialog, isCodeField, isTyping } from "./about.tsx";
 import { installApi, markApiReady } from "./api.ts";
 import { SpecHistory } from "./history.ts";
-import { JsonEditor, Settings, WindowEditor, WindowList } from "./editors.tsx";
+import { JsonEditor, Settings, WindowEditor } from "./editors.tsx";
 import {
   BackIcon,
   CheckIcon,
@@ -44,10 +44,11 @@ import {
   isPositioned,
   type SpecUpdate,
   updateWindow,
-  windowsOnly,
   withoutMissingParts,
 } from "./spec-edits.ts";
 import { DEFAULT_SPEC, readSpecFromUrl, writeSpecToUrl } from "./state.ts";
+import { LayerList } from "./layer-list.tsx";
+import { LayerSettings } from "./layer-settings.tsx";
 
 const SCALES = [1, 2, 4];
 // How long a toast shows, and the message about an invalid link, in ms
@@ -289,7 +290,19 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [undo, redo]);
 
-  // An image file that this app made carries its spec, so a drop opens it again
+  // Opens the spec of an image that tin.so made
+  const openImageSpec = useCallback(
+    (fromImage: unknown, name: string) =>
+      openSpec(fromImage as SpecInput).then(
+        () => {
+          setSelected({ windows: [0] });
+          flash(`Opened ${name}`);
+        },
+        () => flash(`${name} has an invalid spec`, "error"),
+      ),
+    [openSpec, flash],
+  );
+
   useEffect(() => {
     const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes("Files") ?? false;
     const onDragOver = (event: DragEvent) => {
@@ -301,13 +314,7 @@ export function App() {
       event.preventDefault();
       void readImageSpec(file).then((fromImage) => {
         if (!fromImage) return flash(`${file.name} has no tin.so spec`, "error");
-        openSpec(fromImage as SpecInput).then(
-          () => {
-            setSelected({ windows: [0] });
-            flash(`Opened ${file.name}`);
-          },
-          () => flash(`${file.name} has an invalid spec`, "error"),
-        );
+        void openImageSpec(fromImage, file.name);
       });
     };
     window.addEventListener("dragover", onDragOver);
@@ -316,7 +323,7 @@ export function App() {
       window.removeEventListener("dragover", onDragOver);
       window.removeEventListener("drop", onDrop);
     };
-  }, [openSpec, flash]);
+  }, [openImageSpec, flash]);
 
   const exportImage = async (format: ImageFormat) => {
     const spec = withoutMissingParts(specRef.current);
@@ -331,19 +338,14 @@ export function App() {
     }
   };
 
-  // Without windows, copies the full image
-  const copyImage = async (windowIndexes?: Array<number>) => {
-    const spec = withoutMissingParts(specRef.current);
-    const scene = sceneRef.current?.scene;
-    const source = windowIndexes && scene ? windowsOnly(spec, scene, windowIndexes) : spec;
+  const copyImage = async () => {
+    const source = withoutMissingParts(specRef.current);
     // Safari needs the clipboard item to start in the click handler, so the blob is a promise
     const blob = renderImage(source, "png", scale, metadata).then((result) => result.blob);
     startExport("Copying PNG", exportHint(source, "png", scale));
     try {
       await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-      const count = windowIndexes?.length ?? 0;
-      const what = count === 0 ? "PNG" : count === 1 ? "Window" : `${count} windows`;
-      endExport(`${what} copied to clipboard`, "copy");
+      endExport("PNG copied to clipboard", "copy");
     } catch {
       endExport("Could not copy the image", "error");
     }
@@ -375,11 +377,16 @@ export function App() {
   if (!spec) return <div className="loading">Loading…</div>;
 
   // A selection of a removed window or popover ends
+  const layerCount = (kind: "text" | "image") =>
+    (kind === "text" ? spec.texts : spec.images)?.length ?? 0;
   const selection =
-    selected && selected.windows.every((index) => index < spec.windows.length)
+    selected &&
+    selected.windows.every((index) => index < spec.windows.length) &&
+    (selected.layers ?? []).every((layer) => layer.index < layerCount(layer.kind))
       ? selected
       : undefined;
-  const selectedIndex = selection?.windows.length === 1 ? selection.windows[0] : undefined;
+  const selectedIndex =
+    selection?.windows.length === 1 && !selection.layers?.length ? selection.windows[0] : undefined;
   const selectedWindow = selectedIndex === undefined ? undefined : spec.windows[selectedIndex];
 
   return (
@@ -425,16 +432,39 @@ export function App() {
           ) : (
             <>
               <Settings spec={spec} scene={rendered?.scene} onChange={update} onPreview={preview} />
-              <WindowList
-                windows={spec.windows}
-                // A selected popover keeps its window open, but the list shows only windows as selected
-                selected={selection?.popover ? [] : (selection?.windows ?? [])}
+              <LayerList
+                spec={spec}
+                scene={rendered?.scene}
+                selection={selection}
                 open={selection?.added ? undefined : selectedIndex}
-                onSelect={(windows, added) =>
-                  setSelected(windows.length > 0 ? { windows, ...(added && { added }) } : undefined)
-                }
+                onSelect={setSelected}
                 onHover={setHovered}
-                onAdd={() => {
+                onHoverPopover={setHoveredPopover}
+                onChange={update}
+                layerSettings={
+                  rendered &&
+                  selection?.layers?.length === 1 &&
+                  selection.windows.length === 0 && (
+                    <LayerSettings
+                      key={`${selection.layers[0]!.kind}-${selection.layers[0]!.index}`}
+                      scene={rendered.scene}
+                      layer={selection.layers[0]!}
+                      text={
+                        selection.layers[0]!.kind === "text"
+                          ? spec.texts?.[selection.layers[0]!.index]
+                          : undefined
+                      }
+                      image={
+                        selection.layers[0]!.kind === "image"
+                          ? spec.images?.[selection.layers[0]!.index]
+                          : undefined
+                      }
+                      onChange={update}
+                      onError={(message) => flash(message, "error", LINK_ERROR_TIME)}
+                    />
+                  )
+                }
+                onAddWindow={() => {
                   update((current) => ({
                     ...current,
                     windows: [...current.windows, { panes: [{ title: "untitled.ts", code: "" }] }],
@@ -460,16 +490,9 @@ export function App() {
                       return () =>
                         update((current) => fitWindowToCode(current, box, selectedIndex));
                     })()}
-                    selectedPopover={selection?.popover}
-                    onSelectPopover={(popover) =>
-                      setSelected({ windows: [selectedIndex], ...(popover && { popover }) })
-                    }
-                    onHoverPopover={(popover) =>
-                      setHoveredPopover(popover && { window: selectedIndex, ...popover })
-                    }
                   />
                 )}
-              </WindowList>
+              </LayerList>
               <p className="sidebar-hint">
                 Type in the image. Select code for colors and styles. Right-click code for
                 highlights and popovers.
@@ -595,9 +618,10 @@ export function App() {
           selected={selection}
           onSelect={setSelected}
           onChange={update}
-          onCopyImage={(windowIndexes) => void copyImage(windowIndexes)}
           hovered={hovered}
           hoveredPopover={hoveredPopover}
+          onError={(message) => flash(message, "error", LINK_ERROR_TIME)}
+          onOpenImageSpec={(fromImage, name) => void openImageSpec(fromImage, name)}
           canUndo={steps.canUndo}
           canRedo={steps.canRedo}
           onUndo={undo}

@@ -370,7 +370,8 @@ export function PreviewWindow(props: { theme: Theme; mode: Mode }) {
 }
 
 // The gradients and meshes are wide tiles in three columns. The solid colors are small tiles in
-// six columns: the six neutrals, then two hues in each row, each hue light, vivid and dark.
+// six columns: the neutrals in a dark and a light row, then two hues in each row, each hue light,
+// vivid and dark.
 const SWATCH_COLUMNS = 3;
 const PALETTE_COLUMNS = 6;
 const swatchSteps = (columns: number): Record<string, number> => ({
@@ -380,7 +381,7 @@ const swatchSteps = (columns: number): Record<string, number> => ({
   ArrowDown: columns,
 });
 
-function Swatches(props: {
+export function Swatches(props: {
   presets: Array<BackgroundPreset>;
   /** Small square tiles in more columns, for the solid colors */
   palette?: boolean;
@@ -465,7 +466,8 @@ type EyeDropperResult = { sRGBHex: string };
 type EyeDropperConstructor = new () => { open: () => Promise<EyeDropperResult> };
 
 /** A color picker: saturation and value in a square, a hue slider, an eyedropper and RGB fields */
-function ColorPicker(props: { color: string; onChange: (background: Background) => void }) {
+/** A color square with a hue slider, an eyedropper and RGB fields */
+export function ColorPicker(props: { color: string; onChange: (color: string) => void }) {
   const [hsv, setHsv] = useState(() => rgbToHsv(parseHex(props.color)));
   const rgb = hsvToRgb(hsv);
   const hex = toHex(rgb);

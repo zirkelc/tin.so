@@ -8,7 +8,7 @@ import {
   type Scene,
   svgToPng,
   toSvg,
-  UI_FONT,
+  sceneFonts,
 } from "@tin.so/core";
 import wasmUrl from "@resvg/resvg-wasm/index_bg.wasm?url";
 import { cached } from "./cache.ts";
@@ -88,7 +88,7 @@ const LAYOUT_OPTIONS = { keepTrailingLines: true };
 /** Lays out a spec and writes the preview SVG, after the fonts that it uses are loaded */
 export async function renderPreview(spec: unknown): Promise<Rendered> {
   const scene = await layout(spec, LAYOUT_OPTIONS);
-  await Promise.all([registerFont(scene.font), registerFont(UI_FONT)]);
+  await Promise.all(sceneFonts(scene).map(registerFont));
   return { scene, svg: toSvg(scene) };
 }
 

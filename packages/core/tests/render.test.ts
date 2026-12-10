@@ -3,6 +3,7 @@ import { describe, expect, onTestFinished, test } from "vite-plus/test";
 import { layout } from "../src/layout.ts";
 import { readImageSpec } from "../src/metadata.ts";
 import { render, renderScene } from "../src/node.ts";
+import { sceneFontFiles } from "../src/png.ts";
 import { toSvg } from "../src/svg.ts";
 import { AMBIENT_BACKGROUNDS } from "../src/ambient.ts";
 import { BACKGROUNDS, themeBackground } from "../src/backgrounds.ts";
@@ -277,6 +278,33 @@ describe("marks", () => {
     expect(svg).toMatch(/font-weight="700"[^>]*>a<\/text>/);
     const lines = [...svg.matchAll(/<rect [^>]*height="1"[^>]*\/>/g)];
     expect(lines.length).toBe(2);
+  });
+
+  test("should draw an underline over code of several colors in the text color of the theme", async () => {
+    // Arrange
+    const code = "const [count, setCount] = useState(0);";
+    const scene = await layout({
+      windows: [
+        {
+          panes: [
+            {
+              language: "typescript",
+              code,
+              marks: [{ line: 1, match: code, style: "underline" }],
+            },
+          ],
+        },
+      ],
+    });
+
+    // Act
+    const svg = toSvg(scene);
+
+    // Assert
+    const fills = new Set(
+      [...svg.matchAll(/<rect [^>]*height="1"[^>]*fill="([^"]+)"/g)].map((match) => match[1]),
+    );
+    expect([...fills]).toEqual([scene.syntax.foreground]);
   });
 });
 
@@ -698,7 +726,9 @@ describe("image background", () => {
     // Assert
     expect(ids).toEqual([
       "pewter",
-      "carbon",
+      "smoke",
+      "obsidian",
+      "eclipse",
       "strawberry",
       "coral",
       "merlot",
@@ -736,6 +766,29 @@ describe("image background", () => {
       "plum",
       "flamingo",
       "dusk",
+    ]);
+  });
+
+  test("should give the neutral colors two rows, dark and light, from dark to light", () => {
+    // Act
+    const neutrals = BACKGROUNDS.filter((preset) => preset.kind === "color")
+      .slice(0, 12)
+      .map((preset) => `${preset.id} ${preset.css}`);
+
+    // Assert
+    expect(neutrals).toEqual([
+      "black #000000",
+      "jet #0e0e0e",
+      "onyx #111113",
+      "charcoal #18181b",
+      "iron #27272a",
+      "graphite #3f3f46",
+      "steel #71717a",
+      "gray #a1a1aa",
+      "ash #d4d4d8",
+      "silver #e4e4e7",
+      "snow #f4f4f5",
+      "white #ffffff",
     ]);
   });
 
@@ -1081,5 +1134,108 @@ describe("solid title bar", () => {
     const above = titleBar!.title.y - header!.y;
     const below = header!.y + header!.height - (titleBar!.title.y + titleBar!.title.height);
     expect(below).toBe(above);
+  });
+});
+
+describe("texts", () => {
+  const spec = {
+    texts: [{ text: "Lambdas & <more>", font: "geist", weight: 700, opacity: 0.5 }],
+    windows: [{ panes: [{ code: "x" }] }],
+  };
+
+  test("should draw a text in its font and weight", async () => {
+    // Arrange
+    const scene = await layout(spec);
+
+    // Act
+    const svg = toSvg(scene);
+
+    // Assert
+    const element = /<text [^>]*>Lambdas &#38; &#60;more&#62;<\/text>/.exec(svg)?.[0] ?? "";
+    expect(element).toContain('font-family="ci-geist, Geist"');
+    expect(element).toContain('font-weight="700"');
+    expect(element).toContain('fill-opacity="0.5"');
+  });
+
+  test("should load the faces of the text fonts for the PNG", async () => {
+    // Arrange
+    const scene = await layout(spec);
+
+    // Act
+    const files = sceneFontFiles(scene);
+
+    // Assert
+    expect(files.includes("geist/geist-700.ttf")).toBe(true);
+  });
+});
+
+describe("image layers and order", () => {
+  const LOGO = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#ff0000"/></svg>')}`;
+
+  test("should draw an image layer with its size and opacity", async () => {
+    // Arrange
+    const scene = await layout({
+      images: [{ src: LOGO, x: 10, y: 12, height: 10, opacity: 0.5 }],
+      windows: [{ panes: [{ code: "x" }] }],
+    });
+
+    // Act
+    const svg = toSvg(scene);
+
+    // Assert
+    expect(svg).toContain(
+      `<image x="10" y="12" width="20" height="10" opacity="0.5" preserveAspectRatio="none" href="${LOGO}"/>`,
+    );
+  });
+
+  test("should draw a text with a lower z behind the windows", async () => {
+    // Arrange
+    const scene = await layout({
+      texts: [{ text: "Behind", z: -1 }],
+      windows: [{ panes: [{ code: "x" }] }],
+    });
+
+    // Act
+    const svg = toSvg(scene);
+
+    // Assert
+    expect(svg.indexOf(">Behind</text>") < svg.indexOf('clip-path="url(#window-0)"')).toBe(true);
+  });
+
+  test("should draw a popover in front of the later windows that do not overlap its window", async () => {
+    // Arrange
+    const scene = await layout({
+      windows: [
+        { panes: [{ code: "x", annotations: [{ line: 1, code: "type X" }] }] },
+        { panes: [{ code: "y" }] },
+      ],
+    });
+
+    // Act
+    const svg = toSvg(scene);
+
+    // Assert
+    const popover = svg.indexOf('filter="url(#popover-shadow)"');
+    expect(popover > svg.indexOf('clip-path="url(#window-1)"')).toBe(true);
+  });
+
+  test("should draw a popover directly above its window, behind a later window that overlaps it", async () => {
+    // Arrange
+    const scene = await layout({
+      width: 800,
+      height: 600,
+      windows: [
+        { x: 40, y: 40, panes: [{ code: "x", annotations: [{ line: 1, code: "type X" }] }] },
+        { x: 60, y: 60, panes: [{ code: "y" }] },
+      ],
+    });
+
+    // Act
+    const svg = toSvg(scene);
+
+    // Assert
+    const popover = svg.indexOf('filter="url(#popover-shadow)"');
+    expect(popover > svg.indexOf('clip-path="url(#window-0)"')).toBe(true);
+    expect(popover < svg.indexOf('clip-path="url(#window-1)"')).toBe(true);
   });
 });

@@ -1,0 +1,26 @@
+{
+  "theme": "github",
+  "background": "radial-gradient(circle at 50% 45%, #1c1c1c 0%, #0d0d0d 70%)",
+  "texts": [
+    { "text": "Lambdas", "size": 28, "weight": 700 },
+    {
+      "text": "tin.so",
+      "position": "bottom",
+      "font": "code",
+      "size": 14,
+      "weight": 400,
+      "opacity": 0.6
+    }
+  ],
+  "windows": [
+    {
+      "title": "main.ts",
+      "panes": [
+        {
+          "language": "typescript",
+          "code": "const add = (a: number, b: number) => a + b;\nconst double = (n: number) => n * 2;"
+        }
+      ]
+    }
+  ]
+}

@@ -1,10 +1,11 @@
 import * as v from "valibot";
-import { CODE_FONT_IDS } from "./fonts/index.ts";
+import { CODE_FONT_IDS, DEFAULT_TEXT_FONT, TEXT_FONT_IDS } from "./fonts/index.ts";
 import { isKnownLanguage } from "./highlight/index.ts";
 import { AUTO_ICON, ICON_IDS, NO_ICON } from "./icons/index.ts";
 import { IMPLICIT_SPEC_VERSION, schemaVersion, withoutExtensions } from "./migrate.ts";
 import { AMBIENT_ENABLED, isAmbientBackground } from "./ambient.ts";
 import { isCssBackground } from "./gradient.ts";
+import { isImageSource } from "./image.ts";
 import { DEFAULT_THEME, RETIRED_THEMES, THEME_IDS } from "./themes/index.ts";
 
 const LINE_RANGE = /^\d+(-\d+)?$/;
@@ -31,7 +32,23 @@ export const SPEC_LIMITS = {
   size: 8_192,
   // The largest space between the edge of a popover and its code, in px
   popoverPadding: 64,
+  texts: 20,
+  // Characters of a text of the image
+  textLength: 1_000,
+  images: 20,
+  // Characters of the data URL of an image, so that a link with the image stays short enough
+  imageSource: 200_000,
+  // The largest layer order, and the smallest as a negative number
+  z: 10_000,
 } as const;
+
+/** A row higher or lower than the windows in the image, where the layer takes space */
+export const LAYER_POSITIONS = ["top", "bottom"] as const;
+export const TEXT_POSITIONS = LAYER_POSITIONS;
+export const TEXT_ALIGNS = ["left", "center", "right"] as const;
+export const TEXT_WEIGHTS = [400, 500, 600, 700] as const;
+// The height of a line of a text, as a factor of its size
+export const TEXT_LINE_HEIGHT = 1.25;
 
 // The space between the edge of a popover and its code at the left and right, when the spec does not
 // set it. Above and below the code the space is smaller, because the line height adds space there.
@@ -99,6 +116,15 @@ const list = <SCHEMA extends v.GenericSchema>(schema: SCHEMA, max: number, name:
   v.pipe(
     v.array(schema),
     v.maxLength(max, (issue) => `${issue.received} ${name}, at most ${max}`),
+  );
+
+// The order of a layer: a layer with a higher z is in front
+const zOrder = () =>
+  describe(
+    v.optional(
+      v.pipe(v.number(), v.integer(), v.minValue(-SPEC_LIMITS.z), v.maxValue(SPEC_LIMITS.z)),
+    ),
+    "Layer order: a layer with a higher z is in front (default: 0 for windows, 1 for images, 2 for texts). Layers with the same z keep the order windows, images, texts, and their order in the list",
   );
 
 export const MARK_STYLES = ["strong", "emphasis", "underline", "strikethrough", "wavy"] as const;
@@ -301,10 +327,107 @@ const WindowSchema = v.strictObject({
     v.optional(position()),
     `Top edge of the window in the image, in px, from -${SPEC_LIMITS.position} to ${SPEC_LIMITS.position}`,
   ),
+  z: zOrder(),
   panes: describe(
     v.pipe(list(PaneSchema, SPEC_LIMITS.panesPerWindow, "panes"), v.minLength(1)),
     `The panes of the window, each with its code. From 1 to ${SPEC_LIMITS.panesPerWindow}`,
   ),
+});
+
+const POSITION_DESCRIPTION =
+  'Place of the layer: a row higher ("top") or lower ("bottom") than the windows that follow direction and gap, in the image. The layer does not cover the windows: the image grows for the layer, and the layers of one position stack in their order, the first nearest to the edge for top and nearest to the windows for bottom. Without such windows, the layer is at that edge of the image, inside the padding. x and y give the layer a fixed place instead';
+
+const imageSource = () =>
+  v.pipe(
+    v.string(),
+    v.maxLength(
+      SPEC_LIMITS.imageSource,
+      (issue) =>
+        `The image has ${issue.received} characters, at most ${SPEC_LIMITS.imageSource.toLocaleString("en-US")}. Use a smaller image, or an SVG`,
+    ),
+    v.check(
+      isImageSource,
+      'Use a data URL of an SVG, PNG or JPEG image in base64, such as "data:image/svg+xml;base64,PHN2Zy..."',
+    ),
+  );
+
+const ImageSchema = v.strictObject({
+  src: describe(
+    imageSource(),
+    `The image as a data URL in base64: "data:image/svg+xml;base64,...", "data:image/png;base64,..." or "data:image/jpeg;base64,...". At most ${SPEC_LIMITS.imageSource} characters. The CLI also takes a path to a local file`,
+  ),
+  width: describe(
+    size(1),
+    "Width in px (default: from the height and the aspect ratio of the image, else the width of the image)",
+  ),
+  height: describe(
+    size(1),
+    "Height in px (default: from the width and the aspect ratio of the image, else the height of the image)",
+  ),
+  position: describe(v.optional(v.picklist(LAYER_POSITIONS), "top"), POSITION_DESCRIPTION),
+  align: describe(
+    v.optional(v.picklist(["left", "center", "right"]), "center"),
+    "Alignment of an image in its row higher or lower than the windows: at their left edge, center or right edge",
+  ),
+  offset: describe(
+    v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(256)), 24),
+    "Space in px between the image and the windows, or the next layer in the same direction",
+  ),
+  x: describe(
+    v.optional(position()),
+    `Left edge of the image layer, in px, from -${SPEC_LIMITS.position} to ${SPEC_LIMITS.position}. A layer with x or y stays at its place, and the image does not grow for it`,
+  ),
+  y: describe(v.optional(position()), "Top edge of the image layer, in px"),
+  opacity: describe(
+    v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(1)), 1),
+    "Opacity of the image, from 0 (transparent) to 1",
+  ),
+  z: zOrder(),
+});
+
+const TextSchema = v.strictObject({
+  text: describe(
+    v.pipe(v.string(), v.minLength(1), v.maxLength(SPEC_LIMITS.textLength)),
+    `The text, such as a title, a name or a handle. A line break starts a new line. At most ${SPEC_LIMITS.textLength} characters`,
+  ),
+  position: describe(v.optional(v.picklist(LAYER_POSITIONS), "top"), POSITION_DESCRIPTION),
+  align: describe(
+    v.optional(v.picklist(TEXT_ALIGNS), "center"),
+    "Alignment of the text: at the left edge, the center or the right edge of the windows, or of the image without windows that follow direction and gap. With x, the alignment of the lines in the text box",
+  ),
+  offset: describe(
+    v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(256)), 24),
+    "Space in px between the text and the windows, or the next layer in the same direction",
+  ),
+  x: describe(
+    v.optional(position()),
+    `Left edge of the text in the image, in px, from -${SPEC_LIMITS.position} to ${SPEC_LIMITS.position}. A text with x or y stays at its place, and the image does not grow for it`,
+  ),
+  y: describe(
+    v.optional(position()),
+    `Top edge of the text in the image, in px, from -${SPEC_LIMITS.position} to ${SPEC_LIMITS.position}`,
+  ),
+  font: describe(
+    v.optional(v.picklist(TEXT_FONT_IDS), DEFAULT_TEXT_FONT),
+    'Font of the text: "inter", "geist", or "code" for the code font of the image',
+  ),
+  size: describe(
+    v.optional(v.pipe(v.number(), v.minValue(8), v.maxValue(256)), 32),
+    "Font size in px, from 8 to 256",
+  ),
+  weight: describe(
+    v.optional(v.picklist(TEXT_WEIGHTS), 600),
+    "Font weight: 400, 500, 600 or 700. A code font has 400 or 500 and 700, and takes the nearest",
+  ),
+  color: describe(
+    v.optional(hexColor()),
+    'Color of the text, as a hex color such as "#ffffff" (default: white in dark mode, near black in light mode)',
+  ),
+  opacity: describe(
+    v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(1)), 1),
+    "Opacity of the text, from 0 (transparent) to 1",
+  ),
+  z: zOrder(),
 });
 
 /**
@@ -392,6 +515,14 @@ const SpecV1Schema = v.pipe(
       size(16),
       `Height of the image in px, at most ${SPEC_LIMITS.size} (default: fit the windows and the padding). With aspectRatio, it also gives the width. The image cuts off windows outside of it`,
     ),
+    texts: describe(
+      v.optional(list(TextSchema, SPEC_LIMITS.texts, "texts"), []),
+      `Texts of the image, such as a title at the top of the image or a name at the bottom. A text with x and y that covers a window is in front of it by default (see z). At most ${SPEC_LIMITS.texts}`,
+    ),
+    images: describe(
+      v.optional(list(ImageSchema, SPEC_LIMITS.images, "images"), []),
+      `Images of the image, such as a logo: SVG, PNG or JPEG. At most ${SPEC_LIMITS.images}`,
+    ),
     windows: describe(
       v.pipe(list(WindowSchema, SPEC_LIMITS.windows, "windows"), v.minLength(1)),
       `The windows of the image, painted in this order, so that the last window is in front. From 1 to ${SPEC_LIMITS.windows}`,
@@ -427,6 +558,9 @@ export type PaneSpec = WindowSpec["panes"][number];
 export type AnnotationSpec = PaneSpec["annotations"][number];
 export type MarkSpec = PaneSpec["marks"][number];
 export type MarkStyle = MarkSpec["style"];
+export type TextSpec = Spec["texts"][number];
+export type ImageSpec = Spec["images"][number];
+export type LayerPosition = (typeof LAYER_POSITIONS)[number];
 
 export class SpecError extends Error {
   readonly issues: Array<string>;

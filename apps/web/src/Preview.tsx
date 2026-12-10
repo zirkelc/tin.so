@@ -5,6 +5,7 @@ import {
   getFace,
   measureCodeText,
   measureUiText,
+  readImageSpec,
   type PaneBox,
   type Scene,
   type SpecInput,
@@ -35,8 +36,6 @@ import {
   CenterHorizontalIcon,
   CenterVerticalIcon,
   CloseIcon,
-  BringToFrontIcon,
-  CopyIcon,
   DistributeHorizontalIcon,
   DistributeVerticalIcon,
   FitIcon,
@@ -48,19 +47,23 @@ import {
   RedoIcon,
   UndoIcon,
   SamePanesIcon,
-  SendToBackIcon,
   SplitColumnIcon,
   SplitRowIcon,
   TrashIcon,
+  ImageIcon,
+  TextIcon,
 } from "./icons.tsx";
 import { applyMarkShortcut, MarkPanel, useStylePanel } from "./mark-panel.tsx";
+import { drag } from "./drag.ts";
+import { firstImageFile, ImageFileError, readImageFile } from "./image-file.ts";
+import { useKeepInView } from "./keep-in-view.ts";
+import { LayerEditors } from "./layers.tsx";
 import { ContextMenu, type MenuItem } from "./menu.tsx";
 import { iconOptions } from "./options.tsx";
 import type { Rendered } from "./renderer.ts";
 import { Select } from "./select.tsx";
 import {
   type Alignment,
-  alignWindows,
   addPopover,
   canFitWindow,
   fitWindowToCode,
@@ -70,12 +73,11 @@ import {
   boundsOf,
   centerWindow,
   clearMarks,
-  distributeWindows,
   duplicateWindow,
   isPositioned,
   keepImageSize,
   type Layer,
-  moveLayer,
+  stackLayers,
   type Marked,
   type PaneInput,
   paneLanguage,
@@ -106,6 +108,21 @@ import {
   withFormattedCode,
   snapBox,
   type Guide,
+  addImage as addImageToSpec,
+  alignItems,
+  type AnyLayerRef,
+  centerItems,
+  distributeItems,
+  moveItems,
+  nudgeItems,
+  removeItems,
+  addText as addTextToSpec,
+  copyLayer,
+  duplicateLayer,
+  type LayerRef,
+  pasteLayers,
+  readCopiedLayers,
+  updateLayer,
 } from "./spec-edits.ts";
 
 // The preview shows the image larger than 1x, as a retina screen does, when there is space
@@ -113,7 +130,8 @@ const MAX_ZOOM = 1.5;
 const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
 // Space that formatted code keeps free at the right edge of its pane
 const FORMAT_MARGIN = 16;
-const STAGE_PADDING = 48;
+// The space around the image in the stage: the padding of the stage and a margin inside it
+const STAGE_PADDING = 96;
 // The space below the image for its size and the button to add a window
 const FOOTER_HEIGHT = 56;
 // Distance in screen pixels at which a moved or resized window snaps to a guide line
@@ -127,6 +145,17 @@ const NEW_WINDOW_OFFSET = 40;
 const MIN_POPOVER_WIDTH = 40;
 const MIN_POPOVER_HEIGHT = 32;
 const REMOVE_SIZE = 18;
+// How far an arrow key moves the selection, without and with Shift, in image pixels
+const NUDGE = 1;
+const SHIFT_NUDGE = 10;
+// How long the distance lines stay after the last arrow key, in ms
+const NUDGE_DISTANCE_TIME = 1_000;
+const ARROWS: Record<string, { x: number; y: number }> = {
+  ArrowLeft: { x: -1, y: 0 },
+  ArrowRight: { x: 1, y: 0 },
+  ArrowUp: { x: 0, y: -1 },
+  ArrowDown: { x: 0, y: 1 },
+};
 
 const LAYER_ITEMS: Array<{ layer: Layer; label: string; shortcut: string }> = [
   { layer: "front", label: "Bring to front", shortcut: "⌘⇧]" },
@@ -144,9 +173,14 @@ function layerShortcut(event: globalThis.KeyboardEvent): Layer | undefined {
   return undefined;
 }
 
-/** Windows overlap only in the free layout. In the normal layout, the order of the windows sets their places. */
-function canMoveLayers(spec: SpecInput): boolean {
-  return isPositioned(spec) && spec.windows.length > 1;
+/** True when some layers can move in the paint order in a direction */
+function canStack(
+  spec: SpecInput,
+  scene: Scene,
+  refs: ReadonlyArray<AnyLayerRef>,
+  layer: Layer,
+): boolean {
+  return stackLayers(spec, scene.layers, refs, layer) !== spec;
 }
 
 const ALIGN_ITEMS: Array<{ alignment: Alignment; label: string; icon: ReactNode }> = [
@@ -199,6 +233,46 @@ function handleStyle(box: Box, edges: Edges, zoom: number): CSSProperties {
   };
 }
 
+function sameItem(a: AnyLayerRef, b: AnyLayerRef): boolean {
+  return a.kind === b.kind && a.index === b.index;
+}
+
+/** All windows, texts and images of a scene */
+function allItems(scene: Scene): Array<AnyLayerRef> {
+  return [
+    ...scene.windows.map((_, index) => ({ kind: "window" as const, index })),
+    ...scene.texts.map((_, index) => ({ kind: "text" as const, index })),
+    ...scene.images.map((_, index) => ({ kind: "image" as const, index })),
+  ];
+}
+
+/** The box of a window, a text or an image in the scene */
+function itemBoxOf(scene: Scene, ref: AnyLayerRef): Box | undefined {
+  const box =
+    ref.kind === "window"
+      ? scene.windows[ref.index]
+      : ref.kind === "text"
+        ? scene.texts[ref.index]
+        : scene.images[ref.index];
+  return box && { x: box.x, y: box.y, width: box.width, height: box.height };
+}
+
+/** The boxes of the popovers of the windows, other than the windows that move with them */
+function popoverBoxes(scene: Scene, skip: (windowIndex: number) => boolean): Array<Box> {
+  return scene.windows.flatMap((window, index) =>
+    skip(index)
+      ? []
+      : window.panes.flatMap((pane) =>
+          pane.annotations.map(({ box }) => ({
+            x: box.x,
+            y: box.y,
+            width: box.width,
+            height: box.height,
+          })),
+        ),
+  );
+}
+
 function intersects(a: Box, b: Box): boolean {
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
@@ -227,7 +301,6 @@ function changeAnnotation(
     const old = pane.annotations?.[index];
     if (!old) return pane;
     const next = change(old);
-    // A removed popover takes the underline of its anchor with it
     if (!next) return removePopover(pane, index);
     return {
       ...pane,
@@ -236,18 +309,24 @@ function changeAnnotation(
   });
 }
 
-/** Moves a window to another layer, and keeps the window selected at its new index */
+/** Moves windows, texts and images in front of or behind the other layers */
 function changeLayer(
-  spec: SpecInput,
-  windowIndex: number,
+  scene: Scene,
+  refs: ReadonlyArray<AnyLayerRef>,
   layer: Layer,
   onChange: (update: SpecUpdate) => void,
-  onSelect: (windowIndex: number) => void,
 ) {
-  if (!canMoveLayers(spec)) return;
-  const { index } = moveLayer(spec, windowIndex, layer);
-  onChange((current) => moveLayer(current, windowIndex, layer).spec);
-  onSelect(index);
+  onChange((current) => stackLayers(current, scene.layers, refs, layer));
+}
+
+/** The menu items that move some layers in the paint order */
+function orderItems(actions: Actions, refs: ReadonlyArray<AnyLayerRef>): Array<MenuItem> {
+  return LAYER_ITEMS.map(({ layer, label, shortcut }) => ({
+    label,
+    shortcut,
+    disabled: !canStack(actions.spec, actions.scene, refs, layer),
+    onSelect: () => changeLayer(actions.scene, refs, layer, actions.onChange),
+  }));
 }
 
 const INDENT = "  ";
@@ -306,58 +385,23 @@ function replaceSelection(
   requestAnimationFrame(() => target.setSelectionRange(caret, caret));
 }
 
+/**
+ * The outer size of an element. A scrollbar does not change it, so that a window past the edge of
+ * the image, which gives the stage a scrollbar, does not change the zoom that fits the image.
+ */
 function useSize<ELEMENT extends HTMLElement>() {
   const ref = useRef<ELEMENT>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   useEffect(() => {
     if (!ref.current) return;
-    const observer = new ResizeObserver(([entry]) =>
-      setSize({ width: entry!.contentRect.width, height: entry!.contentRect.height }),
-    );
+    const observer = new ResizeObserver(([entry]) => {
+      const box = entry!.borderBoxSize[0]!;
+      setSize({ width: box.inlineSize, height: box.blockSize });
+    });
     observer.observe(ref.current);
     return () => observer.disconnect();
   }, []);
   return [ref, size] as const;
-}
-
-/**
- * Follows the pointer from a pointerdown until it is released. The callback gets the distance
- * in image pixels, at most once per frame.
- */
-function drag(
-  event: PointerEvent<HTMLElement>,
-  zoom: number,
-  onMove: (dx: number, dy: number) => void,
-  onEnd?: () => void,
-) {
-  if (event.button !== 0) return;
-  event.preventDefault();
-  event.stopPropagation();
-  const target = event.currentTarget;
-  target.setPointerCapture(event.pointerId);
-  const { clientX, clientY } = event;
-  let frame = 0;
-  let pending: (() => void) | undefined;
-  const move = (moved: globalThis.PointerEvent) => {
-    cancelAnimationFrame(frame);
-    pending = () => onMove((moved.clientX - clientX) / zoom, (moved.clientY - clientY) / zoom);
-    frame = requestAnimationFrame(() => {
-      pending?.();
-      pending = undefined;
-    });
-  };
-  const end = () => {
-    // The last move runs before the end, so that the end has the last word
-    cancelAnimationFrame(frame);
-    pending?.();
-    target.removeEventListener("pointermove", move);
-    target.removeEventListener("pointerup", end);
-    target.removeEventListener("pointercancel", end);
-    onEnd?.();
-  };
-  target.addEventListener("pointermove", move);
-  target.addEventListener("pointerup", end);
-  target.addEventListener("pointercancel", end);
 }
 
 /** CSS of a text editor that puts its characters on the cell grid of the image */
@@ -377,6 +421,8 @@ function gridText(scene: Scene, text: TextMetrics): CSSProperties {
 type Menu = {
   x: number;
   y: number;
+  /** The text or image below the pointer */
+  layer?: LayerRef;
   /** The window below the pointer, or undefined for a right-click on the background */
   windowIndex?: number;
   /** The popover below the pointer, by the index of its pane and its index in the pane */
@@ -521,6 +567,7 @@ function CodeEditor(
           selection={panel.selection}
           style={panel.panelStyle()}
           onChange={updateMarks}
+          onBlur={panel.onPanelBlur}
         />
       )}
     </>
@@ -584,6 +631,8 @@ export type HoveredPopover = { window: number; pane: number; annotation: number 
 export type Selection = {
   windows: Array<number>;
   popover?: { pane: number; annotation: number };
+  /** The selected texts and images, together with the selected windows */
+  layers?: Array<LayerRef>;
   /** Shift-click or a drag made the selection. It adds windows and does not open their settings. */
   added?: boolean;
 };
@@ -633,6 +682,7 @@ function PopoverCodeField(props: {
           selection={panel.selection}
           style={panel.panelStyle()}
           onChange={onChange}
+          onBlur={panel.onPanelBlur}
         />
       )}
     </>
@@ -820,6 +870,7 @@ function WindowEditors(
   },
 ) {
   const { window, windowIndex, spec, zoom, onChange, rendered } = props;
+  const toolbarRef = useKeepInView<HTMLDivElement>();
   // The sizes of the panes show while the pointer is on a divider and while a divider moves
   const [dividerHovered, setDividerHovered] = useState(false);
   const [dividerDragged, setDividerDragged] = useState(false);
@@ -886,7 +937,10 @@ function WindowEditors(
       width: window.width,
       height: window.height,
     };
-    const others = scene.windows.filter((_, index) => index !== windowIndex);
+    const others = [
+      ...scene.windows.filter((_, index) => index !== windowIndex),
+      ...popoverBoxes(scene, (index) => index === windowIndex),
+    ];
     const sides = {
       x: edges.left ? [0] : edges.right ? [1] : [],
       y: edges.top ? [0] : edges.bottom ? [1] : [],
@@ -897,7 +951,7 @@ function WindowEditors(
       (dx, dy) => {
         let width = start.width + (edges.left ? -dx : dx);
         let height = start.height + (edges.top ? -dy : dy);
-        // The moved edges snap to the center of the image and to the other windows
+        // The moved edges snap to the center of the image, to the other windows and their popovers
         const box = {
           x: edges.left ? window.x + window.width - width : window.x,
           y: edges.top ? window.y + window.height - height : window.y,
@@ -1153,6 +1207,7 @@ function WindowEditors(
             />
           ))}
           <div
+            ref={toolbarRef}
             className="window-toolbar"
             role="toolbar"
             aria-label={`Window ${windowIndex + 1}`}
@@ -1176,25 +1231,6 @@ function WindowEditors(
             <Tool label="Center vertically" onClick={() => center("vertical")}>
               <CenterVerticalIcon />
             </Tool>
-            {canMoveLayers(spec) && (
-              <>
-                <span className="tool-separator" />
-                <Tool
-                  label="Bring to front (⌘⇧])"
-                  disabled={windowIndex === spec.windows.length - 1}
-                  onClick={() => changeLayer(spec, windowIndex, "front", onChange, props.onSelect)}
-                >
-                  <BringToFrontIcon />
-                </Tool>
-                <Tool
-                  label="Send to back (⌘⇧[)"
-                  disabled={windowIndex === 0}
-                  onClick={() => changeLayer(spec, windowIndex, "back", onChange, props.onSelect)}
-                >
-                  <SendToBackIcon />
-                </Tool>
-              </>
-            )}
             <span className="tool-separator" />
             <Tool
               label="Fit the window to the code"
@@ -1362,21 +1398,41 @@ type Actions = {
   scene: Scene;
   /** The selected windows */
   windows: Array<number>;
+  /** The selected windows, texts and images */
+  items: Array<AnyLayerRef>;
   onChange: (update: SpecUpdate) => void;
   onSelect: (selection: Selection | undefined) => void;
-  /** Copies some windows as an image, or the full image without windows */
-  onCopyImage: (windowIndexes?: Array<number>) => void;
+  onSelectAll: () => void;
   onAddWindow: () => void;
+  onAddText: () => void;
+  onAddImage: () => void;
+  onDuplicateLayer: (ref: LayerRef) => void;
 };
 
+function layerItems(actions: Actions, ref: LayerRef): Array<MenuItem> {
+  const { onChange, onSelect } = actions;
+  return [
+    { label: "Duplicate", shortcut: "⌘D", onSelect: () => actions.onDuplicateLayer(ref) },
+    "separator",
+    ...orderItems(actions, [ref]),
+    "separator",
+    {
+      label: "Remove",
+      shortcut: "⌫",
+      onSelect: () => {
+        onChange((current) => updateLayer(current, ref, () => undefined));
+        onSelect(undefined);
+      },
+    },
+  ];
+}
+
 function windowItems(actions: Actions, windowIndex: number): Array<MenuItem> {
-  const { spec, scene, onChange, onSelect, onCopyImage } = actions;
+  const { spec, scene, onChange, onSelect } = actions;
   const window = spec.windows[windowIndex];
   const box = scene.windows[windowIndex];
   const formattable = (window?.panes ?? []).some((pane) => canFormat(paneLanguage(pane)));
   const selectWindow = (index: number) => onSelect({ windows: [index] });
-  const center = (axis: Axis) =>
-    onChange((current) => centerWindow(current, scene, windowIndex, axis));
   return [
     {
       label: "Duplicate window",
@@ -1388,27 +1444,8 @@ function windowItems(actions: Actions, windowIndex: number): Array<MenuItem> {
       disabled: !box || !canFitWindow(spec, box, windowIndex),
       onSelect: () => box && onChange((current) => fitWindowToCode(current, box, windowIndex)),
     },
-    {
-      label: "Reset position",
-      disabled: window?.x === undefined && window?.y === undefined,
-      onSelect: () =>
-        onChange((current) =>
-          updateWindow(current, windowIndex, ({ x: _x, y: _y, ...old }) => old),
-        ),
-    },
-    { label: "Center horizontally", onSelect: () => center("horizontal") },
-    { label: "Center vertically", onSelect: () => center("vertical") },
     "separator",
-    ...LAYER_ITEMS.map(({ layer, label, shortcut }) => ({
-      label,
-      shortcut,
-      disabled:
-        !canMoveLayers(spec) ||
-        (layer === "front" || layer === "forward"
-          ? windowIndex === spec.windows.length - 1
-          : windowIndex === 0),
-      onSelect: () => changeLayer(spec, windowIndex, layer, onChange, selectWindow),
-    })),
+    ...orderItems(actions, [{ kind: "window", index: windowIndex }]),
     "separator",
     {
       label: "Format code of the window",
@@ -1424,58 +1461,53 @@ function windowItems(actions: Actions, windowIndex: number): Array<MenuItem> {
         onSelect(undefined);
       },
     },
-    "separator",
-    { label: "Copy image of the window", onSelect: () => onCopyImage([windowIndex]) },
-    { label: "Copy image", onSelect: () => onCopyImage() },
   ];
 }
 
+/** The name of a group of items, such as "3 windows" or "2 layers" */
+function groupName(items: Array<AnyLayerRef>): string {
+  return items.every((item) => item.kind === "window")
+    ? `${items.length} windows`
+    : `${items.length} layers`;
+}
+
+/** Removes the selected items, but keeps at least one window */
+function removeGroup(actions: Actions) {
+  const { spec, items, windows } = actions;
+  const removable =
+    windows.length >= spec.windows.length ? items.filter((item) => item.kind !== "window") : items;
+  actions.onChange((current) => removeItems(current, removable));
+  actions.onSelect(undefined);
+}
+
 function groupItems(actions: Actions): Array<MenuItem> {
-  const { spec, scene, windows, onChange, onCopyImage } = actions;
+  const { spec, items, windows } = actions;
+  const onlyWindows = items.every((item) => item.kind === "window");
   return [
-    ...ALIGN_ITEMS.map(({ alignment, label }) => ({
-      label,
-      onSelect: () => onChange((current) => alignWindows(current, scene, windows, alignment)),
-    })),
-    "separator",
-    ...(["horizontal", "vertical"] as const).map((axis) => ({
-      label: `Distribute ${axis}ly`,
-      disabled: windows.length < 3,
-      onSelect: () => onChange((current) => distributeWindows(current, scene, windows, axis)),
-    })),
+    ...orderItems(actions, items),
     "separator",
     {
-      label: `Remove ${windows.length} windows`,
+      label: `Remove ${groupName(items)}`,
       shortcut: "⌫",
-      disabled: windows.length >= spec.windows.length,
-      onSelect: () => {
-        onChange((current) => removeWindows(current, windows));
-        actions.onSelect(undefined);
-      },
+      disabled: onlyWindows && windows.length >= spec.windows.length,
+      onSelect: () => removeGroup(actions),
     },
-    "separator",
-    { label: `Copy image of ${windows.length} windows`, onSelect: () => onCopyImage(windows) },
-    { label: "Copy image", onSelect: () => onCopyImage() },
   ];
 }
 
 function backgroundItems(actions: Actions): Array<MenuItem> {
-  const { spec, onChange, onSelect } = actions;
+  const { spec, onChange } = actions;
   return [
     { label: "Add window", onSelect: actions.onAddWindow },
-    {
-      label: "Select all windows",
-      shortcut: "⌘A",
-      onSelect: () => onSelect({ windows: spec.windows.map((_, index) => index) }),
-    },
+    { label: "Add text", onSelect: actions.onAddText },
+    { label: "Add image", onSelect: actions.onAddImage },
+    { label: "Select all", shortcut: "⌘A", onSelect: actions.onSelectAll },
     "separator",
     {
       label: "Reset layout",
       disabled: !isPositioned(spec),
       onSelect: () => onChange(resetPositions),
     },
-    "separator",
-    { label: "Copy image", onSelect: () => actions.onCopyImage() },
   ];
 }
 
@@ -1643,30 +1675,65 @@ function codeItems(
 
 function menuItems(actions: Actions, menu: Menu): Array<MenuItem> {
   const { windowIndex } = menu;
+  if (menu.layer) return layerItems(actions, menu.layer);
   if (windowIndex === undefined) return backgroundItems(actions);
   if (menu.popover) return popoverItems(actions, windowIndex, menu.popover);
-  const group = actions.windows.length > 1 && actions.windows.includes(windowIndex);
+  const group =
+    actions.items.length > 1 &&
+    actions.items.some((item) => item.kind === "window" && item.index === windowIndex);
   if (group && !menu.code) return groupItems(actions);
   const window = windowItems(actions, windowIndex);
   if (!menu.code) return window;
-  return [
-    ...codeItems(actions.spec, actions.scene, windowIndex, menu.code, actions.onChange),
-    "separator",
-    ...window.slice(-2),
-  ];
+  return codeItems(actions.spec, actions.scene, windowIndex, menu.code, actions.onChange);
+}
+
+/** Measure lines from a box to the four edges of the image, with their lengths in pixels */
+function EdgeDistances(props: { box: Box; width: number; height: number }) {
+  const { box } = props;
+  const middleX = box.x + box.width / 2;
+  const middleY = box.y + box.height / 2;
+  const right = box.x + box.width;
+  const bottom = box.y + box.height;
+  const sides = [
+    { side: "left", split: "row", style: { left: 0, top: middleY, width: box.x } },
+    {
+      side: "right",
+      split: "row",
+      style: { left: right, top: middleY, width: props.width - right },
+    },
+    { side: "top", split: "column", style: { left: middleX, top: 0, height: box.y } },
+    {
+      side: "bottom",
+      split: "column",
+      style: { left: middleX, top: bottom, height: props.height - bottom },
+    },
+  ] as const;
+  return sides.map(({ side, split, style }) => {
+    const length = Math.round("width" in style ? style.width : style.height);
+    // A box at or over an edge has no distance to show on that side
+    if (length <= 0) return null;
+    return (
+      <div key={side} className={`pane-measure ${split} distance`} data-side={side} style={style}>
+        <span>{length}</span>
+      </div>
+    );
+  });
 }
 
 /** The toolbar above the selected windows */
 function GroupToolbar(props: { actions: Actions; zoom: number }) {
-  const { spec, scene, windows, onChange, onSelect, onCopyImage } = props.actions;
-  const boxes = windows.flatMap((index) => scene.windows[index] ?? []);
+  const { spec, scene, items, windows, onChange } = props.actions;
+  const boxes = items.flatMap((ref) => itemBoxOf(scene, ref) ?? []);
+  const keepInView = useKeepInView<HTMLDivElement>();
   if (boxes.length < 2) return null;
   const bounds = boundsOf(boxes);
+  const onlyWindows = items.every((item) => item.kind === "window");
   return (
     <div
+      ref={keepInView}
       className="window-toolbar"
       role="toolbar"
-      aria-label={`${windows.length} windows`}
+      aria-label={groupName(items)}
       style={{
         left: bounds.x + bounds.width / 2,
         top: bounds.y - 10 / props.zoom,
@@ -1678,7 +1745,7 @@ function GroupToolbar(props: { actions: Actions; zoom: number }) {
           {index === 3 && <span className="tool-separator" />}
           <Tool
             label={label}
-            onClick={() => onChange((current) => alignWindows(current, scene, windows, alignment))}
+            onClick={() => onChange((current) => alignItems(current, scene, items, alignment))}
           >
             {icon}
           </Tool>
@@ -1687,33 +1754,36 @@ function GroupToolbar(props: { actions: Actions; zoom: number }) {
       <span className="tool-separator" />
       <Tool
         label="Distribute horizontally"
-        disabled={windows.length < 3}
-        onClick={() =>
-          onChange((current) => distributeWindows(current, scene, windows, "horizontal"))
-        }
+        disabled={items.length < 3}
+        onClick={() => onChange((current) => distributeItems(current, scene, items, "horizontal"))}
       >
         <DistributeHorizontalIcon />
       </Tool>
       <Tool
         label="Distribute vertically"
-        disabled={windows.length < 3}
-        onClick={() =>
-          onChange((current) => distributeWindows(current, scene, windows, "vertical"))
-        }
+        disabled={items.length < 3}
+        onClick={() => onChange((current) => distributeItems(current, scene, items, "vertical"))}
       >
         <DistributeVerticalIcon />
       </Tool>
       <span className="tool-separator" />
-      <Tool label={`Copy image of ${windows.length} windows`} onClick={() => onCopyImage(windows)}>
-        <CopyIcon />
+      <Tool
+        label="Center horizontally in the image"
+        onClick={() => onChange((current) => centerItems(current, scene, items, "horizontal"))}
+      >
+        <CenterHorizontalIcon />
       </Tool>
       <Tool
-        label={`Remove ${windows.length} windows`}
-        disabled={windows.length >= spec.windows.length}
-        onClick={() => {
-          onChange((current) => removeWindows(current, windows));
-          onSelect(undefined);
-        }}
+        label="Center vertically in the image"
+        onClick={() => onChange((current) => centerItems(current, scene, items, "vertical"))}
+      >
+        <CenterVerticalIcon />
+      </Tool>
+      <span className="tool-separator" />
+      <Tool
+        label={`Remove ${groupName(items)}`}
+        disabled={onlyWindows && windows.length >= spec.windows.length}
+        onClick={() => removeGroup(props.actions)}
       >
         <TrashIcon />
       </Tool>
@@ -1741,12 +1811,14 @@ export function Preview(props: {
   selected: Selection | undefined;
   onSelect: (selection: Selection | undefined) => void;
   onChange: (update: SpecUpdate) => void;
-  /** Copies some windows as an image, or the full image without windows */
-  onCopyImage: (windowIndexes?: Array<number>) => void;
   /** The window that the pointer is on in the list of windows */
   hovered?: number;
   /** The popover that the pointer is on in the list of popovers */
   hoveredPopover?: HoveredPopover;
+  /** Shows a message, for example about an image file that does not fit */
+  onError?: (message: string) => void;
+  /** Opens the spec of a dropped image that tin.so made */
+  onOpenImageSpec?: (spec: unknown, name: string) => void;
   /** Counts the images that were opened. A new count fits the next image into the window. */
   opened?: number;
   canUndo?: boolean;
@@ -1758,6 +1830,12 @@ export function Preview(props: {
   const contentRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<Menu>();
   const [guides, setGuides] = useState<Array<Guide>>([]);
+  // The box around the moved items, which shows its distances to the edges of the image
+  const [moving, setMoving] = useState<Box>();
+  // True for a short time after an arrow key moved the selection, to show its distances
+  const [nudged, setNudged] = useState(false);
+  const nudgeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(nudgeTimer.current), []);
   // The box that a drag on the background draws, in image pixels
   const [marquee, setMarquee] = useState<Box>();
   // A number is a zoom that the user set, and undefined fits the image into the stage
@@ -1841,7 +1919,7 @@ export function Preview(props: {
       : pan === "ready" || tool === "hand"
         ? "pan-ready"
         : undefined;
-  const { rendered, spec, onChange, onSelect, onCopyImage } = props;
+  const { rendered, spec, onChange, onSelect } = props;
   const width = rendered?.scene.width ?? 0;
   const height = rendered?.scene.height ?? 0;
   const fitZoom =
@@ -1902,22 +1980,97 @@ export function Preview(props: {
   const closeMenu = useCallback(() => setMenu(undefined), []);
   const popover = props.selected?.popover;
   const windows = props.selected && !popover ? props.selected.windows : [];
-  const active = windows.length === 1 ? windows[0] : undefined;
+  const selectedLayers = props.selected && !popover ? (props.selected.layers ?? []) : [];
+  // The selected windows, texts and images
+  const items: Array<AnyLayerRef> = [
+    ...windows.map((index) => ({ kind: "window" as const, index })),
+    ...selectedLayers,
+  ];
+  const active = windows.length === 1 && selectedLayers.length === 0 ? windows[0] : undefined;
   // The newest selection, for the handlers that run before the next render
   const windowsRef = useRef(windows);
   windowsRef.current = windows;
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
 
-  const selectWindows = useCallback(
-    (next: Array<number>, added = false) => {
-      windowsRef.current = next;
-      onSelect(next.length > 0 ? { windows: next, ...(added && { added }) } : undefined);
+  /** Selects windows, texts and images. Added items do not open the settings of a window. */
+  const selectItems = useCallback(
+    (next: Array<AnyLayerRef>, added = false) => {
+      itemsRef.current = next;
+      const nextWindows = next.flatMap((item) => (item.kind === "window" ? [item.index] : []));
+      windowsRef.current = nextWindows;
+      const layers = next.flatMap((item) =>
+        item.kind === "window" ? [] : [{ kind: item.kind, index: item.index }],
+      );
+      onSelect(
+        next.length > 0
+          ? {
+              windows: nextWindows,
+              ...(layers.length > 0 && { layers }),
+              ...(added && { added }),
+            }
+          : undefined,
+      );
     },
     [onSelect],
   );
+  const selectWindows = useCallback(
+    (next: Array<number>, added = false) =>
+      selectItems(
+        next.map((index) => ({ kind: "window" as const, index })),
+        added,
+      ),
+    [selectItems],
+  );
   const selectWindow = useCallback((window: number) => selectWindows([window]), [selectWindows]);
+  // The box that shows its distances to the edges: the dragged items, or the items that arrow keys move
+  const nudgedBoxes =
+    nudged && rendered ? items.flatMap((ref) => itemBoxOf(rendered.scene, ref) ?? []) : [];
+  const distanceBox = moving ?? (nudgedBoxes.length > 0 ? boundsOf(nudgedBoxes) : undefined);
   const popovers = (rendered?.scene.windows ?? []).flatMap((window) =>
     window.panes.flatMap((pane) => pane.annotations.map((annotation) => annotation.box)),
   );
+
+  // The text whose field is open
+  const [editingText, setEditingText] = useState<number>();
+  const selectLayer = useCallback(
+    (layer: LayerRef | undefined) => selectItems(layer ? [layer] : []),
+    [selectItems],
+  );
+  const addText = () => {
+    if (!rendered) return;
+    const added = addTextToSpec(spec, rendered.scene);
+    onChange(added.spec);
+    selectLayer({ kind: "text", index: added.index });
+    setEditingText(added.index);
+  };
+  const duplicateSelectedLayer = (ref: LayerRef) => {
+    if (!rendered) return;
+    const copied = duplicateLayer(spec, rendered.scene, ref);
+    onChange(copied.spec);
+    selectLayer({ kind: ref.kind, index: copied.index });
+  };
+  // An image file from the button, a drop or a paste becomes an image layer
+  const imageInput = useRef<HTMLInputElement>(null);
+  const addImageFile = async (file: File, at?: { x: number; y: number }) => {
+    try {
+      const image = await readImageFile(file);
+      // Without a drop point, the image goes to the middle of the image
+      const point = at ?? { x: width / 2, y: height / 2 };
+      onChange((current) => addImageToSpec(current, image.src, image, point).spec);
+      selectLayer({ kind: "image", index: spec.images?.length ?? 0 });
+    } catch (error) {
+      props.onError?.(
+        error instanceof ImageFileError ? error.message : "Could not read the image file",
+      );
+    }
+  };
+  // The point of the image below the pointer, in image pixels
+  const imagePoint = (event: { clientX: number; clientY: number }) => {
+    const bounds = contentRef.current?.getBoundingClientRect();
+    if (!bounds) return undefined;
+    return { x: (event.clientX - bounds.left) / zoom, y: (event.clientY - bounds.top) / zoom };
+  };
 
   const addWindow = () => {
     onChange((current) => {
@@ -1941,10 +2094,14 @@ export function Preview(props: {
     spec,
     scene: rendered.scene,
     windows,
+    items,
     onChange,
     onSelect,
-    onCopyImage,
+    onSelectAll: () => rendered && selectItems(allItems(rendered.scene)),
     onAddWindow: addWindow,
+    onAddText: addText,
+    onAddImage: () => imageInput.current?.click(),
+    onDuplicateLayer: duplicateSelectedLayer,
   };
 
   // The shortcuts for the selection. In a text field, only the shortcuts that the field does not use work.
@@ -1959,9 +2116,16 @@ export function Preview(props: {
         target.isContentEditable;
       const command = (event.metaKey || event.ctrlKey) && !event.altKey;
       const layer = layerShortcut(event);
-      if (layer && active !== undefined) {
+      // A text field keeps the brackets, because the code editor uses them to indent
+      if (layer && !editing && items.length > 0 && rendered) {
         event.preventDefault();
-        changeLayer(spec, active, layer, onChange, selectWindow);
+        changeLayer(rendered.scene, items, layer, onChange);
+        return;
+      }
+      const onlyLayer = items.length === 1 && items[0]!.kind !== "window" ? items[0] : undefined;
+      if (command && !event.shiftKey && event.code === "KeyD" && onlyLayer) {
+        event.preventDefault();
+        duplicateSelectedLayer(onlyLayer as LayerRef);
         return;
       }
       if (command && !event.shiftKey && event.code === "KeyD" && active !== undefined) {
@@ -1969,17 +2133,46 @@ export function Preview(props: {
         duplicate(spec, active, onChange, selectWindow);
         return;
       }
+      // Escape leaves a code or title field in the image, and the window stays selected, so that
+      // the arrow keys move it
+      if (
+        editing &&
+        event.key === "Escape" &&
+        target.closest(".preview") &&
+        !event.defaultPrevented
+      ) {
+        event.preventDefault();
+        target.blur();
+        return;
+      }
       if (editing) return;
+      const arrow = ARROWS[event.key];
+      if (arrow && !command && !event.altKey && items.length > 0 && rendered) {
+        event.preventDefault();
+        const step = event.shiftKey ? SHIFT_NUDGE : NUDGE;
+        const { scene } = rendered;
+        const delta = { dx: arrow.x * step, dy: arrow.y * step };
+        onChange((current) => nudgeItems(current, scene, items, delta));
+        setNudged(true);
+        clearTimeout(nudgeTimer.current);
+        nudgeTimer.current = setTimeout(() => setNudged(false), NUDGE_DISTANCE_TIME);
+        return;
+      }
       if (command && !event.shiftKey && event.code === "KeyA") {
         event.preventDefault();
-        selectWindows(spec.windows.map((_, index) => index));
+        if (rendered) selectItems(allItems(rendered.scene));
       } else if (event.key === "Escape") {
         onSelect(undefined);
       } else if (event.key === "Backspace" || event.key === "Delete") {
         const selected = props.selected;
         if (!selected) return;
         event.preventDefault();
-        if (selected.popover) {
+        if (selectedLayers.length > 0) {
+          // The windows go only when at least one window stays
+          const removeAll = windows.length < spec.windows.length;
+          onChange((current) => removeItems(current, removeAll ? items : selectedLayers));
+          onSelect(undefined);
+        } else if (selected.popover) {
           const { pane, annotation } = selected.popover;
           const windowIndex = selected.windows[0]!;
           onChange((current) =>
@@ -1997,13 +2190,18 @@ export function Preview(props: {
   }, [
     menu,
     spec,
+    rendered,
+    items,
+    selectedLayers,
     active,
     windows,
     props.selected,
     onChange,
     onSelect,
+    selectItems,
     selectWindow,
     selectWindows,
+    duplicateSelectedLayer,
   ]);
 
   /**
@@ -2019,16 +2217,39 @@ export function Preview(props: {
         target.isContentEditable
       );
     };
+    const layer =
+      items.length === 1 && items[0]!.kind !== "window" ? (items[0] as LayerRef) : undefined;
     const onCopy = (event: globalThis.ClipboardEvent) => {
       const selectedText = document.getSelection()?.toString() ?? "";
-      if (inText(event) || selectedText !== "" || windows.length === 0 || !event.clipboardData)
+      if (inText(event) || selectedText !== "" || !event.clipboardData) return;
+      if (layer) {
+        event.preventDefault();
+        event.clipboardData.setData("text/plain", copyLayer(spec, layer));
         return;
+      }
+      if (windows.length === 0) return;
       event.preventDefault();
       event.clipboardData.setData("text/plain", copyWindows(spec, windows));
     };
     const onPaste = (event: globalThis.ClipboardEvent) => {
       if (inText(event)) return;
-      const pasted = readCopiedWindows(event.clipboardData?.getData("text/plain") ?? "");
+      // A pasted image file becomes an image layer
+      const file = firstImageFile(event.clipboardData?.files);
+      if (file) {
+        event.preventDefault();
+        void addImageFile(file);
+        return;
+      }
+      const text = event.clipboardData?.getData("text/plain") ?? "";
+      const layers = readCopiedLayers(text);
+      if (layers) {
+        event.preventDefault();
+        const pasted = pasteLayers(spec, layers);
+        onChange((current) => pasteLayers(current, layers).spec);
+        selectLayer(pasted.ref);
+        return;
+      }
+      const pasted = readCopiedWindows(text);
       if (!pasted) return;
       event.preventDefault();
       const { indexes } = pasteWindows(spec, pasted);
@@ -2041,45 +2262,65 @@ export function Preview(props: {
       document.removeEventListener("copy", onCopy);
       document.removeEventListener("paste", onPaste);
     };
-  }, [spec, windows, onChange, selectWindows]);
+  }, [spec, windows, props.selected, onChange, selectWindows, selectLayer]);
 
   /**
-   * Shift+click adds a window to the selection or removes it. A press on a window of the selection
-   * keeps the selection, so that a drag moves all its windows. A press in a text selects only the
-   * window.
+   * Shift+click adds a window, a text or an image to the selection or removes it. A press on an
+   * item of the selection keeps the selection, so that a drag moves all its items. A press in a
+   * text field selects only the window.
    */
-  const onPointerSelect = (event: PointerEvent<HTMLElement>, windowIndex: number) => {
-    const current = windowsRef.current;
-    const member = current.includes(windowIndex);
+  const onItemPointer = (event: PointerEvent<HTMLElement>, item: AnyLayerRef): boolean => {
+    // A press on a window or a layer ends the typing in another field, so that the arrow keys move
+    // the selection. A drag stops the focus change of the press, so the field loses it here.
+    // The panels and toolbars of the same window keep the focus of its fields.
+    const focused = document.activeElement;
+    const onFrame =
+      event.target instanceof Element && event.target.closest(".window-hit, .handle-header");
+    if (
+      focused instanceof HTMLElement &&
+      focused !== event.target &&
+      focused.matches("input, textarea, [contenteditable]") &&
+      focused.closest(".preview") &&
+      (onFrame || !event.currentTarget.contains(focused))
+    )
+      focused.blur();
+    const current = itemsRef.current;
+    const member = current.some((other) => sameItem(other, item));
     if (event.shiftKey && event.button === 0) {
-      selectWindows(
-        member ? current.filter((index) => index !== windowIndex) : [...current, windowIndex],
+      selectItems(
+        member ? current.filter((other) => !sameItem(other, item)) : [...current, item],
         true,
       );
-      return;
+      return false;
     }
-    const onHandle = (event.target as Element).closest(".window-hit, .handle-header");
-    if (member && (event.button === 2 || onHandle)) return;
-    selectWindow(windowIndex);
+    const onHandle = (event.target as Element).closest(
+      ".window-hit, .handle-header, .handle-layer",
+    );
+    if (member && (event.button === 2 || onHandle)) return true;
+    selectItems([item]);
+    return true;
+  };
+  const onPointerSelect = (event: PointerEvent<HTMLElement>, windowIndex: number) => {
+    onItemPointer(event, { kind: "window", index: windowIndex });
   };
 
   const onFocusSelect = (windowIndex: number) => {
     if (!windowsRef.current.includes(windowIndex)) selectWindow(windowIndex);
   };
 
-  // The first move gives every window its place, and then the windows keep their places
-  const onMoveStart = (event: PointerEvent<HTMLElement>, windowIndex: number) => {
+  /**
+   * Moves an item, or all selected items when it is one of them. The first move gives every
+   * window and layer its place, and then they keep their places.
+   */
+  const onItemMove = (event: PointerEvent<HTMLElement>, item: AnyLayerRef) => {
     if (!rendered) return;
     const { scene } = rendered;
-    const current = windowsRef.current;
-    const group = current.length > 1 && current.includes(windowIndex) ? current : [windowIndex];
-    const base = isPositioned(spec) ? keepImageSize(spec, scene) : positionWindows(spec, scene);
-    const starts = group.map((index) => ({
-      index,
-      x: base.windows[index]?.x ?? scene.windows[index]!.x,
-      y: base.windows[index]?.y ?? scene.windows[index]!.y,
-    }));
-    const box = boundsOf(group.map((index) => scene.windows[index]!));
+    const current = itemsRef.current;
+    const group =
+      current.length > 1 && current.some((other) => sameItem(other, item)) ? current : [item];
+    const start = spec;
+    const boxes = group.flatMap((ref) => itemBoxOf(scene, ref) ?? []);
+    const box = boundsOf(boxes);
     const snap = SNAP_DISTANCE / zoom;
     const shift = event.shiftKey;
     let moved = false;
@@ -2090,29 +2331,36 @@ export function Preview(props: {
         // A click without a move keeps the layout as it is
         if (!moved && Math.hypot(dx, dy) * zoom < DRAG_THRESHOLD) return;
         moved = true;
-        // The box around the windows snaps to the center of the image and to the other windows
-        const others = scene.windows.filter((_, index) => !group.includes(index));
+        // The box around the items snaps to the center of the image, to the other items and to
+        // the popovers of the windows that stay in place
+        const others = [
+          ...allItems(scene)
+            .filter((ref) => !group.some((member) => sameItem(member, ref)))
+            .flatMap((ref) => itemBoxOf(scene, ref) ?? []),
+          ...popoverBoxes(scene, (index) =>
+            group.some((member) => sameItem(member, { kind: "window", index })),
+          ),
+        ];
         const snapped = snapBox({ ...box, x: box.x + dx, y: box.y + dy }, others, scene, snap);
-        dx += snapped.dx;
-        dy += snapped.dy;
         setGuides(snapped.guides);
-        let moving = base;
-        for (const start of starts) {
-          moving = updateWindow(moving, start.index, (window) => ({
-            ...window,
-            x: Math.round(start.x + dx),
-            y: Math.round(start.y + dy),
-          }));
-        }
-        onChange(moving);
+        // The spec rounds the places, so the distances use the rounded box
+        setMoving({
+          ...box,
+          x: Math.round(box.x + dx + snapped.dx),
+          y: Math.round(box.y + dy + snapped.dy),
+        });
+        onChange(moveItems(start, scene, group, { dx: dx + snapped.dx, dy: dy + snapped.dy }));
       },
       () => {
         setGuides([]);
-        // A click on a window of the selection selects only that window
-        if (!moved && !shift && group.length > 1) selectWindow(windowIndex);
+        setMoving(undefined);
+        // A click on an item of the selection selects only that item
+        if (!moved && !shift && group.length > 1) selectItems([item]);
       },
     );
   };
+  const onMoveStart = (event: PointerEvent<HTMLElement>, windowIndex: number) =>
+    onItemMove(event, { kind: "window", index: windowIndex });
 
   // A drag on the background selects the windows that its box touches. Shift adds them to the selection.
   const onBackgroundDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -2130,7 +2378,7 @@ export function Preview(props: {
       y: (event.clientY - bounds.top) / zoom,
     };
     const additive = event.shiftKey;
-    const before = additive ? windowsRef.current : [];
+    const before = additive ? itemsRef.current : [];
     let moved = false;
     drag(
       event,
@@ -2145,10 +2393,14 @@ export function Preview(props: {
           height: Math.abs(dy),
         };
         setMarquee(box);
-        const touched = scene.windows.flatMap((window, index) =>
-          intersects(window, box) ? [index] : [],
+        const touched = allItems(scene).filter((ref) => {
+          const itemBox = itemBoxOf(scene, ref);
+          return itemBox !== undefined && intersects(itemBox, box);
+        });
+        selectItems(
+          [...before, ...touched.filter((ref) => !before.some((other) => sameItem(other, ref)))],
+          true,
         );
-        selectWindows([...new Set([...before, ...touched])], true);
       },
       () => {
         setMarquee(undefined);
@@ -2178,6 +2430,24 @@ export function Preview(props: {
         ref={stageRef}
         className={["preview", props.stale && "stale", panClass].filter(Boolean).join(" ")}
         onScroll={readViewCenter}
+        onDragOver={(event) => {
+          if ([...event.dataTransfer.types].includes("Files")) event.preventDefault();
+        }}
+        onDrop={(event) => {
+          const file = firstImageFile(event.dataTransfer.files);
+          if (!file) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const point = imagePoint(event);
+          const inside =
+            point && point.x >= 0 && point.y >= 0 && point.x <= width && point.y <= height;
+          // An image that tin.so made opens its spec, and another image becomes an image layer
+          void readImageSpec(file).then((fromImage) =>
+            fromImage && props.onOpenImageSpec
+              ? props.onOpenImageSpec(fromImage, file.name)
+              : addImageFile(file, inside ? point : undefined),
+          );
+        }}
         onPointerDownCapture={panStart}
         onPointerDown={onBackgroundDown}
         onContextMenu={(event) => {
@@ -2241,12 +2511,27 @@ export function Preview(props: {
                   onMenu={setMenu}
                 />
               ))}
-              {actions && windows.length > 1 && (
+              <LayerEditors
+                scene={rendered.scene}
+                spec={spec}
+                zoom={zoom}
+                selected={selectedLayers}
+                toolbar={items.length === 1}
+                onItemPointer={onItemPointer}
+                onItemMove={onItemMove}
+                editing={editingText}
+                onEdit={setEditingText}
+                onSelect={selectLayer}
+                onChange={onChange}
+                onMenu={(event, layer) => setMenu({ x: event.clientX, y: event.clientY, layer })}
+                onError={props.onError}
+              />
+              {actions && items.length > 1 && (
                 <>
                   <div
                     className="group-bounds"
                     style={selectionStyle(
-                      boundsOf(windows.flatMap((index) => rendered.scene.windows[index] ?? [])),
+                      boundsOf(items.flatMap((ref) => itemBoxOf(rendered.scene, ref) ?? [])),
                     )}
                   />
                   <GroupToolbar actions={actions} zoom={zoom} />
@@ -2273,6 +2558,13 @@ export function Preview(props: {
                   }
                 />
               ))}
+              {distanceBox && (
+                <EdgeDistances
+                  box={distanceBox}
+                  width={rendered.scene.width}
+                  height={rendered.scene.height}
+                />
+              )}
               {guides.map((guide) => (
                 <div
                   key={`${guide.axis}-${guide.kind}-${guide.at}`}
@@ -2296,6 +2588,30 @@ export function Preview(props: {
               <PlusIcon />
               Add window
             </button>
+            <button type="button" className="add-window" onClick={addText}>
+              <TextIcon />
+              Add text
+            </button>
+            <button
+              type="button"
+              className="add-window"
+              onClick={() => imageInput.current?.click()}
+            >
+              <ImageIcon />
+              Add image
+            </button>
+            <input
+              ref={imageInput}
+              type="file"
+              accept="image/svg+xml,image/png,image/jpeg"
+              aria-label="Image file"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) void addImageFile(file);
+              }}
+            />
           </div>
         )}
       </div>

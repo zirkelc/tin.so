@@ -1,12 +1,14 @@
 import { cellCount, type MarkStyle, type TextMetrics } from "@tin.so/core";
 import {
   type CSSProperties,
+  type FocusEvent,
   type KeyboardEvent,
   useEffect,
   useReducer,
   useRef,
   useState,
 } from "react";
+import { ColorPicker } from "./background-picker.tsx";
 import {
   activeMarks,
   clearMarks,
@@ -20,6 +22,10 @@ import {
 } from "./spec-edits.ts";
 
 type Range = { start: number; end: number };
+
+function inPanel(element: EventTarget | null): boolean {
+  return element instanceof Element && element.closest(".mark-panel") !== null;
+}
 
 /**
  * Follows the selection of a code field while it has the focus, for the panel of styles and
@@ -69,7 +75,19 @@ export function useStylePanel(
     selection: parts.length > 0 ? selection : undefined,
     parts,
     panelStyle,
-    fieldProps: { ref: field, onSelect: track, onBlur: () => setSelection(undefined) },
+    fieldProps: {
+      ref: field,
+      onSelect: track,
+      // The panel stays while the focus moves into it, for example into a field of the color picker
+      onBlur: (event: FocusEvent<HTMLTextAreaElement>) => {
+        if (!inPanel(event.relatedTarget)) setSelection(undefined);
+      },
+    },
+    /** Closes the panel when the focus leaves it for a place outside the panel and the code field */
+    onPanelBlur: (event: FocusEvent<HTMLElement>) => {
+      if (!inPanel(event.relatedTarget) && event.relatedTarget !== field.current)
+        setSelection(undefined);
+    },
     track,
   };
 }
@@ -139,6 +157,9 @@ function ColorRow(props: {
   current: string | undefined;
   onPick: (color: string | undefined) => void;
   hover: (color: string | undefined) => Hover;
+  /** True while the color picker of the row is open */
+  picking: boolean;
+  onPicking: (picking: boolean) => void;
 }) {
   const suffix = props.kind === "background" ? FILL_ALPHA : "";
   // A color from the spec that the palette does not have gets its own swatch, so the row shows it
@@ -187,6 +208,14 @@ function ColorRow(props: {
           onClick={() => props.onPick(custom)}
         />
       )}
+      <button
+        type="button"
+        className="swatch swatch-custom"
+        aria-label={`${props.label} custom color`}
+        aria-expanded={props.picking}
+        title="Any color"
+        onClick={() => props.onPicking(!props.picking)}
+      />
     </div>
   );
 }
@@ -210,8 +239,12 @@ export function MarkPanel(props: {
   selection: { start: number; end: number };
   style: CSSProperties;
   onChange: (change: (marked: Marked) => Marked) => void;
+  /** Called when the focus leaves the panel */
+  onBlur?: (event: FocusEvent<HTMLElement>) => void;
 }) {
   const { parts, onChange } = props;
+  // The color row whose picker for any color is open
+  const [picking, setPicking] = useState<MarkColorKind>();
   // The marks before the first preview, which come back when the pointer leaves a button without a click
   const base = useRef<{ marks: Marked["marks"] } | undefined>(undefined);
   // A click can give the spec of the preview, so the panel renders itself after a click
@@ -258,8 +291,12 @@ export function MarkPanel(props: {
       role="toolbar"
       aria-label="Text style"
       style={props.style}
-      onMouseDown={(event) => event.preventDefault()}
+      // The code keeps the focus and its selection, except for the fields of the color picker
+      onMouseDown={(event) => {
+        if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
+      }}
       onPointerDown={(event) => event.stopPropagation()}
+      onBlur={props.onBlur}
     >
       <ColorRow
         label="Text"
@@ -267,6 +304,8 @@ export function MarkPanel(props: {
         current={markColor(pane, parts, "color")}
         onPick={(color) => commit((old) => setMarkColor(old, parts, "color", color))}
         hover={(color) => hover((old) => setMarkColor(old, parts, "color", color))}
+        picking={picking === "color"}
+        onPicking={(open) => setPicking(open ? "color" : undefined)}
       />
       <ColorRow
         label="Fill"
@@ -274,6 +313,8 @@ export function MarkPanel(props: {
         current={markColor(pane, parts, "background")}
         onPick={(color) => commit((old) => setMarkColor(old, parts, "background", color))}
         hover={(color) => hover((old) => setMarkColor(old, parts, "background", color))}
+        picking={picking === "background"}
+        onPicking={(open) => setPicking(open ? "background" : undefined)}
       />
       <div className="mark-panel-row" role="group" aria-label="Style">
         <span className="mark-panel-label">Style</span>
@@ -302,6 +343,16 @@ export function MarkPanel(props: {
           Clear
         </button>
       </div>
+      {picking && (
+        <ColorPicker
+          key={picking}
+          color={(markColor(pane, parts, picking) ?? "#ffffff").slice(0, 7)}
+          onChange={(color) => {
+            const value = picking === "background" ? `${color}${FILL_ALPHA}` : color;
+            commit((old) => setMarkColor(old, parts, picking, value));
+          }}
+        />
+      )}
     </div>
   );
 }

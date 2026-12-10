@@ -1,7 +1,13 @@
 import { describe, expect, test } from "vite-plus/test";
 import { SPEC_SCHEMA_URL } from "../src/json-schema.ts";
 import { stampSpecVersion } from "../src/migrate.ts";
-import { expandLineRanges, LATEST_SPEC_VERSION, parseSpec, SpecError } from "../src/spec.ts";
+import {
+  expandLineRanges,
+  LATEST_SPEC_VERSION,
+  parseSpec,
+  SPEC_LIMITS,
+  SpecError,
+} from "../src/spec.ts";
 import { RETIRED_THEMES, THEME_IDS } from "../src/themes/index.ts";
 import PINNED_IDS from "./spec-ids-v1.json" with { type: "json" };
 
@@ -40,6 +46,8 @@ describe("parseSpec", () => {
       padding: 64,
       direction: "column",
       gap: 24,
+      texts: [],
+      images: [],
       windows: [
         {
           frame: true,
@@ -754,5 +762,85 @@ describe("new values", () => {
     expect(window.titleBar).toBe("solid");
     expect(window.panes[0]!.language).toBe("ansi");
     expect(window.panes[0]!.marks[0]!.style).toBe("wavy");
+  });
+});
+
+describe("texts", () => {
+  test("should apply the defaults of a text", () => {
+    // Act
+    const spec = parseSpec({ texts: [{ text: "Lambdas" }], windows: [{ panes: [PANE] }] });
+
+    // Assert
+    expect(spec.texts).toEqual([
+      {
+        text: "Lambdas",
+        position: "top",
+        align: "center",
+        offset: 24,
+        font: "inter",
+        size: 32,
+        weight: 600,
+        opacity: 1,
+      },
+    ]);
+  });
+
+  test.each([
+    [{ text: "" }, "texts.0.text"],
+    [{ text: "x", font: "comic-sans" }, "texts.0.font"],
+    [{ text: "x", weight: 450 }, "texts.0.weight"],
+    [{ text: "x", size: 2 }, "texts.0.size"],
+    [{ text: "x", color: "white" }, "texts.0.color"],
+  ])("should reject the text %j", (text, path) => {
+    // Act
+    const parse = () => parseSpec({ texts: [text], windows: [{ panes: [PANE] }] });
+
+    // Assert
+    expect(parse).toThrow(path);
+  });
+
+  test("should reject more texts than the limit", () => {
+    // Arrange
+    const texts = Array.from({ length: SPEC_LIMITS.texts + 1 }, () => ({ text: "x" }));
+
+    // Act
+    const parse = () => parseSpec({ texts, windows: [{ panes: [PANE] }] });
+
+    // Assert
+    expect(parse).toThrow(`${SPEC_LIMITS.texts + 1} texts, at most ${SPEC_LIMITS.texts}`);
+  });
+});
+
+describe("images", () => {
+  const LOGO = `data:image/svg+xml;base64,${btoa('<svg width="1" height="1"/>')}`;
+
+  test("should apply the defaults of an image", () => {
+    // Act
+    const spec = parseSpec({ images: [{ src: LOGO }], windows: [{ panes: [PANE] }] });
+
+    // Assert
+    expect(spec.images).toEqual([
+      { src: LOGO, position: "top", align: "center", offset: 24, opacity: 1 },
+    ]);
+  });
+
+  test.each([
+    [{ src: "https://example.com/a.png" }, "images.0.src"],
+    [{ src: LOGO, height: 0 }, "images.0.height"],
+    [{ src: LOGO, position: "middle" }, "images.0.position"],
+  ])("should reject the image %j", (image, path) => {
+    // Act
+    const parse = () => parseSpec({ images: [image], windows: [{ panes: [PANE] }] });
+
+    // Assert
+    expect(parse).toThrow(path);
+  });
+
+  test("should accept a layer order on a window", () => {
+    // Act
+    const spec = parseSpec({ windows: [{ panes: [PANE], z: 3 }] });
+
+    // Assert
+    expect(spec.windows[0]!.z).toBe(3);
   });
 });

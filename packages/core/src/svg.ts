@@ -1,5 +1,5 @@
 import { bytesToBase64 } from "./base64.ts";
-import { type Font, UI_FONT } from "./fonts/index.ts";
+import { cssFontFamily, type Font, type FontFace, nearestFace, UI_FONT } from "./fonts/index.ts";
 import { attrs, blend, escapeXml, round, roundedRect, textAttrs } from "./frames/draw.ts";
 import { type FrameContext, getFrame } from "./frames/index.ts";
 import { backgroundSvg } from "./gradient.ts";
@@ -8,15 +8,44 @@ import type { Icon } from "./icons/index.ts";
 import type { Mode } from "./themes/index.ts";
 import {
   type AnnotationBox,
+  type ImageBox,
   cellCount,
   type PaneBox,
   POPOVER,
+  type Rect,
   type Scene,
   TAB_HEADER,
+  type TextBox,
   type TextMetrics,
   type WindowBox,
 } from "./layout.ts";
 import { type ImageMetadata, svgMetadata } from "./metadata.ts";
+
+// The weights of the font of the user interface that the windows use
+const UI_WEIGHTS = [400, 500];
+
+/**
+ * The fonts that a scene uses, each with only the faces that it uses: the code font, the font of
+ * the user interface and the faces of the texts
+ */
+export function sceneFonts(scene: Scene): Array<Font> {
+  const uses: Array<[Font, (face: FontFace) => boolean]> = [
+    [scene.font, () => true],
+    [UI_FONT, (face) => UI_WEIGHTS.includes(face.weight)],
+    ...scene.texts.map((text): [Font, (face: FontFace) => boolean] => [
+      text.font,
+      (face) => face.weight === text.weight && !face.italic,
+    ]),
+  ];
+  const fonts = new Map<string, Font>();
+  for (const [font, used] of uses) {
+    const faces = font.faces.filter(
+      (face) => used(face) || fonts.get(font.id)?.faces.includes(face),
+    );
+    fonts.set(font.id, { ...font, faces });
+  }
+  return [...fonts.values()];
+}
 
 export type SvgOptions = {
   /**
@@ -121,13 +150,15 @@ function renderLine(
     const thickness = Math.max(1, fontSize / 15);
     const x = origin.x + start * cellWidth;
     const width = (column - start) * cellWidth;
+    // A line over code of several colors has one color: the color of its mark, else the text color
+    const lineColor = token.markColor ?? scene.syntax.foreground;
     if (token.underline) {
       const top = y + fontSize * 0.16;
-      out.push(roundedRect({ x, y: top, width, height: thickness }, 0, { fill: token.color }));
+      out.push(roundedRect({ x, y: top, width, height: thickness }, 0, { fill: lineColor }));
     }
     if (token.strikethrough) {
       const top = y - fontSize * 0.3 - thickness / 2;
-      out.push(roundedRect({ x, y: top, width, height: thickness }, 0, { fill: token.color }));
+      out.push(roundedRect({ x, y: top, width, height: thickness }, 0, { fill: lineColor }));
     }
     if (token.wavy) {
       // Without a color of its own, the wave has the red of errors and the text keeps its color
@@ -275,6 +306,10 @@ function renderWindow(parent: FrameContext, window: WindowBox, index: number, ou
   out.push(frame.border(context, window));
 }
 
+function overlaps(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
 function renderPopover(
   context: FrameContext,
   annotation: AnnotationBox,
@@ -320,6 +355,49 @@ function renderPopover(
     renderLine(scene, line, origin, scene.popoverText, out);
   });
   if (annotation.clipped) out.push("</g>");
+}
+
+function renderImage(image: ImageBox, out: Array<string>) {
+  out.push(
+    `<image ${attrs({
+      x: round(image.x),
+      y: round(image.y),
+      width: round(image.width),
+      height: round(image.height),
+      opacity: image.opacity < 1 ? round(image.opacity) : undefined,
+      preserveAspectRatio: "none",
+    })} href="${image.src}"/>`,
+  );
+}
+
+const TEXT_ANCHOR = { left: undefined, center: "middle", right: "end" } as const;
+
+/** Writes each line of a text, aligned in the box of the text */
+function renderText(text: TextBox, out: Array<string>) {
+  const face = nearestFace(text.font, text.weight);
+  const x =
+    text.align === "left"
+      ? text.x
+      : text.align === "right"
+        ? text.x + text.width
+        : text.x + text.width / 2;
+  text.lines.forEach((line, index) => {
+    if (!line.trim()) return;
+    out.push(
+      `<text ${attrs({
+        x: round(x),
+        y: round(text.y + (index + 0.5) * text.lineHeight),
+        fill: text.color,
+        "fill-opacity": text.opacity < 1 ? round(text.opacity) : undefined,
+        "text-anchor": TEXT_ANCHOR[text.align],
+        "dominant-baseline": "central",
+        "font-family": cssFontFamily(text.font, face),
+        "font-size": round(text.size),
+        "font-weight": face.weight,
+        "xml:space": "preserve",
+      })}>${escapeXml(line)}</text>`,
+    );
+  });
 }
 
 // How much larger the blurred copy of the code is than the window, so that its colors reach out
@@ -389,7 +467,9 @@ export function toSvg(scene: Scene, options: SvgOptions = {}): string {
 
   if (options.embedFonts) {
     defs.push(
-      `<style>${fontFaceRules(scene.font, options.embedFonts)}${fontFaceRules(UI_FONT, options.embedFonts)}</style>`,
+      `<style>${sceneFonts(scene)
+        .map((font) => fontFaceRules(font, options.embedFonts!))
+        .join("")}</style>`,
     );
   }
 
@@ -410,25 +490,43 @@ export function toSvg(scene: Scene, options: SvgOptions = {}): string {
     for (const window of windows) body.push(frame.behind(context, window));
   }
 
-  windows.forEach((window, index) => renderWindow(context, window, index, body));
-
-  // Each popover takes the context of its window, for the background of the window
-  const annotations = windows.flatMap((window) =>
-    window.panes.flatMap((pane) =>
-      pane.annotations.map((annotation) => ({
-        annotation,
-        context: windowContext(context, window),
-      })),
-    ),
+  // The popovers of a window come after it, and wait for the later windows that do not overlap it,
+  // so that only a window in front of their own window hides them. A text or an image later in
+  // the paint order is in front of all popovers before it.
+  const hasPopovers = windows.some((window) =>
+    window.panes.some((pane) => pane.annotations.length > 0),
   );
-  if (annotations.length > 0) {
+  if (hasPopovers) {
     defs.push(
       '<filter id="popover-shadow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="12"/></filter>',
     );
-    annotations.forEach(({ annotation, context }, index) =>
-      renderPopover(context, annotation, `popover-${index}`, body),
-    );
   }
+  let popoverIndex = 0;
+  let waiting: Array<WindowBox> = [];
+  const drawPopovers = (owners: Array<WindowBox>) => {
+    for (const window of owners) {
+      const popoverContext = windowContext(context, window);
+      for (const pane of window.panes)
+        for (const annotation of pane.annotations)
+          renderPopover(popoverContext, annotation, `popover-${popoverIndex++}`, body);
+    }
+  };
+  for (const layer of scene.layers) {
+    if (layer.kind !== "window") {
+      drawPopovers(waiting);
+      waiting = [];
+      if (layer.kind === "image") renderImage(scene.images[layer.index]!, body);
+      else renderText(scene.texts[layer.index]!, body);
+      continue;
+    }
+    const window = windows[layer.index]!;
+    const behind = waiting.filter((owner) => overlaps(owner, window));
+    drawPopovers(behind);
+    waiting = waiting.filter((owner) => !behind.includes(owner));
+    renderWindow(context, window, layer.index, body);
+    waiting.push(window);
+  }
+  drawPopovers(waiting);
 
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
