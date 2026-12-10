@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.7.0](https://github.com/zirkelc/tin.so/compare/core-v1.6.1...core-v1.7.0) (2026-12-10)
+
+
+### Features
+
+* images without windows, and texts that keep their center while typed ([884512b](https://github.com/zirkelc/tin.so/commit/884512baaa24f8e66c8da8c7201cd9a25da89fc1))
+* text and image layers, a layer list and near-black backgrounds ([7f2745c](https://github.com/zirkelc/tin.so/commit/7f2745c4153573a139357946fa6cc31aebb8de6d))
+
 ## [1.6.1](https://github.com/zirkelc/tin.so/compare/core-v1.6.0...core-v1.6.1) (2026-11-30)
 
 
