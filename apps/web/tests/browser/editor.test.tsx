@@ -3133,6 +3133,7 @@ describe("layers", () => {
     await expect.poll(() => document.querySelectorAll(".resize-handle.corner").length).toBe(4);
     const canvas = document.querySelector<HTMLElement>(".canvas")!;
     const corner = document.querySelectorAll<HTMLElement>(".resize-handle.corner")[1]!;
+    await untilStill(corner);
     const center = () => {
       const box = corner.getBoundingClientRect();
       return Math.round(box.left + box.width / 2);
