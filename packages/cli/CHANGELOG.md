@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.0](https://github.com/zirkelc/tin.so/compare/cli-v1.6.1...cli-v1.7.0) (2026-12-10)
+
+
+### Features
+
+* text and image layers, a layer list and near-black backgrounds ([7f2745c](https://github.com/zirkelc/tin.so/commit/7f2745c4153573a139357946fa6cc31aebb8de6d))
+
 ## [1.6.1](https://github.com/zirkelc/tin.so/compare/cli-v1.6.0...cli-v1.6.1) (2026-11-30)
 
 

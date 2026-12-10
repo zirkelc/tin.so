@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.13.0](https://github.com/zirkelc/tin.so/compare/web-v1.12.0...web-v1.13.0) (2026-12-10)
+
+
+### Features
+
+* images without windows, and texts that keep their center while typed ([884512b](https://github.com/zirkelc/tin.so/commit/884512baaa24f8e66c8da8c7201cd9a25da89fc1))
+* text and image layers, a layer list and near-black backgrounds ([7f2745c](https://github.com/zirkelc/tin.so/commit/7f2745c4153573a139357946fa6cc31aebb8de6d))
+
+
+### Tests
+
+* **web:** wait for the zoom before a layer drag in the browser tests ([0e885ec](https://github.com/zirkelc/tin.so/commit/0e885ec0498fea8d46f64e313e42f492ce56a0d2))
+* **web:** wait for the zoom before a resize in the browser tests ([0bfe111](https://github.com/zirkelc/tin.so/commit/0bfe1114c3091a4935e07596dcb94ebe1ba2179d))
+
 ## [1.12.0](https://github.com/zirkelc/tin.so/compare/web-v1.11.3...web-v1.12.0) (2026-12-02)
 
 
