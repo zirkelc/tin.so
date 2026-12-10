@@ -27,7 +27,7 @@ This page has the fields that matter most, recipes, and the rules behind the usu
 }
 ```
 
-Only `windows`, `panes` and `code` are required, but always add `"$schema"`. Leave out every field whose default fits: a short spec is easier to get right.
+Only `windows`, `panes` and `code` are required, but always add `"$schema"`. `windows` can be empty: then the image shows only its background, texts and images, and without `width` and `height` it fits the texts and images without `x` and `y`, and the padding. Leave out every field whose default fits: a short spec is easier to get right.
 
 ## Fields
 

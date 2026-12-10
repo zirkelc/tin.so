@@ -23,6 +23,7 @@ import { CenterHorizontalIcon, CenterVerticalIcon, TrashIcon } from "./icons.tsx
 import { Select } from "./select.tsx";
 import {
   centerItems,
+  changeTextWords,
   type ImageInput,
   type LayerRef,
   type SpecUpdate,
@@ -318,7 +319,7 @@ export function LayerEditors(props: {
             index={ref.index}
             onCommit={(value) =>
               onChange((current) =>
-                updateLayer<TextInput>(current, ref, (old) => ({ ...old, text: value })),
+                changeTextWords(current, { index: ref.index, text: value, box: box as TextBox }),
               )
             }
             onClose={(value) => {

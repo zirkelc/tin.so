@@ -4,6 +4,8 @@ import {
   DEFAULT_THEME,
   encodeSpec,
   getFrameColors,
+  getSansFont,
+  measureText,
   type SpecInput,
   THEMES,
   UI_FONT,
@@ -972,18 +974,37 @@ describe("windows", () => {
     await expect.element(codeField(1)).toHaveValue("const a = 1;");
   });
 
-  test("should keep the last window on Delete", async () => {
+  test("should remove the last window on Delete and keep the size of the image", async () => {
     // Arrange
     await mountApp();
-    const row = windowRow("counter.tsx");
-    await expect.element(row).toHaveAttribute("aria-pressed", "true");
+    await expect.element(windowRow("counter.tsx")).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => previewSvg()).not.toBeNull();
+    const before = previewSvg()!.getAttribute("viewBox");
 
     // Act
     await userEvent.keyboard("{Delete}");
 
     // Assert
+    await expect.poll(windowCount).toBe(0);
+    const spec = window.tin.getSpec();
+    expect(spec.windows.length).toBe(0);
+    expect(`0 0 ${spec.width} ${spec.height}`).toBe(before);
+    await expect.poll(() => previewSvg()?.getAttribute("viewBox")).toBe(before);
+    await expect.poll(async () => (await specInUrl())?.windows.length).toBe(0);
+  });
+
+  test("should add a window to an image without windows", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec({ width: 400, height: 300, windows: [] });
+    await expect.poll(windowCount).toBe(0);
+
+    // Act
+    await page.getByRole("button", { name: "Add window" }).last().click();
+
+    // Assert
+    await expect.poll(windowCount).toBe(1);
     expect(window.tin.getSpec().windows.length).toBe(1);
-    await expect.element(row).toHaveAttribute("aria-pressed", "true");
   });
 });
 
@@ -2488,6 +2509,25 @@ describe("texts", () => {
       .poll(async () => (await specInUrl())?.texts?.map((text) => text.text))
       .toEqual(["Lambdas"]);
     await expect.poll(() => previewSvg()?.textContent?.includes("Lambdas")).toBe(true);
+  });
+
+  test("should keep a new title in the center of the image while it is typed", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec({ ...ONE_WINDOW, width: 800, height: 600 });
+    await page.getByRole("button", { name: "Add text" }).click();
+    await expect.element(page.getByRole("textbox", { name: "Text 1" })).toHaveFocus();
+
+    // Act
+    await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}Lambdas");
+    await userEvent.keyboard("{Enter}");
+
+    // Assert
+    // Each typed key rounds the place to whole pixels, so the center can be up to 1 px off
+    const width = measureText("Lambdas", 32, getSansFont("inter"), 600);
+    await expect.poll(async () => (await specInUrl())?.texts?.[0]?.text).toBe("Lambdas");
+    const x = window.tin.getSpec().texts![0]!.x!;
+    expect(Math.abs(x + width / 2 - 400) <= 1).toBe(true);
   });
 
   test("should center the selected text in the image with its toolbar", async () => {

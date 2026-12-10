@@ -14,6 +14,7 @@ import { Field, NumberField, Segmented } from "./controls.tsx";
 import { ImageFileError, readImageFile } from "./image-file.ts";
 import { Select } from "./select.tsx";
 import {
+  changeTextWords,
   type ImageInput,
   type LayerRef,
   replaceImage,
@@ -284,7 +285,12 @@ export function LayerSettings(props: {
             onChange={(event) => {
               const value = event.target.value;
               // A text needs at least one character, so an empty field keeps the last text
-              if (value !== "") change<TextInput>((old) => ({ ...old, text: value }));
+              if (value === "") return;
+              onChange((current) =>
+                box
+                  ? changeTextWords(current, { index: ref.index, text: value, box })
+                  : updateLayer<TextInput>(current, ref, (old) => ({ ...old, text: value })),
+              );
             }}
           />
         </Field>

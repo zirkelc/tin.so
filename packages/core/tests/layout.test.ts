@@ -637,6 +637,38 @@ describe("marks", () => {
   });
 });
 
+describe("an image without windows", () => {
+  test("should have the size of the spec", async () => {
+    // Act
+    const scene = await layout({ width: 400, height: 300, windows: [] });
+
+    // Assert
+    expect([scene.width, scene.height]).toEqual([400, 300]);
+    expect(scene.windows.length).toBe(0);
+  });
+
+  test("should fit its text and the padding", async () => {
+    // Arrange
+    const spec = { padding: 20, windows: [], texts: [{ text: "Title" }] };
+
+    // Act
+    const scene = await layout(spec);
+
+    // Assert
+    const text = scene.texts[0]!;
+    expect([text.x, text.y]).toEqual([20, 20]);
+    expect([scene.width, scene.height]).toEqual([Math.ceil(text.width + 40), text.height + 40]);
+  });
+
+  test("should be the padding without windows and layers", async () => {
+    // Act
+    const scene = await layout({ padding: 20, windows: [] });
+
+    // Assert
+    expect([scene.width, scene.height]).toEqual([40, 40]);
+  });
+});
+
 describe("sizes and positions", () => {
   const twoPanes = (sizes: Array<number | undefined>) => ({
     padding: 0,

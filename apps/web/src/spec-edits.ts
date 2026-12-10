@@ -584,6 +584,41 @@ export function orderLayers(spec: SpecInput, order: ReadonlyArray<AnyLayerRef>):
   };
 }
 
+/**
+ * Changes the words of a text. A text with its own place keeps the edge of its alignment: a
+ * centered text keeps its center, and a right-aligned text keeps its right edge, so that a title
+ * does not grow to one side while it is typed. The box is the box of the text in the image, with
+ * the font that measures it.
+ */
+export function changeTextWords(
+  spec: SpecInput,
+  change: {
+    index: number;
+    text: string;
+    box: {
+      x: number;
+      width: number;
+      font: Parameters<typeof measureText>[2];
+      size: number;
+      weight: number;
+    };
+  },
+): SpecInput {
+  const { index, text, box } = change;
+  const old = spec.texts?.[index];
+  if (!old) return spec;
+  const next: TextInput = { ...old, text };
+  const align = old.align ?? "center";
+  if (old.x !== undefined && align !== "left") {
+    const width = Math.max(
+      ...text.split(/\r?\n/).map((line) => measureText(line, box.size, box.font, box.weight)),
+    );
+    const end = box.x + box.width;
+    next.x = Math.round(align === "center" ? box.x + box.width / 2 - width / 2 : end - width);
+  }
+  return { ...spec, texts: spec.texts!.map((item, i) => (i === index ? next : item)) };
+}
+
 // The text, size and weight of a new text, as the defaults of the spec
 const NEW_TEXT = { size: 32, weight: 600, lineHeight: 40 } as const;
 // The top edge of a title when the windows leave no space above them
@@ -1262,6 +1297,8 @@ export function readCopiedWindows(text: string): Array<WindowInput> | undefined 
   }
   if (typeof value !== "object" || value === null || !("windows" in value)) return undefined;
   const windows = (value as { windows: unknown }).windows;
+  // A paste without windows adds nothing
+  if (!Array.isArray(windows) || windows.length === 0) return undefined;
   try {
     // The schema checks the windows, and the other fields of the copied spec do not matter
     parseSpec({ windows });

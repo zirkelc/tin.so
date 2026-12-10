@@ -102,6 +102,17 @@ describe("toSvg", () => {
 });
 
 describe("renderScene", () => {
+  test("should render an image without windows", async () => {
+    // Arrange
+    const scene = await layout({ width: 400, height: 300, windows: [] });
+
+    // Act
+    const png = await renderScene(scene, { scale: 1 });
+
+    // Assert
+    expect(pngSize(png)).toEqual({ width: 400, height: 300 });
+  });
+
   test("should render the scene of a layout at its size", async () => {
     // Arrange
     const scene = await layout({ windows: [{ panes: [{ title: "a.ts", code: "x" }] }] });
@@ -160,7 +171,7 @@ describe("render", () => {
 
   test("should reject an invalid spec", async () => {
     // Act
-    const result = render({ windows: [] });
+    const result = render({ windows: [{ panes: [] }] });
 
     // Assert
     await expect(result).rejects.toThrow();

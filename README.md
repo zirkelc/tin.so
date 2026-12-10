@@ -52,6 +52,7 @@ Open [tin.so](https://tin.so), type or paste your code into the window, and save
 - Select several windows, then align or distribute them. Center one window, text or image in the image with the buttons in its toolbar.
 - Change the order of overlapping windows, texts and images, as in Figma.
 - Duplicate, copy and paste windows, also between browser tabs.
+- Remove all windows, also the last one. The image keeps its size, and the "Add window" button below it adds a new window.
 - Fit a window to its code, or give all panes of a window the same size.
 - Zoom in and out, and move around a zoomed image with the hand tool.
 
@@ -136,7 +137,7 @@ A popover points to a word in the code and looks like the hover card of an edito
 
 ### Texts and images
 
-- Add a text, such as a title, and edit it directly in the image. Shift+Enter starts a new line.
+- Add a text, such as a title, and edit it directly in the image. Shift+Enter starts a new line. While you type, a centered text keeps its center and a right-aligned text keeps its right edge.
 - Set the font (Inter, Geist or the code font), the size, the weight, the alignment and the color of a text, from the solid colors of the backgrounds or any color from the color picker.
 - Add an SVG, PNG or JPEG image, such as a logo, with the button, a drop or a paste. Resize it at its corner and set its opacity. Replace its file with a double-click on it or in its settings, and it keeps its place and its width or height. The other side follows the new file. A large PNG or JPEG gets smaller, so that the link can hold it.
 - Add a text or an image with the buttons below the image or from the right-click menu of the background. Drag texts and images anywhere. They snap to the center and to the other windows, texts, images and popovers.

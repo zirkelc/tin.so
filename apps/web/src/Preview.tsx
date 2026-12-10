@@ -1257,8 +1257,9 @@ function WindowEditors(
             </Tool>
             <Tool
               label="Remove the window"
-              disabled={spec.windows.length < 2}
-              onClick={() => onChange((current) => removeWindows(current, [windowIndex]))}
+              onClick={() =>
+                onChange((current) => withoutWindows(current, rendered.scene, [windowIndex]))
+              }
             >
               <TrashIcon />
             </Tool>
@@ -1455,9 +1456,8 @@ function windowItems(actions: Actions, windowIndex: number): Array<MenuItem> {
     {
       label: "Remove window",
       shortcut: "⌫",
-      disabled: spec.windows.length < 2,
       onSelect: () => {
-        onChange((current) => removeWindows(current, [windowIndex]));
+        onChange((current) => withoutWindows(current, scene, [windowIndex]));
         onSelect(undefined);
       },
     },
@@ -1471,25 +1471,34 @@ function groupName(items: Array<AnyLayerRef>): string {
     : `${items.length} layers`;
 }
 
-/** Removes the selected items, but keeps at least one window */
+/** Removes the selected items */
 function removeGroup(actions: Actions) {
-  const { spec, items, windows } = actions;
-  const removable =
-    windows.length >= spec.windows.length ? items.filter((item) => item.kind !== "window") : items;
-  actions.onChange((current) => removeItems(current, removable));
+  const { items, scene } = actions;
+  actions.onChange((current) => keepSizeWithoutWindows(removeItems(current, items), scene));
   actions.onSelect(undefined);
 }
 
+/** Removes windows. The image keeps its size when no window stays. */
+function withoutWindows(spec: SpecInput, scene: Scene, indexes: Array<number>): SpecInput {
+  return keepSizeWithoutWindows(removeWindows(spec, indexes), scene);
+}
+
+/**
+ * Gives an image without windows the size of the scene. Without windows, the image fits only its
+ * padding and layers, so it would shrink when the last window goes.
+ */
+function keepSizeWithoutWindows(spec: SpecInput, scene: Scene): SpecInput {
+  return spec.windows.length === 0 ? keepImageSize(spec, scene) : spec;
+}
+
 function groupItems(actions: Actions): Array<MenuItem> {
-  const { spec, items, windows } = actions;
-  const onlyWindows = items.every((item) => item.kind === "window");
+  const { items } = actions;
   return [
     ...orderItems(actions, items),
     "separator",
     {
       label: `Remove ${groupName(items)}`,
       shortcut: "⌫",
-      disabled: onlyWindows && windows.length >= spec.windows.length,
       onSelect: () => removeGroup(actions),
     },
   ];
@@ -1722,12 +1731,11 @@ function EdgeDistances(props: { box: Box; width: number; height: number }) {
 
 /** The toolbar above the selected windows */
 function GroupToolbar(props: { actions: Actions; zoom: number }) {
-  const { spec, scene, items, windows, onChange } = props.actions;
+  const { scene, items, onChange } = props.actions;
   const boxes = items.flatMap((ref) => itemBoxOf(scene, ref) ?? []);
   const keepInView = useKeepInView<HTMLDivElement>();
   if (boxes.length < 2) return null;
   const bounds = boundsOf(boxes);
-  const onlyWindows = items.every((item) => item.kind === "window");
   return (
     <div
       ref={keepInView}
@@ -1780,11 +1788,7 @@ function GroupToolbar(props: { actions: Actions; zoom: number }) {
         <CenterVerticalIcon />
       </Tool>
       <span className="tool-separator" />
-      <Tool
-        label={`Remove ${groupName(items)}`}
-        disabled={onlyWindows && windows.length >= spec.windows.length}
-        onClick={() => removeGroup(props.actions)}
-      >
+      <Tool label={`Remove ${groupName(items)}`} onClick={() => removeGroup(props.actions)}>
         <TrashIcon />
       </Tool>
     </div>
@@ -2165,12 +2169,12 @@ export function Preview(props: {
         onSelect(undefined);
       } else if (event.key === "Backspace" || event.key === "Delete") {
         const selected = props.selected;
-        if (!selected) return;
+        if (!selected || !rendered) return;
         event.preventDefault();
         if (selectedLayers.length > 0) {
-          // The windows go only when at least one window stays
-          const removeAll = windows.length < spec.windows.length;
-          onChange((current) => removeItems(current, removeAll ? items : selectedLayers));
+          onChange((current) =>
+            keepSizeWithoutWindows(removeItems(current, items), rendered.scene),
+          );
           onSelect(undefined);
         } else if (selected.popover) {
           const { pane, annotation } = selected.popover;
@@ -2179,8 +2183,8 @@ export function Preview(props: {
             changeAnnotation(current, windowIndex, pane, annotation, () => undefined),
           );
           selectWindow(windowIndex);
-        } else if (windows.length > 0 && windows.length < spec.windows.length) {
-          onChange((current) => removeWindows(current, windows));
+        } else if (windows.length > 0) {
+          onChange((current) => withoutWindows(current, rendered.scene, windows));
           onSelect(undefined);
         }
       }

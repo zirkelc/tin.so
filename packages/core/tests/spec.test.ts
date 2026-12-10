@@ -30,6 +30,17 @@ function paneSpec(pane: Record<string, unknown>): unknown {
 }
 
 describe("parseSpec", () => {
+  test("should accept a spec without windows", () => {
+    // Arrange
+    const input = { width: 400, height: 300, windows: [] };
+
+    // Act
+    const spec = parseSpec(input);
+
+    // Assert
+    expect(spec.windows).toEqual([]);
+  });
+
   test("should apply the defaults", () => {
     // Arrange
     const input = { windows: [{ panes: [{ code: "x" }] }] };

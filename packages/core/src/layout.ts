@@ -1065,6 +1065,20 @@ function stackLayers<BOX extends Rect>(
   });
 }
 
+/**
+ * The height of the layers at the edges of an image without windows between them. The offset of a
+ * layer is its space to the windows, so only the larger offset stays between the top and the bottom
+ * layers, and none at the edges of the image.
+ */
+function edgeStackHeight(drafts: Array<LayerDraft>): number {
+  const top = drafts.filter((draft) => draft.position === "top");
+  const bottom = drafts.filter((draft) => draft.position === "bottom");
+  const lastTop = top.at(-1)?.offset ?? 0;
+  const firstBottom = bottom[0]?.offset ?? 0;
+  const between = top.length > 0 && bottom.length > 0 ? Math.max(lastTop, firstBottom) : 0;
+  return stackHeight(top) - lastTop + stackHeight(bottom) - firstBottom + between;
+}
+
 /** The height of the layers of a position, with the offset of each layer */
 function stackHeight(drafts: Array<LayerDraft>): number {
   return drafts.reduce((sum, draft) => sum + draft.box.height + draft.offset, 0);
@@ -1278,6 +1292,15 @@ export async function layout(input: unknown, options: LayoutOptions = {}): Promi
     width: Math.max(windowsExtent.right + spec.padding, allExtent.right),
     height: Math.max(windowsExtent.bottom + spec.padding, allExtent.bottom),
   };
+  // Without windows that follow direction and gap, the layers at the edges stack inside the
+  // padding, so that the image fits them and has the padding on each side
+  if (flow.length === 0) {
+    natural.width = Math.max(
+      natural.width,
+      2 * spec.padding + Math.max(0, ...anchored.map((draft) => draft.box.width)),
+    );
+    natural.height = Math.max(natural.height, 2 * spec.padding + edgeStackHeight(anchored));
+  }
 
   // A set size is the size of the image, and the image cuts off what is outside of it
   let width = spec.width ?? natural.width;

@@ -524,8 +524,8 @@ const SpecV1Schema = v.pipe(
       `Images of the image, such as a logo: SVG, PNG or JPEG. At most ${SPEC_LIMITS.images}`,
     ),
     windows: describe(
-      v.pipe(list(WindowSchema, SPEC_LIMITS.windows, "windows"), v.minLength(1)),
-      `The windows of the image, painted in this order, so that the last window is in front. From 1 to ${SPEC_LIMITS.windows}`,
+      list(WindowSchema, SPEC_LIMITS.windows, "windows"),
+      `The windows of the image, painted in this order, so that the last window is in front. At most ${SPEC_LIMITS.windows}. An image without windows shows only its background, texts and images`,
     ),
   }),
   v.forward(

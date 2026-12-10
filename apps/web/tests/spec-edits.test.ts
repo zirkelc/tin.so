@@ -55,6 +55,7 @@ import {
   pasteWindows,
   readCopiedWindows,
   removeWindows,
+  changeTextWords,
   resizeImage,
   snapBox,
   withAspectRatio,
@@ -1425,6 +1426,63 @@ describe("activeMarks", () => {
 
     // Assert
     expect([...styles]).toEqual(["wavy"]);
+  });
+});
+
+describe("changeTextWords", () => {
+  const font = getSansFont("inter");
+  const boxOf = (text: string, x: number) => ({
+    x,
+    width: measureText(text, 32, font, 600),
+    font,
+    size: 32,
+    weight: 600,
+  });
+
+  test("should keep the center of a centered text with a place", () => {
+    // Arrange
+    const spec: SpecInput = { windows: [], texts: [{ text: "Title", x: 100, y: 20 }] };
+    const box = boxOf("Title", 100);
+
+    // Act
+    const result = changeTextWords(spec, { index: 0, text: "Lambdas", box });
+
+    // Assert
+    const center = 100 + box.width / 2;
+    const width = measureText("Lambdas", 32, font, 600);
+    expect(result.texts).toEqual([{ text: "Lambdas", x: Math.round(center - width / 2), y: 20 }]);
+  });
+
+  test("should keep the right edge of a right-aligned text and the left edge of a left-aligned text", () => {
+    // Arrange
+    const spec: SpecInput = {
+      windows: [],
+      texts: [
+        { text: "Title", x: 100, y: 20, align: "right" },
+        { text: "Title", x: 100, y: 80, align: "left" },
+      ],
+    };
+    const box = boxOf("Title", 100);
+    const width = measureText("Lambdas", 32, font, 600);
+
+    // Act
+    const right = changeTextWords(spec, { index: 0, text: "Lambdas", box });
+    const left = changeTextWords(spec, { index: 1, text: "Lambdas", box });
+
+    // Assert
+    expect(right.texts?.[0]?.x).toBe(Math.round(100 + box.width - width));
+    expect(left.texts?.[1]?.x).toBe(100);
+  });
+
+  test("should only change the words of a text without a place", () => {
+    // Arrange
+    const spec: SpecInput = { windows: [], texts: [{ text: "Title" }] };
+
+    // Act
+    const result = changeTextWords(spec, { index: 0, text: "Lambdas", box: boxOf("Title", 300) });
+
+    // Assert
+    expect(result.texts).toEqual([{ text: "Lambdas" }]);
   });
 });
 
