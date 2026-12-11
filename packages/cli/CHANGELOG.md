@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.1](https://github.com/zirkelc/tin.so/compare/cli-v1.7.0...cli-v1.7.1) (2026-12-11)
+
+
+### Documentation
+
+* reorder the README features and add images for arrange, texts and images ([efecb71](https://github.com/zirkelc/tin.so/commit/efecb7172110a6960f882567b57d2b021f191330))
+
 ## [1.7.0](https://github.com/zirkelc/tin.so/compare/cli-v1.6.1...cli-v1.7.0) (2026-12-10)
 
 

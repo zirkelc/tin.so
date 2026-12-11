@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.13.1](https://github.com/zirkelc/tin.so/compare/web-v1.13.0...web-v1.13.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **web:** snap resized windows to texts and images, and copy groups ([121287c](https://github.com/zirkelc/tin.so/commit/121287c70c23c1b40860c9c8b61f0192cf667bfd))
+
+
+### Documentation
+
+* reorder the README features and add images for arrange, texts and images ([efecb71](https://github.com/zirkelc/tin.so/commit/efecb7172110a6960f882567b57d2b021f191330))
+
 ## [1.13.0](https://github.com/zirkelc/tin.so/compare/web-v1.12.0...web-v1.13.0) (2026-12-10)
 
 
