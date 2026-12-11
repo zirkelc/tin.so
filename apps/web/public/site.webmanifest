@@ -1,8 +1,10 @@
 {
+  "id": "/",
   "name": "tin.so",
   "short_name": "tin.so",
   "description": "Beautiful code images for humans and agents, with several snippets in one image.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#0d1117",
   "theme_color": "#0d1117",
@@ -18,9 +20,23 @@
       "type": "image/png"
     },
     {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
       "src": "/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml"
     }
-  ]
+  ],
+  "share_target": {
+    "action": "/",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text"
+    }
+  }
 }

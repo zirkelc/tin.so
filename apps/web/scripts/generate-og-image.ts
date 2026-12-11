@@ -134,6 +134,16 @@ for (const [file, size] of ICONS) {
   await writeFile(new URL(file, PUBLIC), await svgToPng(icon(size), [], { scale: 1 }));
 }
 
+// A maskable icon can lose all but a circle of 80% of its width, so the logo fits into that circle
+const MASKABLE_SIZE = 512;
+const maskableLogo = Math.floor(MASKABLE_SIZE * 0.56);
+const maskable = `<svg xmlns="http://www.w3.org/2000/svg" width="${MASKABLE_SIZE}" height="${MASKABLE_SIZE}" viewBox="0 0 ${MASKABLE_SIZE} ${MASKABLE_SIZE}">
+<rect width="${MASKABLE_SIZE}" height="${MASKABLE_SIZE}" fill="#0d1117"/>${nested(logo, (MASKABLE_SIZE - maskableLogo) / 2, (MASKABLE_SIZE - maskableLogo) / 2, maskableLogo, maskableLogo)}</svg>`;
+await writeFile(
+  new URL("icon-maskable-512.png", PUBLIC),
+  await svgToPng(maskable, [], { scale: 1 }),
+);
+
 /**
  * The logo with the name for the README, as in the header of the editor: the name in metal, with
  * the colors of each mode. GitHub shows an SVG as an image without its fonts, so the letters are
@@ -196,5 +206,5 @@ await writeFile(
 );
 
 console.log(
-  `Wrote og.png (${WIDTH} × ${HEIGHT}), ${ICONS.map(([file]) => file).join(", ")}, logo-dark.svg and logo-light.svg`,
+  `Wrote og.png (${WIDTH} × ${HEIGHT}), ${ICONS.map(([file]) => file).join(", ")}, icon-maskable-512.png, logo-dark.svg and logo-light.svg`,
 );

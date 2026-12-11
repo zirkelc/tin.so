@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { LATEST_SPEC_VERSION, specJsonSchema, specSchemaUrl } from "@tin.so/core";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite-plus";
@@ -37,13 +39,53 @@ function specSchemaFile(): Plugin {
   };
 }
 
+/**
+ * Writes the service worker into the build. Its version comes from the names of the built files, so
+ * that each build with changed files installs a new one. It caches the editor page, its entry script,
+ * the scripts and styles that the entry loads at start, and the PNG renderer. The other files go into
+ * the cache when they first load.
+ */
+function serviceWorker(): Plugin {
+  return {
+    name: "tin:service-worker",
+    apply: "build",
+    generateBundle(_options, bundle) {
+      const files = Object.keys(bundle).sort();
+      const version = createHash("sha256").update(files.join("\n")).digest("hex").slice(0, 12);
+      const entry = Object.values(bundle).find(
+        (file) =>
+          file.type === "chunk" && file.isEntry && file.facadeModuleId?.endsWith("/index.html"),
+      );
+      if (entry?.type !== "chunk") throw new Error("The build has no entry script for index.html");
+      // The PNG worker fetches its wasm itself, so the page cannot send that file to the cache
+      const pngRenderer = files.filter(
+        (file) => file.startsWith("assets/png-worker-") || file.endsWith(".wasm"),
+      );
+      const precache = [
+        "/",
+        ...[
+          entry.fileName,
+          ...entry.imports,
+          ...(entry.viteMetadata?.importedCss ?? []),
+          ...pngRenderer,
+        ].map((file) => `/${file}`),
+      ];
+      const template = readFileSync(new URL("./src/service-worker.js", import.meta.url), "utf8");
+      const source = template
+        .replace('"__VERSION__"', JSON.stringify(version))
+        .replace("__PRECACHE__", JSON.stringify(precache));
+      this.emitFile({ type: "asset", fileName: "sw.js", source });
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "VITE_");
   const site: Site = {
     VITE_GITHUB_URL: env.VITE_GITHUB_URL || SITE_DEFAULTS.VITE_GITHUB_URL,
   };
   return {
-    plugins: [react(), specSchemaFile()],
+    plugins: [react(), specSchemaFile(), serviceWorker()],
     define: Object.fromEntries(
       Object.entries(site).map(([key, value]) => [`import.meta.env.${key}`, JSON.stringify(value)]),
     ),

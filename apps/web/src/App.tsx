@@ -50,6 +50,7 @@ import {
   withoutMissingParts,
 } from "./spec-edits.ts";
 import { DEFAULT_SPEC, readSpecFromUrl, writeSpecToUrl } from "./state.ts";
+import { readSharedSpec } from "./share.ts";
 import { LayerList } from "./layer-list.tsx";
 import { LayerSettings } from "./layer-settings.tsx";
 
@@ -278,14 +279,25 @@ export function App() {
 
   useEffect(() => {
     installApi({ getSpec: () => specRef.current, setSpec: openSpec });
-    // A link with an invalid spec opens the default spec
-    void readSpecFromUrl().then((fromUrl) =>
-      openSpec(fromUrl ?? DEFAULT_SPEC).catch(() => {
-        if (!fromUrl) return;
-        void openSpec(DEFAULT_SPEC).catch(() => {});
-        flash("The link has an invalid spec, so the default image shows", "error", LINK_ERROR_TIME);
-      }),
-    );
+    // Code that another app shared opens in place of the spec of the link, and the query goes away
+    const shared = readSharedSpec(window.location.href);
+    if (shared) {
+      window.history.replaceState(null, "", window.location.pathname);
+      void openSpec(shared).catch(() => {});
+    } else {
+      // A link with an invalid spec opens the default spec
+      void readSpecFromUrl().then((fromUrl) =>
+        openSpec(fromUrl ?? DEFAULT_SPEC).catch(() => {
+          if (!fromUrl) return;
+          void openSpec(DEFAULT_SPEC).catch(() => {});
+          flash(
+            "The link has an invalid spec, so the default image shows",
+            "error",
+            LINK_ERROR_TIME,
+          );
+        }),
+      );
+    }
     const onHashChange = () =>
       void readSpecFromUrl().then(
         (fromUrl) => fromUrl && update(latestVersion(fromUrl), { follow: false }),

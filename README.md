@@ -177,6 +177,12 @@ A popover points to a word in the code and looks like the hover card of an edito
 - Copy a link that opens the same image in the editor. The image is in the URL fragment, so it never goes to a server.
 - Undo and redo the last 100 changes.
 
+### Install as an app
+
+- Install the web editor as an app from your browser, for example with the install button in the address bar of Chrome or with File > Add to Dock in Safari.
+- After the first visit, the editor opens, renders and exports without a network. A language, a theme or a font loads from the network the first time you use it, and then also works offline. An update of tin.so removes these files from the cache, so each one loads again the next time you use it.
+- On Android and ChromeOS, share code from another app to the installed app. The code replaces the image in the editor. If the shared title is a file name, such as `main.py`, it becomes the file name in the window and sets the language.
+
 ### Keyboard shortcuts
 
 | Keys                                | Action                                                                                                                        |
@@ -339,7 +345,7 @@ TODO (not shown on GitHub)
 
 - [Raycast extension: make a code image from the selection or the clipboard](https://github.com/zirkelc/tin.so/issues/28)
 - [VS Code extension: make a code image of the selected code](https://github.com/zirkelc/tin.so/issues/29)
-- [PWA: install the web editor as an app](https://github.com/zirkelc/tin.so/issues/30)
+- [PWA: share images to the installed app, and open code files with it](https://github.com/zirkelc/tin.so/issues/30)
 - Hidden watermark: a weak pattern in the pixels of a PNG that marks it as made with tin.so (about 32 bits: a marker and a version, no user or image ID). Phase 1 survives JPEG at the same size (8×8 DCT blocks, repeated bits, a `tin detect` command and a check on drop in the editor), about 1 to 2 days. Phase 2 survives scaling, cropping and screenshots (a sync pattern or a scale search), about a week, with an open result. Risk: noise or banding in the smooth gradients and flat panels of code images. The privacy notice must mention it. A cheap alternative is an optional visible "tin.so" text in a corner.
 - [Saved preferences in the web editor and the CLI](https://github.com/zirkelc/tin.so/issues/31)
 -->
