@@ -1,6 +1,7 @@
 import { inferLanguage, LANGUAGE_IDS, layout, parseSpec, PLAIN_TEXT } from "@tin.so/core";
 import { describe, expect, test } from "vite-plus/test";
 import { SHOWCASE_EXAMPLES, SIMPLE_EXAMPLES } from "../src/examples.ts";
+import { windowsIn } from "./layers-of.ts";
 
 const LANGUAGES = LANGUAGE_IDS.filter((id) => id !== PLAIN_TEXT);
 
@@ -49,7 +50,7 @@ const NOT_INFERRED: Array<string> = NO_FILE_NAME;
 // The one-window spec that the editor makes from a simple example
 function simpleSpec(language: string) {
   const { title, code } = SIMPLE_EXAMPLES[language]!;
-  return { windows: [{ panes: [{ title, code, language }] }] };
+  return { layers: [{ type: "window", panes: [{ title, code, language }] }] };
 }
 
 describe("SIMPLE_EXAMPLES", () => {
@@ -101,7 +102,7 @@ describe("SIMPLE_EXAMPLES", () => {
     const spec = parseSpec(simpleSpec(language));
 
     // Assert
-    expect(spec.windows.length).toBe(1);
+    expect(windowsIn(spec).length).toBe(1);
   });
 
   test.each(LANGUAGES)("should lay out the spec for %s", async (language) => {
@@ -134,7 +135,7 @@ describe("SHOWCASE_EXAMPLES", () => {
       const scene = await layout(input);
 
       // Assert
-      expect(scene.windows.length).toBe(spec.windows.length);
+      expect(scene.windows.length).toBe(windowsIn(spec).length);
     },
   );
 });

@@ -5,13 +5,15 @@ import { ChevronIcon, ImageIcon, PlusIcon, TextIcon } from "./icons.tsx";
 import type { Selection } from "./Preview.tsx";
 import {
   type AnyLayerRef,
+  followRefs,
+  layerAt,
   orderLayers,
   type PaneInput,
   type SpecUpdate,
   updatePane,
+  windowsOf,
+  type WindowInput,
 } from "./spec-edits.ts";
-
-type WindowInput = SpecInput["windows"][number];
 
 /** The name of a window in the list: its title, or the file names of its panes */
 function windowName(window: WindowInput, index: number): string {
@@ -20,10 +22,10 @@ function windowName(window: WindowInput, index: number): string {
 }
 
 function layerName(spec: SpecInput, ref: AnyLayerRef): string {
-  if (ref.kind === "text") return spec.texts?.[ref.index]?.text.split("\n")[0] || "Text";
+  const layer = layerAt(spec, ref);
+  if (ref.kind === "text") return (layer?.type === "text" && layer.text.split("\n")[0]) || "Text";
   if (ref.kind === "image") return `Image ${ref.index + 1}`;
-  const window = spec.windows[ref.index];
-  return window ? windowName(window, ref.index) : `Window ${ref.index + 1}`;
+  return layer?.type === "window" ? windowName(layer, ref.index) : `Window ${ref.index + 1}`;
 }
 
 function isSelected(selection: Selection | undefined, ref: AnyLayerRef): boolean {
@@ -85,7 +87,9 @@ export function LayerList(props: {
   // The rows from the front to the back. Before the first render, the windows in their order.
   const rows: Array<AnyLayerRef> = scene
     ? [...scene.layers].reverse()
-    : spec.windows.map((_, index) => ({ kind: "window" as const, index })).reverse();
+    : windowsOf(spec)
+        .map((_, index) => ({ kind: "window" as const, index }))
+        .reverse();
   const items = selectedItems(selection);
   // A text or an image opens its settings when it is the only selected item
   const openLayer =
@@ -97,7 +101,12 @@ export function LayerList(props: {
     const next = [...rows];
     const [moved] = next.splice(from, 1);
     next.splice(to, 0, moved!);
-    onChange((current) => orderLayers(current, [...next].reverse()));
+    // The order of the list is also the order of the windows that follow direction and gap. The
+    // selection follows its layers to their new indexes.
+    const order = [...next].reverse();
+    onChange((current) => orderLayers(current, order));
+    if (items.length > 0)
+      props.onSelect(toSelection(followRefs(spec, orderLayers(spec, order), items), false));
   };
   const select = (ref: AnyLayerRef, additive: boolean) => {
     const member = items.some((item) => sameRef(item, ref));
@@ -134,7 +143,7 @@ export function LayerList(props: {
           const name = layerName(spec, ref);
           const selected = isSelected(selection, ref);
           const over = target === row && dragged !== undefined && dragged !== row;
-          const window = ref.kind === "window" ? spec.windows[ref.index] : undefined;
+          const window = ref.kind === "window" ? windowsOf(spec)[ref.index] : undefined;
           return (
             <li
               key={`${ref.kind}-${ref.index}`}

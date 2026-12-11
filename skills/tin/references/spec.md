@@ -1,8 +1,10 @@
 # The tin.so spec
 
-A spec is JSON that describes one image: the image settings, its windows, the panes of each window, and the code of each pane with its highlights, styles and popovers. Pipe it to `tin`, or give a file: `tin spec.json`.
+A spec is JSON that describes one image: the image settings, its layers (windows, texts and images), the panes of each window, and the code of each pane with its highlights, styles and popovers. Pipe it to `tin`, or give a file: `tin spec.json`.
 
-Always put `"$schema"` first, with the URL from the `$id` field of `tin schema`. On stdin, this field is how the CLI knows that the JSON is a spec: JSON without it becomes an image of the JSON text. `--spec` reads the input as a spec also without the field. The URL also gives the version of the spec (`/schema/v1.json` is version 1), so `"v"` is not necessary. If you write both, they must agree.
+Always put `"$schema"` first, with the URL from the `$id` field of `tin schema`. On stdin and in a `.json` file, this field is how the CLI knows that the JSON is a spec: JSON without it becomes an image of the JSON text. `--spec` reads the input as a spec also without the field. The URL also gives the version of the spec (`/schema/v2.json` is version 2), so `"v"` is not necessary. If you write both, they must agree.
+
+Version 1 had the lists `windows`, `texts` and `images` with a `z` order. The CLI still reads such a spec and changes it into version 2 for the image and the link. Always write new specs in version 2. To change a spec of version 1, move the items of `windows`, `images` and `texts` into `layers` in this order, give each its `type`, remove `z`, and use the `"$schema"` URL of version 2.
 
 This page has the fields that matter most, recipes, and the rules behind the usual errors. `tin schema` prints the full JSON Schema with a description, a default and the limits of every field. Use it for a field that is not here.
 
@@ -17,17 +19,18 @@ This page has the fields that matter most, recipes, and the rules behind the usu
 
 ```json
 {
-  "$schema": "https://tin.so/schema/v1.json",
+  "$schema": "https://tin.so/schema/v2.json",
   "theme": "dracula",
-  "windows": [
+  "layers": [
     {
+      "type": "window",
       "panes": [{ "title": "main.ts", "code": "const a = 1;" }]
     }
   ]
 }
 ```
 
-Only `windows`, `panes` and `code` are required, but always add `"$schema"`. `windows` can be empty: then the image shows only its background, texts and images, and without `width` and `height` it fits the texts and images without `x` and `y`, and the padding. Leave out every field whose default fits: a short spec is easier to get right.
+Only `layers` and the `type` of each layer, the `panes` and `code` of a window, the `text` of a text, and the `src` of an image are required, but always add `"$schema"`. `layers` can be empty or have no window: then the image shows only its background, texts and images, and without `width` and `height` it fits the texts and images without `x` and `y`, and the padding. Leave out every field whose default fits: a short spec is easier to get right.
 
 ## Fields
 
@@ -46,10 +49,9 @@ Only `windows`, `panes` and `code` are required, but always add `"$schema"`. `wi
 | `gap`               | `24`             | px between the windows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `aspectRatio`       | none             | `"16:9"`, `"1.91:1"`, `"1:1"`, `"4:5"`, `"9:16"` and so on: the image grows in one direction, and the windows stay in the center                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `width`, `height`   | fit              | the image size in px; the image cuts off what is outside                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `texts`             | `[]`             | texts of the image, such as a title at the top of the image (see below)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `images`            | `[]`             | image layers, such as a logo: SVG, PNG or JPEG (see below)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `layers`            | required         | the windows, texts and images, each with its `type`. The order is the paint order (see below)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
-**Window** (each item of `windows`)
+**Window** (a layer with `"type": "window"`)
 
 | Field             | Default        | What it does                                                                                                                                                                                                             |
 | ----------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -103,9 +105,11 @@ Use several marks on the same text to combine them, for example one with `"style
 | `marks`               | `[]`                | marks on the popover code; `line` counts the lines of the popover code                                                                                                                |
 | `background`          | raised window color | a hex color for the popover; without it, the popover is a little lighter than the window in dark mode and darker in light mode                                                        |
 
-**Places of texts and images.** Without `x` and `y`, `position` puts a layer in a row higher (`top`) or lower (`bottom`) than the windows that follow `direction` and `gap`. The layer does not cover the windows: the image grows for it, and the layers of one position stack in their order (the first top layer at the top edge, the first bottom layer nearest to the windows). `x` and `y` give a fixed place of the top left corner instead, and the image does not grow for it. `z` is a different thing: it sets which layer is in front where layers cover each other, for example a text with `x` and `y` on a window. A higher `z` is in front, and the default is 0 for windows, 1 for images and 2 for texts. A popover is painted in front of its window. Of the windows after it, only a window that overlaps its window hides it.
+**The order of `layers`** is the paint order: the first layer is at the back, and a later layer is in front where layers cover each other, for example a text with `x` and `y` on a window. The same order is the flow order: windows without `x` and `y` follow `direction` and `gap` in the order of the list, and texts and images of one position stack in the order of the list. A popover is painted in front of its window. Of the windows after it, only a window that overlaps its window hides it. A text or an image after it is in front of it.
 
-**Text** (each item of `texts`): a title, a subtitle, a name or a handle.
+**Places of texts and images.** Without `x` and `y`, `position` puts a layer in a row higher (`top`) or lower (`bottom`) than the windows that follow `direction` and `gap`. The layer does not cover the windows: the image grows for it, and the layers of one position stack in their order (the first top layer at the top edge, the first bottom layer nearest to the windows). `x` and `y` give a fixed place of the top left corner instead, and the image does not grow for it. Give both or neither.
+
+**Text** (a layer with `"type": "text"`): a title, a subtitle, a name or a handle.
 
 | Field      | Default  | What it does                                                                |
 | ---------- | -------- | --------------------------------------------------------------------------- |
@@ -119,9 +123,8 @@ Use several marks on the same text to combine them, for example one with `"style
 | `weight`   | `600`    | `400`, `500`, `600` or `700`                                                |
 | `color`    | white    | a hex color; the default is white in dark mode and near black in light mode |
 | `opacity`  | `1`      | from `0` to `1`                                                             |
-| `z`        | `2`      | the layer order                                                             |
 
-**Image** (each item of `images`): a logo, an icon or a picture.
+**Image** (a layer with `"type": "image"`): a logo, an icon or a picture.
 
 | Field             | Default        | What it does                                                                                                                                                                                                         |
 | ----------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -131,7 +134,6 @@ Use several marks on the same text to combine them, for example one with `"style
 | `align`, `offset` | `center`, `24` | as for a text                                                                                                                                                                                                        |
 | `x`, `y`          | none           | a fixed place in px                                                                                                                                                                                                  |
 | `opacity`         | `1`            | from `0` to `1`                                                                                                                                                                                                      |
-| `z`               | `1`            | the layer order                                                                                                                                                                                                      |
 
 ## Recipes
 
@@ -140,9 +142,14 @@ Use several marks on the same text to combine them, for example one with `"style
 ```json
 {
   "aspectRatio": "16:9",
-  "texts": [
-    { "text": "Lambdas", "weight": 700 },
+  "layers": [
     {
+      "type": "window",
+      "panes": [{ "title": "main.ts", "code": "const add = (a: number, b: number) => a + b;" }]
+    },
+    { "type": "text", "text": "Lambdas", "weight": 700 },
+    {
+      "type": "text",
       "text": "@tin_so",
       "position": "bottom",
       "font": "code",
@@ -150,23 +157,21 @@ Use several marks on the same text to combine them, for example one with `"style
       "weight": 400,
       "opacity": 0.6
     }
-  ],
-  "windows": [
-    { "panes": [{ "title": "main.ts", "code": "const add = (a: number, b: number) => a + b;" }] }
   ]
 }
 ```
 
 From the CLI, `--heading "Lambdas"` adds a title as a new text, also to a spec. `--image logo.svg` adds an image layer. `--heading-position` and `--image-position` take a place: `top-left`, `top-center`, `top-right`, `bottom-left`, `bottom-center` or `bottom-right`. The CLI turns a place into `position` and `align`.
 
-**A logo in a corner**: `"images": [{ "src": "./logo.svg", "x": 24, "y": 24, "height": 28 }]` with the CLI, which reads the file.
+**A logo in a corner**: add `{ "type": "image", "src": "./logo.svg", "x": 24, "y": 24, "height": 28 }` after the windows in `layers`, so that it is in front. The CLI reads the file.
 
 **A type in a popover, as in an editor hover**
 
 ```json
 {
-  "windows": [
+  "layers": [
     {
+      "type": "window",
       "panes": [
         {
           "title": "user.ts",
@@ -190,8 +195,9 @@ From the CLI, `--heading "Lambdas"` adds a title as a new text, also to a spec. 
 
 ```json
 {
-  "windows": [
+  "layers": [
     {
+      "type": "window",
       "tabs": true,
       "titleBar": false,
       "panes": [
@@ -216,9 +222,15 @@ From the CLI, `--heading "Lambdas"` adds a title as a new text, also to a spec. 
 ```json
 {
   "theme": "tokyo-night",
-  "windows": [
-    { "panes": [{ "title": "main.ts", "code": "const worker = new Worker(\"./worker.ts\");" }] },
-    { "panes": [{ "title": "worker.ts", "code": "self.onmessage = (event) => {};" }] }
+  "layers": [
+    {
+      "type": "window",
+      "panes": [{ "title": "main.ts", "code": "const worker = new Worker(\"./worker.ts\");" }]
+    },
+    {
+      "type": "window",
+      "panes": [{ "title": "worker.ts", "code": "self.onmessage = (event) => {};" }]
+    }
   ]
 }
 ```
@@ -227,8 +239,9 @@ From the CLI, `--heading "Lambdas"` adds a title as a new text, also to a spec. 
 
 ```json
 {
-  "windows": [
+  "layers": [
     {
+      "type": "window",
       "panes": [
         {
           "title": "config.ts",
@@ -246,8 +259,9 @@ From the CLI, `--heading "Lambdas"` adds a title as a new text, also to a spec. 
 
 ```json
 {
-  "windows": [
+  "layers": [
     {
+      "type": "window",
       "controls": "color",
       "titleBar": "solid",
       "panes": [
@@ -261,6 +275,7 @@ From the CLI, `--heading "Lambdas"` adds a title as a new text, also to a spec. 
       ]
     },
     {
+      "type": "window",
       "controls": "color",
       "titleBar": "solid",
       "title": "~/acme — zsh",
@@ -287,10 +302,12 @@ To show the real output of a tool, turn its colors on and pipe it: `FORCE_COLOR=
 - **`match` must be in its line exactly**, with the same case and spacing. For popovers and marks inside a popover, `line` counts the lines of the popover code. Check the line in the code before you write the mark.
 - **A word that appears twice in a line:** set `occurrence` to 2 for the second one.
 - **No `"$schema"` on stdin:** the CLI renders the JSON as code, and says so on stderr. Add the field, or pass `--spec`.
+- **There is no `z`.** The place in `layers` sets which layer is in front: a later layer is in front.
+- **Each layer needs its `type`:** `window`, `text` or `image`. The type decides which fields the layer can have.
 - **Keys that start with `x-` are ignored** in every object. Use them for your own notes or tool data, never for image settings.
 - **Unknown fields are errors.** The names are case-sensitive: `lineNumbers`, `titleBar`, `aspectRatio`, `offsetX`. The style names are `strong` and `emphasis`, not `bold` and `italic`.
 - **Colors are hex only:** `"#f43f5e"` or `"#f43f5e40"`, not `"red"`. For terminal colors that follow the theme, use `"language": "ansi"` with color codes in place of marks.
 - **`aspectRatio` with both `width` and `height` is an error.** Use it alone, or with one of the two.
 - **`language` must be a known id.** An unknown language is an error; use `"text"` for plain text, or leave `language` out and give a `title` with the right extension.
-- **`x` and `y`** put a window at a fixed place, and that window no longer follows `direction`, `gap` and `padding`. Use them only when the user wants overlapping or freely placed windows, and then set them on every window, and set the image `width` and `height`.
-- **Limits** can grow in later versions. A smaller limit comes only with a new version, so a spec keeps working. Today: at most 50 windows, 20 panes per window, 100,000 characters of code per pane or popover, and 8192 px per image side. A very long or wide snippet hits the size limit: show less code.
+- **`x` and `y` go together** on a layer: give both or neither. They put a window at a fixed place, and that window no longer follows `direction`, `gap` and `padding`. Its place in `layers` still sets what is in front. Use them only when the user wants overlapping or freely placed windows, and then set them on every window, and set the image `width` and `height`.
+- **Limits** can grow in later versions. A smaller limit comes only with a new version, so a spec keeps working. Today: at most 50 windows, 20 texts and 20 images, 20 panes per window, 100,000 characters of code per pane or popover, and 8192 px per image side. A very long or wide snippet hits the size limit: show less code.

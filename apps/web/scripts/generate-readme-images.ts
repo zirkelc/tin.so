@@ -19,7 +19,7 @@ import {
 } from "@tin.so/core/node";
 
 const OUT = new URL("../../../docs/images/", import.meta.url);
-const SCHEMA = "https://tin.so/schema/v1.json";
+const SCHEMA = "https://tin.so/schema/v2.json";
 
 await initPng(() =>
   readFile(createRequire(import.meta.url).resolve("@resvg/resvg-wasm/index_bg.wasm")),
@@ -74,8 +74,9 @@ const icon = await svgFile("logo.svg");
 const SPECS: Record<string, object> = {
   // Two files in one window, a popover with the type of a word, and a highlighted line
   hero: {
-    windows: [
+    layers: [
       {
+        type: "window",
         tabs: true,
         titleBar: false,
         panes: [
@@ -101,16 +102,18 @@ const SPECS: Record<string, object> = {
   texts: {
     theme: "tokyo-night",
     background: BACKGROUNDS.find((preset) => preset.id === "obsidian")!.css,
-    windows: [{ controls: "color", panes: [{ title: "retry.ts", code: retry }] }],
-    texts: [
-      { text: "Retry with backoff", size: 44, weight: 700, offset: 12 },
+    layers: [
+      { type: "window", controls: "color", panes: [{ title: "retry.ts", code: retry }] },
+      { type: "text", text: "Retry with backoff", size: 44, weight: 700, offset: 12 },
       {
+        type: "text",
         text: "Three tries, and the wait doubles each time",
         size: 22,
         weight: 400,
         color: "#a9b1d6",
       },
       {
+        type: "text",
         text: "@zirkelc",
         position: "bottom",
         align: "right",
@@ -121,12 +124,14 @@ const SPECS: Record<string, object> = {
       },
     ],
   },
-  // A logo above the window, and a large faded copy of the icon behind it
+  // A large faded copy of the icon behind the window, and a logo above it
   images: {
     theme: "nord",
     background: "linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%)",
-    windows: [
+    layers: [
+      { type: "image", src: icon, width: 200, x: 300, y: 180, opacity: 0.25 },
       {
+        type: "window",
         controls: "color",
         panes: [
           {
@@ -135,18 +140,16 @@ const SPECS: Record<string, object> = {
           },
         ],
       },
-    ],
-    images: [
-      { src: wordmark, height: 40, align: "left" },
-      { src: icon, width: 200, x: 300, y: 180, opacity: 0.25, z: -1 },
+      { type: "image", src: wordmark, height: 40, align: "left" },
     ],
   },
   // Line highlights, text styles, text colors and highlighter fills
   marks: {
     theme: "vscode",
     lineNumbers: true,
-    windows: [
+    layers: [
       {
+        type: "window",
         panes: [
           {
             title: "pricing.ts",
@@ -168,8 +171,9 @@ const SPECS: Record<string, object> = {
   popover: {
     theme: "github",
     mode: "light",
-    windows: [
+    layers: [
       {
+        type: "window",
         panes: [
           {
             title: "fetch.ts",
@@ -193,8 +197,9 @@ const SPECS: Record<string, object> = {
     theme: "dracula",
     background: "ambient-theme",
     direction: "row",
-    windows: [
+    layers: [
       {
+        type: "window",
         title: "db/schema.sql",
         panes: [
           {
@@ -204,6 +209,7 @@ const SPECS: Record<string, object> = {
         ],
       },
       {
+        type: "window",
         title: "api",
         controls: "color",
         tabs: true,
@@ -215,6 +221,7 @@ const SPECS: Record<string, object> = {
         ],
       },
       {
+        type: "window",
         tabs: true,
         titleBar: false,
         panes: [
@@ -225,6 +232,7 @@ const SPECS: Record<string, object> = {
         ],
       },
       {
+        type: "window",
         titleBar: false,
         panes: [
           {
@@ -238,8 +246,9 @@ const SPECS: Record<string, object> = {
   // One window with three languages, each pane with the icon of its language
   code: {
     theme: "one-dark",
-    windows: [
+    layers: [
       {
+        type: "window",
         tabs: true,
         titleBar: false,
         split: "row",
@@ -265,8 +274,9 @@ const SPECS: Record<string, object> = {
     theme: "catppuccin",
     aspectRatio: "16:9",
     background: "linear-gradient(135deg, #1e1b4b 0%, #7c3aed 55%, #f472b6 100%)",
-    windows: [
+    layers: [
       {
+        type: "window",
         controls: "color",
         panes: [
           {
@@ -296,7 +306,7 @@ for (const theme of THEMES) {
     $schema: SCHEMA,
     theme: theme.id,
     padding: 32,
-    windows: [{ panes: [{ title: "greet.ts", code: snippet }] }],
+    layers: [{ type: "window", panes: [{ title: "greet.ts", code: snippet }] }],
   });
   for (const [file, buffer] of await loadSceneFonts(scene, loadFont)) fonts.set(file, buffer);
   cells.push({ svg: toSvg(scene), width: scene.width, height: scene.height, name: theme.name });
@@ -342,7 +352,7 @@ const GROUPS: Array<{ name: string; tiles: Array<{ spec: object }>; perRow: numb
     name,
     perRow: PER_ROW,
     tiles: BACKGROUNDS.filter((preset) => preset.kind === kind).map((preset) => ({
-      spec: { background: preset.css, width: 160, height: 100, padding: 0, windows: [] },
+      spec: { background: preset.css, width: 160, height: 100, padding: 0, layers: [] },
     })),
   })),
   {
@@ -354,7 +364,7 @@ const GROUPS: Array<{ name: string; tiles: Array<{ spec: object }>; perRow: numb
         background,
         width: 480,
         height: 300,
-        windows: [{ panes: [{ title: "greet.ts", code: ambientSnippet }] }],
+        layers: [{ type: "window", panes: [{ title: "greet.ts", code: ambientSnippet }] }],
       },
     })),
   },

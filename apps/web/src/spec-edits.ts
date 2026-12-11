@@ -4,16 +4,97 @@ import {
   measureText,
   highlightColors,
   MARK_STYLES,
+  type ImageInput,
   inferLanguage,
+  type LayerInput,
+  migrateSpec,
   minWindowWidth,
   normalizeCode,
-  parseSpec,
   resolveLanguage,
   SPEC_LIMITS,
   type SpecInput,
+  type TextInput,
+  type WindowInput,
 } from "@tin.so/core";
 
-export type WindowInput = SpecInput["windows"][number];
+export type { ImageInput, TextInput, WindowInput };
+
+/** The kind of a layer: a window, a text or an image */
+export type LayerKind = LayerInput["type"];
+type KindInput<KIND extends LayerKind> = Extract<LayerInput, { type: KIND }>;
+
+/** The layers of a kind, in their order in the spec */
+export function layersOf<KIND extends LayerKind>(
+  spec: SpecInput,
+  kind: KIND,
+): Array<KindInput<KIND>> {
+  return spec.layers.filter((layer): layer is KindInput<KIND> => layer.type === kind);
+}
+
+/** The windows of the spec, in their order */
+export function windowsOf(spec: SpecInput): Array<WindowInput> {
+  return layersOf(spec, "window");
+}
+
+/**
+ * Changes each layer of a kind. The change gets the index of the layer among the layers of its
+ * kind, and removes the layer when it gives undefined. The layers keep their places in the list.
+ */
+export function mapLayers<KIND extends LayerKind>(
+  spec: SpecInput,
+  kind: KIND,
+  change: (layer: KindInput<KIND>, index: number) => KindInput<KIND> | undefined,
+): SpecInput {
+  let index = 0;
+  const layers = spec.layers.flatMap((layer) => {
+    if (layer.type !== kind) return [layer];
+    const changed = change(layer as KindInput<KIND>, index++);
+    return changed ? [changed] : [];
+  });
+  return { ...spec, layers };
+}
+
+/** The reference of each layer, in the order of the list, from the back to the front */
+export function layerRefs(spec: SpecInput): Array<AnyLayerRef> {
+  const counts = { window: 0, text: 0, image: 0 };
+  return spec.layers.map((layer) => ({ kind: layer.type, index: counts[layer.type]++ }));
+}
+
+/** The layer of a reference */
+export function layerAt(spec: SpecInput, ref: AnyLayerRef): LayerInput | undefined {
+  return layersOf(spec, ref.kind)[ref.index];
+}
+
+/**
+ * Adds layers at a place in the list, at the end by default, so that they are in front of the
+ * others. Gives the spec and the references of the new layers.
+ */
+export function addLayers(
+  spec: SpecInput,
+  added: Array<LayerInput>,
+  at: number = spec.layers.length,
+): { spec: SpecInput; refs: Array<AnyLayerRef> } {
+  const layers = [...spec.layers.slice(0, at), ...added, ...spec.layers.slice(at)];
+  const next = { ...spec, layers };
+  const refs = layerRefs(next).slice(at, at + added.length);
+  return { spec: next, refs };
+}
+
+/**
+ * The references of some layers after a change of the spec that kept the layer objects, such as a
+ * new order. A layer that the new spec does not have has no reference.
+ */
+export function followRefs(
+  before: SpecInput,
+  after: SpecInput,
+  refs: ReadonlyArray<AnyLayerRef>,
+): Array<AnyLayerRef> {
+  return refs.flatMap((ref) => {
+    const layer = layerAt(before, ref);
+    const index = layer ? layersOf(after, ref.kind).indexOf(layer as never) : -1;
+    return index === -1 ? [] : [{ kind: ref.kind, index }];
+  });
+}
 
 /** A new spec, or a function that makes it from the current spec when the change is applied */
 export type SpecUpdate = SpecInput | ((spec: SpecInput) => SpecInput);
@@ -38,10 +119,9 @@ export function updateWindow(
   windowIndex: number,
   update: (window: WindowInput) => WindowInput,
 ): SpecInput {
-  return {
-    ...spec,
-    windows: spec.windows.map((window, index) => (index === windowIndex ? update(window) : window)),
-  };
+  return mapLayers(spec, "window", (window, index) =>
+    index === windowIndex ? update(window) : window,
+  );
 }
 
 export function updatePane(
@@ -125,14 +205,10 @@ export function removeHighlight(pane: PaneInput, from: number, to: number): Pane
  * by default, and the panes lose their own values, so that every pane follows the switch.
  */
 export function setLineNumbers(spec: SpecInput, lineNumbers: boolean): SpecInput {
-  return {
-    ...spec,
-    lineNumbers,
-    windows: spec.windows.map((window) => ({
-      ...window,
-      panes: window.panes.map(({ lineNumbers: _lineNumbers, ...pane }) => pane),
-    })),
-  };
+  return mapLayers({ ...spec, lineNumbers }, "window", (window) => ({
+    ...window,
+    panes: window.panes.map(({ lineNumbers: _lineNumbers, ...pane }) => pane),
+  }));
 }
 
 /**
@@ -390,17 +466,12 @@ type SceneSize = {
   images?: Array<{ x: number; y: number; width?: number; height?: number }>;
 };
 
-export type TextInput = NonNullable<SpecInput["texts"]>[number];
-export type ImageInput = NonNullable<SpecInput["images"]>[number];
-
-/** A text or an image layer of the spec, by its index in its list */
+/** A text or an image layer of the spec, by its index among the layers of its kind */
 export type LayerRef = { kind: "text" | "image"; index: number };
-/** A window, a text or an image of the spec, by its index in its list */
-export type AnyLayerRef = { kind: "window" | "text" | "image"; index: number };
+/** A window, a text or an image of the spec, by its index among the layers of its kind */
+export type AnyLayerRef = { kind: LayerKind; index: number };
 
-type LayerInput = TextInput | ImageInput;
-
-const LIST = { text: "texts", image: "images" } as const;
+type PlacedInput = TextInput | ImageInput;
 
 /** True when the layer has no place of its own, so that it is above or below the windows */
 function isInFlow(layer: { position?: string; x?: number; y?: number }, defaultPosition: string) {
@@ -417,36 +488,25 @@ const DEFAULT_POSITION = { text: "top", image: "top" } as const;
 function positionLayers(spec: SpecInput, scene: SceneSize): SpecInput {
   let result = spec;
   for (const kind of ["text", "image"] as const) {
-    const list = spec[LIST[kind]];
-    if (!list) continue;
     const boxes = kind === "text" ? scene.texts : scene.images;
-    result = {
-      ...result,
-      [LIST[kind]]: list.map((layer, index) => {
-        const box = boxes?.[index];
-        if (!box || !isInFlow(layer, DEFAULT_POSITION[kind])) return layer;
-        return { ...layer, x: Math.round(box.x), y: Math.round(box.y) };
-      }),
-    };
+    result = mapLayers(result, kind, (layer, index) => {
+      const box = boxes?.[index];
+      if (!box || !isInFlow(layer, DEFAULT_POSITION[kind])) return layer;
+      return { ...layer, x: Math.round(box.x), y: Math.round(box.y) };
+    });
   }
   return result;
 }
 
 /** Changes a text or an image, or removes it when the change gives undefined */
-export function updateLayer<LAYER extends LayerInput>(
+export function updateLayer<LAYER extends PlacedInput>(
   spec: SpecInput,
   ref: LayerRef,
   change: (layer: LAYER) => LAYER | undefined,
 ): SpecInput {
-  const key = LIST[ref.kind];
-  const list = ((spec[key] ?? []) as Array<LAYER>).flatMap((layer, i) => {
-    if (i !== ref.index) return [layer];
-    const changed = change(layer);
-    return changed ? [changed] : [];
-  });
-  if (list.length > 0) return { ...spec, [key]: list };
-  const { [key]: _list, ...rest } = spec;
-  return rest as SpecInput;
+  return mapLayers(spec, ref.kind, (layer, index) =>
+    index === ref.index ? (change(layer as LAYER) as typeof layer | undefined) : layer,
+  );
 }
 
 /** Changes a text, or removes it when the change gives undefined */
@@ -472,7 +532,7 @@ export function moveLayerTo(
   const base = isPositioned(spec)
     ? keepImageSize(positionLayers(spec, scene), scene)
     : positionWindows(spec, scene);
-  return updateLayer<LayerInput>(base, ref, (layer) => ({
+  return updateLayer<PlacedInput>(base, ref, (layer) => ({
     ...layer,
     x: Math.round(place.x),
     y: Math.round(place.y),
@@ -494,18 +554,16 @@ export function duplicateLayer(
   scene: SceneSize,
   ref: LayerRef,
 ): { spec: SpecInput; index: number } {
-  const key = LIST[ref.kind];
-  const list = (spec[key] ?? []) as Array<LayerInput>;
-  const layer = list[ref.index];
+  const layer = layerAt(spec, ref);
   const box = (ref.kind === "text" ? scene.texts : scene.images)?.[ref.index];
   if (!layer || !box) return { spec, index: ref.index };
-  const { z: _z, ...copy } = layer;
   const placed = {
-    ...copy,
+    ...layer,
     x: Math.round(box.x + DUPLICATE_OFFSET),
     y: Math.round(box.y + DUPLICATE_OFFSET),
   };
-  return { spec: { ...spec, [key]: [...list, placed] }, index: list.length };
+  const added = addLayers(spec, [placed]);
+  return { spec: added.spec, index: added.refs[0]!.index };
 }
 
 // The largest height of a new image layer
@@ -524,13 +582,14 @@ export function addImage(
   const height = Math.min(NEW_IMAGE_HEIGHT, Math.round(size.height));
   const width = (size.width / size.height) * height;
   const image: ImageInput = {
+    type: "image",
     src,
     height,
     x: Math.round(at.x - width / 2),
     y: Math.round(at.y - height / 2),
   };
-  const images = spec.images ?? [];
-  return { spec: { ...spec, images: [...images, image] }, index: images.length };
+  const added = addLayers(spec, [image]);
+  return { spec: added.spec, index: added.refs[0]!.index };
 }
 
 /**
@@ -553,35 +612,12 @@ export function replaceImage(
   });
 }
 
-const KIND_ORDER = { window: 0, image: 1, text: 2 } as const;
-
 /**
- * Gives the windows, images and texts the order of the list, from the back to the front. The
- * default order (windows, images, texts, each in its list order) needs no z.
+ * Puts the windows, texts and images in the order of the references, from the back to the front.
+ * The references name each layer of the spec once.
  */
 export function orderLayers(spec: SpecInput, order: ReadonlyArray<AnyLayerRef>): SpecInput {
-  const sorted = [...order].sort(
-    (a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.index - b.index,
-  );
-  const isDefault = sorted.every(
-    (ref, i) => ref.kind === order[i]!.kind && ref.index === order[i]!.index,
-  );
-  const zOf = (kind: AnyLayerRef["kind"], index: number) =>
-    isDefault ? undefined : order.findIndex((ref) => ref.kind === kind && ref.index === index);
-  const withZ = <LAYER extends { z?: number }>(layer: LAYER, z: number | undefined): LAYER => {
-    const { z: _z, ...rest } = layer;
-    return (z === undefined || z < 0 ? rest : { ...rest, z }) as LAYER;
-  };
-  return {
-    ...spec,
-    windows: spec.windows.map((window, index) => withZ(window, zOf("window", index))),
-    ...(spec.images && {
-      images: spec.images.map((image, index) => withZ(image, zOf("image", index))),
-    }),
-    ...(spec.texts && {
-      texts: spec.texts.map((text, index) => withZ(text, zOf("text", index))),
-    }),
-  };
+  return { ...spec, layers: order.flatMap((ref) => layerAt(spec, ref) ?? []) };
 }
 
 /**
@@ -605,7 +641,7 @@ export function changeTextWords(
   },
 ): SpecInput {
   const { index, text, box } = change;
-  const old = spec.texts?.[index];
+  const old = layersOf(spec, "text")[index];
   if (!old) return spec;
   const next: TextInput = { ...old, text };
   const align = old.align ?? "center";
@@ -616,7 +652,7 @@ export function changeTextWords(
     const end = box.x + box.width;
     next.x = Math.round(align === "center" ? box.x + box.width / 2 - width / 2 : end - width);
   }
-  return { ...spec, texts: spec.texts!.map((item, i) => (i === index ? next : item)) };
+  return mapLayers(spec, "text", (item, i) => (i === index ? next : item));
 }
 
 // The text, size and weight of a new text, as the defaults of the spec
@@ -629,7 +665,7 @@ const NEW_TITLE_TOP = 16;
  * the windows, and the next texts are in the middle of the image
  */
 export function addText(spec: SpecInput, scene: SceneSize): { spec: SpecInput; index: number } {
-  const texts = spec.texts ?? [];
+  const texts = layersOf(spec, "text");
   const content = texts.length === 0 ? "Title" : "Text";
   const width = measureText(content, NEW_TEXT.size, getSansFont("inter"), NEW_TEXT.weight);
   const top = Math.min(...scene.windows.map((window) => window.y));
@@ -638,11 +674,13 @@ export function addText(spec: SpecInput, scene: SceneSize): { spec: SpecInput; i
       ? (scene.height - NEW_TEXT.lineHeight) / 2
       : Math.max(NEW_TITLE_TOP, (top - NEW_TEXT.lineHeight) / 2);
   const text: TextInput = {
+    type: "text",
     text: content,
     x: Math.round((scene.width - width) / 2),
     y: Math.round(y),
   };
-  return { spec: { ...spec, texts: [...texts, text] }, index: texts.length };
+  const added = addLayers(spec, [text]);
+  return { spec: added.spec, index: added.refs[0]!.index };
 }
 
 /**
@@ -677,14 +715,14 @@ export function fitWindowToCode(spec: SpecInput, box: FitBox, windowIndex: numbe
  * window without a set size has the size of the layout, which already fits the code.
  */
 export function canFitWindow(spec: SpecInput, box: FitBox, windowIndex: number): boolean {
-  const window = spec.windows[windowIndex];
+  const window = windowsOf(spec)[windowIndex];
   if (!window) return false;
   const sized =
     window.width !== undefined ||
     window.height !== undefined ||
     window.panes.some((pane) => pane.size !== undefined);
   if (!sized) return false;
-  const fitted = fitWindowToCode(spec, box, windowIndex).windows[windowIndex]!;
+  const fitted = windowsOf(fitWindowToCode(spec, box, windowIndex))[windowIndex]!;
   return (
     fitted.width !== window.width ||
     fitted.height !== window.height ||
@@ -697,34 +735,28 @@ export function canFitWindow(spec: SpecInput, box: FitBox, windowIndex: number):
  * that the layout made larger than its code keeps that size.
  */
 export function positionWindows(spec: SpecInput, scene: SceneSize): SpecInput {
-  return {
-    ...keepImageSize(positionLayers(spec, scene), scene),
-    windows: spec.windows.map((window, index) => {
-      const box = scene.windows[index]!;
-      return {
-        ...window,
-        x: Math.round(box.x),
-        y: Math.round(box.y),
-        ...(window.width === undefined &&
-          box.width !== box.natural.width && { width: Math.round(box.width) }),
-        ...(window.height === undefined &&
-          box.height !== box.natural.height && { height: Math.round(box.height) }),
-      };
-    }),
-  };
+  return mapLayers(keepImageSize(positionLayers(spec, scene), scene), "window", (window, index) => {
+    const box = scene.windows[index]!;
+    return {
+      ...window,
+      x: Math.round(box.x),
+      y: Math.round(box.y),
+      ...(window.width === undefined &&
+        box.width !== box.natural.width && { width: Math.round(box.width) }),
+      ...(window.height === undefined &&
+        box.height !== box.natural.height && { height: Math.round(box.height) }),
+    };
+  });
 }
 
 /** Removes the window positions and the image size, so that padding and direction apply again */
 export function resetPositions(spec: SpecInput): SpecInput {
   const { width: _width, height: _height, ...rest } = spec;
-  return {
-    ...rest,
-    windows: spec.windows.map(({ x: _x, y: _y, ...window }) => window),
-  };
+  return mapLayers(rest as SpecInput, "window", ({ x: _x, y: _y, ...window }) => window);
 }
 
 export function isPositioned(spec: SpecInput): boolean {
-  return spec.windows.some((window) => window.x !== undefined || window.y !== undefined);
+  return windowsOf(spec).some((window) => window.x !== undefined || window.y !== undefined);
 }
 
 /** The language that the renderer uses, also when the pane infers it from the file name */
@@ -951,24 +983,21 @@ export function visibleAnnotations(pane: PaneInput): Array<number> {
  */
 export function withoutMissingParts(spec: SpecInput): SpecInput {
   const found = (code: string) => (part: StoredPart) => hasPart(code, part);
-  return {
-    ...spec,
-    windows: spec.windows.map((window) => ({
-      ...window,
-      panes: window.panes.map((pane) => ({
-        ...pane,
-        ...(pane.marks && { marks: pane.marks.filter(found(pane.code)) }),
-        ...(pane.annotations && {
-          annotations: pane.annotations
-            .filter((annotation) => hasAnchor(pane.code, annotation))
-            .map((annotation) => ({
-              ...annotation,
-              ...(annotation.marks && { marks: annotation.marks.filter(found(annotation.code)) }),
-            })),
-        }),
-      })),
+  return mapLayers(spec, "window", (window) => ({
+    ...window,
+    panes: window.panes.map((pane) => ({
+      ...pane,
+      ...(pane.marks && { marks: pane.marks.filter(found(pane.code)) }),
+      ...(pane.annotations && {
+        annotations: pane.annotations
+          .filter((annotation) => hasAnchor(pane.code, annotation))
+          .map((annotation) => ({
+            ...annotation,
+            ...(annotation.marks && { marks: annotation.marks.filter(found(annotation.code)) }),
+          })),
+      }),
     })),
-  };
+  }));
 }
 
 export type Axis = "horizontal" | "vertical";
@@ -1024,14 +1053,11 @@ export function withAspectRatio(spec: SpecInput, aspectRatio: string | undefined
 
 /** Moves every window by the same distance */
 function shiftWindows(spec: SpecInput, dx: number, dy: number): SpecInput {
-  return {
-    ...spec,
-    windows: spec.windows.map((window) => ({
-      ...window,
-      ...(window.x !== undefined && { x: Math.round(window.x + dx) }),
-      ...(window.y !== undefined && { y: Math.round(window.y + dy) }),
-    })),
-  };
+  return mapLayers(spec, "window", (window) => ({
+    ...window,
+    ...(window.x !== undefined && { x: Math.round(window.x + dx) }),
+    ...(window.y !== undefined && { y: Math.round(window.y + dy) }),
+  }));
 }
 
 /**
@@ -1083,8 +1109,9 @@ export function fitToRatio(
  * moved to another layer keeps its box. A changed window has a new object, so it keeps its index.
  */
 export function alignScene(before: SceneSize, beforeSpec: SpecInput, spec: SpecInput): SceneSize {
-  const windows = spec.windows.flatMap((window, index) => {
-    const old = beforeSpec.windows.indexOf(window);
+  const oldWindows = windowsOf(beforeSpec);
+  const windows = windowsOf(spec).flatMap((window, index) => {
+    const old = oldWindows.indexOf(window);
     const box = before.windows[old === -1 ? index : old];
     return box ? [box] : [];
   });
@@ -1258,7 +1285,9 @@ export function resizeImage(
 }
 
 export function removeWindows(spec: SpecInput, indexes: Array<number>): SpecInput {
-  return { ...spec, windows: spec.windows.filter((_, index) => !indexes.includes(index)) };
+  return mapLayers(spec, "window", (window, index) =>
+    indexes.includes(index) ? undefined : window,
+  );
 }
 
 // The distance of a copy from its window, so that the window stays visible below the copy
@@ -1269,38 +1298,26 @@ export function duplicateWindow(
   spec: SpecInput,
   index: number,
 ): { spec: SpecInput; index: number } {
-  const window = spec.windows[index];
+  const window = windowsOf(spec)[index];
   if (!window) return { spec, index };
   const copy = {
     ...structuredClone(window),
     ...(window.x !== undefined && { x: window.x + DUPLICATE_OFFSET }),
     ...(window.y !== undefined && { y: window.y + DUPLICATE_OFFSET }),
   };
-  const windows = [...spec.windows];
-  windows.splice(index + 1, 0, copy);
-  return { spec: { ...spec, windows }, index: index + 1 };
+  const added = addLayers(spec, [copy], spec.layers.indexOf(window) + 1);
+  return { spec: added.spec, index: added.refs[0]!.index };
 }
 
 /**
- * Adds windows at the end. In the free layout, each window goes a little to the right and down
- * from its old place, so that a copy does not hide the window it came from. The normal layout
- * places the windows itself.
+ * A copied window for a spec. In the free layout, it goes a little to the right and down from its
+ * old place, so that a copy does not hide the window it came from. The normal layout places the
+ * windows itself.
  */
-function pasteWindows(
-  spec: SpecInput,
-  windows: Array<WindowInput>,
-): { spec: SpecInput; indexes: Array<number> } {
+function pastedWindow(spec: SpecInput, { x, y, ...window }: WindowInput): WindowInput {
   const padding = spec.padding ?? DEFAULT_PADDING;
-  const positioned = isPositioned(spec);
-  const added = windows.map(({ x, y, ...window }) =>
-    positioned
-      ? { ...window, x: (x ?? padding) + DUPLICATE_OFFSET, y: (y ?? padding) + DUPLICATE_OFFSET }
-      : window,
-  );
-  return {
-    spec: { ...spec, windows: [...spec.windows, ...added] },
-    indexes: added.map((_, index) => spec.windows.length + index),
-  };
+  if (!isPositioned(spec)) return window;
+  return { ...window, x: (x ?? padding) + DUPLICATE_OFFSET, y: (y ?? padding) + DUPLICATE_OFFSET };
 }
 
 export type Alignment = "left" | "center" | "right" | "top" | "middle" | "bottom";
@@ -1489,34 +1506,23 @@ export function withLanguage(
   };
 }
 
-export type CopiedItems = {
-  windows?: Array<WindowInput>;
-  texts?: Array<TextInput>;
-  images?: Array<ImageInput>;
-};
+/** The windows, texts and images that the clipboard holds, in their order in the spec */
+export type CopiedItems = { layers: Array<LayerInput> };
 
 /**
- * The text that the clipboard gets for windows, texts and images: a spec with only these items, in
- * the order of the spec
+ * The text that the clipboard gets for windows, texts and images: a spec with only these layers,
+ * in the order of the spec
  */
 export function copyItems(spec: SpecInput, refs: ReadonlyArray<AnyLayerRef>): string {
-  const indexes = (kind: AnyLayerRef["kind"]) =>
-    refs
-      .filter((ref) => ref.kind === kind)
-      .map((ref) => ref.index)
-      .sort((a, b) => a - b);
-  const windows = indexes("window").flatMap((index) => spec.windows[index] ?? []);
-  const texts = indexes("text").flatMap((index) => spec.texts?.[index] ?? []);
-  const images = indexes("image").flatMap((index) => spec.images?.[index] ?? []);
-  const copied: CopiedItems = {
-    ...(windows.length > 0 && { windows }),
-    ...(texts.length > 0 && { texts }),
-    ...(images.length > 0 && { images }),
-  };
+  const chosen = new Set(refs.map((ref) => layerAt(spec, ref)));
+  const copied: CopiedItems = { layers: spec.layers.filter((layer) => chosen.has(layer)) };
   return JSON.stringify(copied, null, 2);
 }
 
-/** The windows, texts and images in a text from the clipboard, or undefined for other text */
+/**
+ * The windows, texts and images in a text from the clipboard, or undefined for other text. The
+ * text of an older editor has the lists of version 1 of the spec, and its items change into layers.
+ */
 export function readCopiedItems(text: string): CopiedItems | undefined {
   let value: unknown;
   try {
@@ -1525,61 +1531,37 @@ export function readCopiedItems(text: string): CopiedItems | undefined {
     return undefined;
   }
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
-  const { windows, texts, images } = value as CopiedItems;
-  // A paste without items adds nothing
-  if (!windows?.length && !texts?.length && !images?.length) return undefined;
+  const { layers, windows, texts, images } = value as Record<string, unknown>;
+  // The schema checks the items, and the other fields of the copied spec do not matter
+  let copied: SpecInput;
   try {
-    // The schema checks the items, and the other fields of the copied spec do not matter
-    parseSpec({ windows: windows ?? [], texts, images });
+    copied =
+      layers !== undefined
+        ? migrateSpec({ v: 2, layers })
+        : migrateSpec({ v: 1, windows: windows ?? [], texts, images });
   } catch {
     return undefined;
   }
-  return {
-    ...(windows?.length && { windows }),
-    ...(texts?.length && { texts }),
-    ...(images?.length && { images }),
-  };
+  // A paste without items adds nothing
+  return copied.layers.length > 0 ? { layers: copied.layers } : undefined;
 }
 
 /**
- * Adds copied windows, texts and images after the items of the spec, and gives the references of
- * the new items. A text or an image with a place goes a little to the right and down from it, so
- * that the copy does not hide the item it came from. Windows go as in pasteWindows.
+ * Adds copied windows, texts and images in front of the layers of the spec, and gives the
+ * references of the new layers. A text or an image with a place goes a little to the right and
+ * down from it, so that the copy does not hide the item it came from. A window goes as in
+ * pastedWindow.
  */
 export function pasteItems(
   spec: SpecInput,
   copied: CopiedItems,
 ): { spec: SpecInput; refs: Array<AnyLayerRef> } {
-  const pasted = pasteWindows(spec, copied.windows ?? []);
-  const shift = <LAYER extends LayerInput>({ z: _z, ...layer }: LAYER): LAYER =>
-    (layer.x !== undefined || layer.y !== undefined
-      ? {
-          ...layer,
-          x: (layer.x ?? 0) + DUPLICATE_OFFSET,
-          y: (layer.y ?? 0) + DUPLICATE_OFFSET,
-        }
-      : layer) as LAYER;
-  const oldTexts = spec.texts ?? [];
-  const oldImages = spec.images ?? [];
-  const texts = [...oldTexts, ...(copied.texts ?? []).map(shift)];
-  const images = [...oldImages, ...(copied.images ?? []).map(shift)];
-  const refs: Array<AnyLayerRef> = [
-    ...pasted.indexes.map((index) => ({ kind: "window" as const, index })),
-    ...texts
-      .slice(oldTexts.length)
-      .map((_, i) => ({ kind: "text" as const, index: oldTexts.length + i })),
-    ...images
-      .slice(oldImages.length)
-      .map((_, i) => ({ kind: "image" as const, index: oldImages.length + i })),
-  ];
-  return {
-    spec: {
-      ...pasted.spec,
-      ...(texts.length > 0 && { texts }),
-      ...(images.length > 0 && { images }),
-    },
-    refs,
+  const shift = (layer: LayerInput): LayerInput => {
+    if (layer.type === "window") return pastedWindow(spec, layer);
+    if (layer.x === undefined && layer.y === undefined) return layer;
+    return { ...layer, x: (layer.x ?? 0) + DUPLICATE_OFFSET, y: (layer.y ?? 0) + DUPLICATE_OFFSET };
   };
+  return addLayers(spec, copied.layers.map(shift));
 }
 
 /** The box of a window, a text or an image in the scene */
@@ -1609,7 +1591,7 @@ function placeItems(
     result =
       ref.kind === "window"
         ? updateWindow(result, ref.index, (window) => ({ ...window, ...place }))
-        : updateLayer<LayerInput>(result, { kind: ref.kind, index: ref.index }, (layer) => ({
+        : updateLayer<PlacedInput>(result, { kind: ref.kind, index: ref.index }, (layer) => ({
             ...layer,
             ...place,
           }));
@@ -1650,33 +1632,17 @@ export function nudgeItems(
   refs: Array<AnyLayerRef>,
   by: { dx: number; dy: number },
 ): SpecInput {
-  const layerOf = (ref: AnyLayerRef): { x?: number; y?: number } | undefined =>
-    ref.kind === "window"
-      ? spec.windows[ref.index]
-      : ref.kind === "text"
-        ? spec.texts?.[ref.index]
-        : spec.images?.[ref.index];
   const placed = refs.every((ref) => {
-    const layer = layerOf(ref);
+    const layer = layerAt(spec, ref);
     return layer?.x !== undefined && layer.y !== undefined;
   });
   if (!placed) return moveItems(spec, scene, refs, by);
-  const shift = <LAYER extends { x?: number; y?: number }>(layer: LAYER): LAYER => ({
-    ...layer,
-    x: layer.x! + by.dx,
-    y: layer.y! + by.dy,
-  });
-  const has = (kind: AnyLayerRef["kind"], index: number) =>
-    refs.some((ref) => ref.kind === kind && ref.index === index);
+  const moved = new Set(refs.map((ref) => layerAt(spec, ref)));
   return {
     ...spec,
-    windows: spec.windows.map((window, index) => (has("window", index) ? shift(window) : window)),
-    ...(spec.texts && {
-      texts: spec.texts.map((text, index) => (has("text", index) ? shift(text) : text)),
-    }),
-    ...(spec.images && {
-      images: spec.images.map((image, index) => (has("image", index) ? shift(image) : image)),
-    }),
+    layers: spec.layers.map((layer) =>
+      moved.has(layer) ? { ...layer, x: layer.x! + by.dx, y: layer.y! + by.dy } : layer,
+    ),
   };
 }
 
@@ -1755,16 +1721,6 @@ export function distributeItems(
 
 /** Removes windows, texts and images */
 export function removeItems(spec: SpecInput, refs: Array<AnyLayerRef>): SpecInput {
-  const removed = (kind: AnyLayerRef["kind"], index: number) =>
-    refs.some((ref) => ref.kind === kind && ref.index === index);
-  const windows = spec.windows.filter((_, index) => !removed("window", index));
-  const texts = spec.texts?.filter((_, index) => !removed("text", index));
-  const images = spec.images?.filter((_, index) => !removed("image", index));
-  const { texts: _texts, images: _images, ...rest } = spec;
-  return {
-    ...rest,
-    windows,
-    ...(texts?.length && { texts }),
-    ...(images?.length && { images }),
-  };
+  const removed = new Set(refs.map((ref) => layerAt(spec, ref)));
+  return { ...spec, layers: spec.layers.filter((layer) => !removed.has(layer)) };
 }

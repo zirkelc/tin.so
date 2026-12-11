@@ -15,6 +15,7 @@ import {
   isSpecSchemaUrl,
   LANGUAGE_IDS,
   layout,
+  migrateSpec,
   readImageSpec,
   renderScene,
   type Scene,
@@ -280,7 +281,7 @@ type LinkValues = Partial<ParsedArgs<typeof LINK_ARGS>>;
 
 const EXAMPLE_SPEC = JSON.stringify({
   $schema: SPEC_SCHEMA_URL,
-  windows: [{ panes: [{ title: "a.py", code: "print(1)" }] }],
+  layers: [{ type: "window", panes: [{ title: "a.py", code: "print(1)" }] }],
 });
 
 const EXAMPLES = `Examples:
@@ -304,9 +305,10 @@ const LINK_EXAMPLES = `Examples:
 const DETECTION_NOTE = `Input:
   Text on stdin is a spec only when it is a JSON object whose "$schema" is the URL of the
   spec schema ("$id" in tin schema: ${SPEC_SCHEMA_URL}).
-  Other text, also other JSON, is plain code. A .json file is a spec when it has this
-  "$schema" or a "windows" array, else it is code. A PNG or SVG that tin made gives
-  its spec, and the options change it. --spec and --no-spec skip the detection.
+  Other text, also other JSON, is plain code. The same rule applies to a .json file. A
+  PNG or SVG that tin made gives its spec, and the options change it. --spec and
+  --no-spec skip the detection. tin changes a spec of version 1 into version 2 for the
+  link and the image.
 `;
 
 const APP_URL_NOTE = `Set TIN_APP_URL to change the web editor of the links (default: ${DEFAULT_APP_URL}).\n`;
@@ -400,6 +402,17 @@ function parseJson(text: string): unknown {
   }
 }
 
+/**
+ * JSON is a spec only with the "$schema" of a tin spec. JSON that has a layers list, or the windows
+ * list of version 1, is probably a spec without it, so tin says how to render it as a spec.
+ */
+function hintMissingSchema(json: unknown, source: string, io: Io): void {
+  if (!isRecord(json) || !(Array.isArray(json.layers) || Array.isArray(json.windows))) return;
+  io.stderr(
+    `The JSON of ${source} has "layers" or "windows" but not the "$schema" of a tin spec, so tin renders it as code.\nTo render it as a spec, add "$schema": "${SPEC_SCHEMA_URL}" or use --spec.\n`,
+  );
+}
+
 function hasSpecSchema(json: unknown, io: Io): boolean {
   return isRecord(json) && isSpecSchemaUrl(json.$schema, appUrl(io));
 }
@@ -431,6 +444,7 @@ function windowFromOptions(values: SourceValues, panes: Array<unknown>): Record<
     split: values.split,
   };
   return {
+    type: "window",
     ...Object.fromEntries(Object.entries(window).filter(([, value]) => value !== undefined)),
     panes,
   };
@@ -473,22 +487,34 @@ async function imageSource(value: unknown, dir: string | null, path: string): Pr
   return `data:${type};base64,${bytes.toString("base64")}`;
 }
 
-/** The spec with the image paths of its image layers as data URLs */
-async function withImageFiles(spec: unknown, dir: string | null): Promise<unknown> {
+/**
+ * Applies a change to the image layers of a spec: the layers of type image of version 2, or the
+ * images of version 1. Each change gets the path of its layer in the spec.
+ */
+async function mapImageLayers(
+  spec: unknown,
+  change: (image: Record<string, unknown>, path: string) => Promise<Record<string, unknown>>,
+): Promise<unknown> {
   if (!isRecord(spec)) return spec;
-  const images = Array.isArray(spec.images)
-    ? await Promise.all(
-        spec.images.map(async (image, index) =>
-          isRecord(image)
-            ? { ...image, src: await imageSource(image.src, dir, `images.${index}.src`) }
-            : image,
-        ),
-      )
-    : spec.images;
+  const list = Array.isArray(spec.layers) ? "layers" : "images";
+  const layers = spec[list];
+  if (!Array.isArray(layers)) return spec;
+  const isImage = (layer: unknown): layer is Record<string, unknown> =>
+    isRecord(layer) && (list === "images" || layer.type === "image");
   return {
     ...spec,
-    ...(images !== undefined && { images }),
+    [list]: await Promise.all(
+      layers.map((layer, index) => (isImage(layer) ? change(layer, `${list}.${index}`) : layer)),
+    ),
   };
+}
+
+/** The spec with the image paths of its image layers as data URLs */
+function withImageFiles(spec: unknown, dir: string | null): Promise<unknown> {
+  return mapImageLayers(spec, async (image, path) => ({
+    ...image,
+    src: await imageSource(image.src, dir, `${path}.src`),
+  }));
 }
 
 async function specFromFiles(files: Array<string>, values: SourceValues, io: Io): Promise<Source> {
@@ -505,7 +531,7 @@ async function specFromFiles(files: Array<string>, values: SourceValues, io: Io)
     })),
   );
   const spec = {
-    windows: values.windows
+    layers: values.windows
       ? panes.map((pane) => windowFromOptions(values, [pane]))
       : [windowFromOptions(values, panes)],
   };
@@ -527,7 +553,7 @@ function specFromCode(code: string, values: SourceValues): Source {
     code,
   };
   const name = values.title ? basename(values.title, extname(values.title)) : "tin";
-  return { spec: { windows: [windowFromOptions(values, [pane])] }, name };
+  return { spec: { layers: [windowFromOptions(values, [pane])] }, name };
 }
 
 /** Reads stdin as a spec or as plain code, from the options or from the "$schema" of the JSON */
@@ -538,10 +564,7 @@ async function specFromStdin(values: SourceValues, io: Io): Promise<Source> {
   if (values.spec === false || codeOptions) return specFromCode(text, values);
   const json = parseJson(text);
   if (hasSpecSchema(json, io)) return { spec: json, name: "tin" };
-  if (isRecord(json) && Array.isArray(json.windows))
-    io.stderr(
-      `The JSON on stdin has "windows" but not the "$schema" of a tin spec, so tin renders it as code.\nTo render it as a spec, add "$schema": "${SPEC_SCHEMA_URL}" or use --spec.\n`,
-    );
+  hintMissingSchema(json, "stdin", io);
   return specFromCode(text, values);
 }
 
@@ -571,9 +594,8 @@ async function specFromFile(file: string, values: SourceValues, io: Io): Promise
   if (values.spec === true)
     return { spec: parseSpecText(text, file), name, dir: dirname(resolve(io.cwd, file)) };
   const json = parseJson(text);
-  // A spec from before the "$schema" field has a windows array
-  if (hasSpecSchema(json, io) || (isRecord(json) && Array.isArray(json.windows)))
-    return { spec: json, name, dir: dirname(resolve(io.cwd, file)) };
+  if (hasSpecSchema(json, io)) return { spec: json, name, dir: dirname(resolve(io.cwd, file)) };
+  hintMissingSchema(json, file, io);
   return null;
 }
 
@@ -625,10 +647,37 @@ function layerAt(place: Place = "top-center"): { position?: LayerPosition; align
   };
 }
 
-// The texts of a spec with the heading as a new text before them. The texts of the spec stay.
-function withHeading(texts: unknown, heading: string, place?: Place): Array<unknown> {
-  const list = Array.isArray(texts) ? texts : [];
-  return [{ text: heading, ...layerAt(place) }, ...list];
+// The index of the first layer of a type, or the end of the list without such a layer
+function firstOf(layers: Array<unknown>, type: string): number {
+  const index = layers.findIndex((layer) => isRecord(layer) && layer.type === type);
+  return index === -1 ? layers.length : index;
+}
+
+// The layers with a new layer at an index
+function insertAt(layers: Array<unknown>, index: number, layer: unknown): Array<unknown> {
+  return [...layers.slice(0, index), layer, ...layers.slice(index)];
+}
+
+/**
+ * The layers of a spec with the heading as a new text before the texts of the spec, so that it is
+ * the first text of its stack. The texts of the spec stay.
+ */
+function withHeading(layers: Array<unknown>, heading: string, place?: Place): Array<unknown> {
+  return insertAt(layers, firstOf(layers, "text"), {
+    type: "text",
+    text: heading,
+    ...layerAt(place),
+  });
+}
+
+/**
+ * The layers of a spec with a new image after the images of the spec, or before its texts without
+ * an image. The image is then the last image of its stack, before the texts.
+ */
+function withImage(layers: Array<unknown>, image: Record<string, unknown>): Array<unknown> {
+  const last = layers.findLastIndex((layer) => isRecord(layer) && layer.type === "image");
+  const index = last === -1 ? firstOf(layers, "text") : last + 1;
+  return insertAt(layers, index, { type: "image", ...image });
 }
 
 async function buildSpec(values: SourceValues, io: Io) {
@@ -640,28 +689,30 @@ async function buildSpec(values: SourceValues, io: Io) {
   for (const option of ["image-position", "image-width", "image-height"] as const)
     if (values[option] !== undefined && values.image === undefined)
       throw new UsageError(`--${option} needs --image, the path of the image file`);
-  const merged = { ...(spec as Record<string, unknown>), ...specOverrides(values) };
+  // The options replace the image settings before the check, so that an option fixes an invalid
+  // value of the spec. A null option removes the setting. Then a spec of an older version changes
+  // into the latest version, so the link and the image get it.
+  const overridden = Object.fromEntries(
+    Object.entries({ ...(spec as Record<string, unknown>), ...specOverrides(values) }).filter(
+      ([, value]) => value !== null,
+    ),
+  );
+  const merged = migrateSpec(overridden) as Record<string, unknown>;
+  const layers = merged.layers as Array<unknown>;
   if (values.heading !== undefined)
-    merged.texts = withHeading(merged.texts, values.heading, values["heading-position"]);
+    merged.layers = withHeading(layers, values.heading, values["heading-position"]);
   if (values.image !== undefined) {
     const src = await imageSource(values.image, io.cwd, "--image");
-    const images = Array.isArray(merged.images) ? merged.images : [];
     const width = toNumber(values["image-width"], "image-width");
     const height = toNumber(values["image-height"], "image-height");
-    merged.images = [
-      ...images,
-      {
-        src,
-        ...layerAt(values["image-position"]),
-        ...(width !== undefined && { width }),
-        ...(height !== undefined && { height }),
-      },
-    ];
+    merged.layers = withImage(merged.layers as Array<unknown>, {
+      src,
+      ...layerAt(values["image-position"]),
+      ...(width !== undefined && { width }),
+      ...(height !== undefined && { height }),
+    });
   }
-  return {
-    spec: Object.fromEntries(Object.entries(merged).filter(([, value]) => value !== null)),
-    name,
-  };
+  return { spec: merged, name };
 }
 
 async function renderCommand(values: RenderValues, io: Io) {

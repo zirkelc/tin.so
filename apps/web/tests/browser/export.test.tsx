@@ -143,7 +143,7 @@ describe("export menu", () => {
     );
     // The image carries the version of the spec
     const spec = JSON.parse(JSON.stringify(window.tin.getSpec()));
-    expect(withSpec).toEqual({ v: 1, ...spec });
+    expect(withSpec).toEqual({ v: 2, ...spec });
     expect(without).toBe(undefined);
   });
 });
@@ -184,7 +184,7 @@ describe("export status", () => {
     await mountApp();
     await window.tin.setSpec({
       background: "ambient-blur",
-      windows: [{ panes: [{ title: "a.ts", code: "const a = 1;" }] }],
+      layers: [{ type: "window", panes: [{ title: "a.ts", code: "const a = 1;" }] }],
     });
 
     // Act

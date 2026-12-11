@@ -131,7 +131,12 @@ for (const [index, language] of languages.entries()) {
   const spec = {
     theme: theme.id,
     mode,
-    windows: [{ panes: [{ title: language.title, code: language.code, language: language.id }] }],
+    layers: [
+      {
+        type: "window",
+        panes: [{ title: language.title, code: language.code, language: language.id }],
+      },
+    ],
   };
   const { link, ...image } = await write(`/languages/${language.slug}.png`, spec);
   const page: LanguagePage = {
@@ -152,7 +157,7 @@ for (const { slug, name, theme } of themes) {
   const modes = (["dark", "light"] as const).filter((mode) => theme.syntax[mode]);
   const images = [];
   for (const mode of modes) {
-    const spec = { theme: theme.id, mode, windows: [{ panes: [THEME_EXAMPLE] }] };
+    const spec = { theme: theme.id, mode, layers: [{ type: "window", panes: [THEME_EXAMPLE] }] };
     images.push({ mode, ...(await write(`/themes/${slug}-${mode}.png`, spec)) });
   }
   const page: ThemePage = { slug, name, images };

@@ -1100,14 +1100,14 @@ describe("windows without a frame", () => {
     // Act
     const scene = await layout({
       theme: "nord",
-      windows: [{ frame: false, panes: [{ code: "a" }] }],
+      layers: [{ type: "window", frame: false, panes: [{ code: "a" }] }],
     });
 
     // Assert
     expect(scene.windows[0]!.frame).toBe(true);
     expect(scene.warnings).toEqual([
       {
-        path: "windows.0.frame",
+        path: "layers.0.frame",
         message: "The theme Nord always shows the window, so the image ignores frame: false.",
       },
     ]);
@@ -1359,11 +1359,16 @@ describe("images", () => {
     const src = `data:image/svg+xml;base64,${btoa("<svg/>")}`;
 
     // Act
-    const error = await layoutError({ images: [{ src }], windows: [window] });
+    const error = await layoutError({
+      layers: [
+        { type: "window", ...window },
+        { type: "image", src },
+      ],
+    });
 
     // Assert
     expect(error.issues).toEqual([
-      "images.0: The image has no size. Give it a width or a height, or give the SVG a width, a height or a viewBox.",
+      "layers.1: The image has no size. Give it a width or a height, or give the SVG a width, a height or a viewBox.",
     ]);
   });
 });
@@ -1388,11 +1393,32 @@ describe("layer order", () => {
     ]);
   });
 
-  test("should paint the layers in the order of z", async () => {
+  test("should paint the layers in the order of the list", async () => {
     // Act
     const scene = await layout({
-      texts: [{ text: "T", z: -1 }],
-      images: [{ src: LOGO, z: 5 }],
+      v: 2,
+      layers: [
+        { type: "text", text: "T" },
+        { type: "window", ...window },
+        { type: "image", src: LOGO },
+        { type: "window", ...window },
+      ],
+    });
+
+    // Assert
+    expect(scene.layers).toEqual([
+      { kind: "text", index: 0 },
+      { kind: "window", index: 0 },
+      { kind: "image", index: 0 },
+      { kind: "window", index: 1 },
+    ]);
+  });
+
+  test("should paint the layers of version 1 in the order of z", async () => {
+    // Act
+    const scene = await layout({
+      texts: [{ text: "T", x: 0, y: 0, z: -1 }],
+      images: [{ src: LOGO, x: 0, y: 0, z: 5 }],
       windows: [window, { ...window, z: 2 }],
     });
 

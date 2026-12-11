@@ -11,6 +11,7 @@ import {
   duplicateLayer,
   moveLayerTo,
   orderLayers,
+  followRefs,
   addText,
   moveText,
   updateText,
@@ -58,6 +59,7 @@ import {
   pasteItems,
   readCopiedItems,
 } from "../src/spec-edits.ts";
+import { imagesIn, textsIn, windowsIn } from "./layers-of.ts";
 
 const CODE = "const a = 1;\n  const b = a + a;\n";
 
@@ -396,20 +398,23 @@ describe("withoutMissingParts", () => {
       { line: 2, column: 4, code: "B" },
       { x: 10, y: 10, code: "C" },
     ];
-    const spec: SpecInput = { windows: [{ panes: [{ code: "a\nb", annotations }] }] };
+    const spec: SpecInput = {
+      layers: [{ type: "window", panes: [{ code: "a\nb", annotations }] }],
+    };
 
     // Act
     const result = withoutMissingParts(spec);
 
     // Assert
-    expect(result.windows[0]!.panes[0]!.annotations).toEqual(annotations);
+    expect(windowsIn(result)[0]!.panes[0]!.annotations).toEqual(annotations);
   });
 
   test("should remove the marks and popovers whose text is not in their line", () => {
     // Arrange
     const spec = {
-      windows: [
+      layers: [
         {
+          type: "window",
           panes: [
             {
               code: "a\nb",
@@ -422,13 +427,13 @@ describe("withoutMissingParts", () => {
           ],
         },
       ],
-    };
+    } satisfies SpecInput;
 
     // Act
     const result = withoutMissingParts(spec);
 
     // Assert
-    const pane = result.windows[0]!.panes[0]!;
+    const pane = windowsIn(result)[0]!.panes[0]!;
     expect(pane.marks).toEqual([{ line: 1, match: "a", style: "strong" }]);
     expect(pane.annotations).toEqual([]);
   });
@@ -444,13 +449,15 @@ describe("withoutMissingParts", () => {
         { line: 1, match: "B", color: "#ff0000" },
       ],
     };
-    const spec = { windows: [{ panes: [{ code: "a", annotations: [popover] }] }] };
+    const spec = {
+      layers: [{ type: "window", panes: [{ code: "a", annotations: [popover] }] }],
+    } satisfies SpecInput;
 
     // Act
     const result = withoutMissingParts(spec);
 
     // Assert
-    const [kept] = result.windows[0]!.panes[0]!.annotations!;
+    const [kept] = windowsIn(result)[0]!.panes[0]!.annotations!;
     expect(kept!.marks).toEqual([{ line: 1, match: "A", color: "#ff0000" }]);
   });
 });
@@ -530,7 +537,10 @@ describe("removePopover", () => {
 describe("positionWindows", () => {
   test("should give every window its place and the image its size", () => {
     // Arrange
-    const spec = { aspectRatio: "16:9", windows: [{ panes: [{ code: "a" }] }] };
+    const spec = {
+      aspectRatio: "16:9",
+      layers: [{ type: "window", panes: [{ code: "a" }] }],
+    } satisfies SpecInput;
     const scene = {
       width: 1_600,
       height: 900,
@@ -545,12 +555,16 @@ describe("positionWindows", () => {
     // Assert
     expect(result.width).toBe(1_600);
     expect(result.height).toBeUndefined();
-    expect(result.windows[0]).toEqual({ x: 100, y: 51, panes: [{ code: "a" }] });
+    expect(windowsIn(result)[0]).toEqual({ x: 100, y: 51, panes: [{ code: "a" }] });
   });
 
   test("should keep a valid spec when the spec has an aspect ratio and a height", () => {
     // Arrange
-    const spec = { aspectRatio: "16:9", height: 900, windows: [{ panes: [{ code: "a" }] }] };
+    const spec = {
+      aspectRatio: "16:9",
+      height: 900,
+      layers: [{ type: "window", panes: [{ code: "a" }] }],
+    } satisfies SpecInput;
     const scene = {
       width: 1_600,
       height: 900,
@@ -567,32 +581,42 @@ describe("positionWindows", () => {
 
   test("should remove the places again", () => {
     // Arrange
-    const spec = { width: 800, height: 600, windows: [{ x: 1, y: 2, panes: [{ code: "a" }] }] };
+    const spec = {
+      width: 800,
+      height: 600,
+      layers: [{ type: "window", x: 1, y: 2, panes: [{ code: "a" }] }],
+    } satisfies SpecInput;
 
     // Act
     const result = resetPositions(spec);
 
     // Assert
-    expect(result).toEqual({ windows: [{ panes: [{ code: "a" }] }] });
+    expect(result).toEqual({ layers: [{ type: "window", panes: [{ code: "a" }] }] });
   });
 });
 
 describe("fitWindowToCode", () => {
   test("should give a window the width of its code when the code is narrower than a window in the flow", () => {
     // Arrange
-    const spec = { padding: 32, windows: [{ width: 404, panes: [{ code: "a" }] }] };
+    const spec = {
+      padding: 32,
+      layers: [{ type: "window", width: 404, panes: [{ code: "a" }] }],
+    } satisfies SpecInput;
     const box = { frame: true, fit: { width: 397.5, height: 423 } };
 
     // Act
     const result = fitWindowToCode(spec, box, 0);
 
     // Assert
-    expect(result.windows[0]).toEqual({ width: 398, panes: [{ code: "a" }] });
+    expect(windowsIn(result)[0]).toEqual({ width: 398, panes: [{ code: "a" }] });
   });
 
   test("should not fit a window that has the width of its code", () => {
     // Arrange
-    const spec = { padding: 32, windows: [{ width: 398, panes: [{ code: "a" }] }] };
+    const spec = {
+      padding: 32,
+      layers: [{ type: "window", width: 398, panes: [{ code: "a" }] }],
+    } satisfies SpecInput;
     const box = { frame: true, fit: { width: 397.5, height: 423 } };
 
     // Act
@@ -612,7 +636,7 @@ describe("centerWindow", () => {
 
   test("should keep the size of a window that the layout made larger than its code", () => {
     // Arrange
-    const spec = { windows: [{ panes: [{ code: "a" }] }] };
+    const spec = { layers: [{ type: "window", panes: [{ code: "a" }] }] } satisfies SpecInput;
     const stretched = {
       ...scene,
       windows: [{ x: 64, y: 64, width: 392, height: 200, natural: { width: 268, height: 200 } }],
@@ -622,18 +646,22 @@ describe("centerWindow", () => {
     const result = centerWindow(spec, stretched, 0, "horizontal");
 
     // Assert
-    expect(result.windows[0]).toEqual({ x: 304, y: 64, width: 392, panes: [{ code: "a" }] });
+    expect(windowsIn(result)[0]).toEqual({ x: 304, y: 64, width: 392, panes: [{ code: "a" }] });
   });
 
   test("should center a window horizontally and keep its top", () => {
     // Arrange
-    const spec = { width: 1_000, height: 600, windows: [{ x: 10, y: 20, panes: [{ code: "a" }] }] };
+    const spec = {
+      width: 1_000,
+      height: 600,
+      layers: [{ type: "window", x: 10, y: 20, panes: [{ code: "a" }] }],
+    } satisfies SpecInput;
 
     // Act
     const result = centerWindow(spec, scene, 0, "horizontal");
 
     // Assert
-    expect(result.windows[0]).toEqual({ x: 300, y: 20, panes: [{ code: "a" }] });
+    expect(windowsIn(result)[0]).toEqual({ x: 300, y: 20, panes: [{ code: "a" }] });
   });
 
   test("should keep the size of an image that a moved window made larger", () => {
@@ -641,8 +669,8 @@ describe("centerWindow", () => {
     const spec = {
       width: 1_000,
       height: 600,
-      windows: [{ x: 10, y: 900, panes: [{ code: "a" }] }],
-    };
+      layers: [{ type: "window", x: 10, y: 900, panes: [{ code: "a" }] }],
+    } satisfies SpecInput;
     const tall = {
       width: 1_000,
       height: 1_200,
@@ -654,12 +682,12 @@ describe("centerWindow", () => {
 
     // Assert
     expect(result.height).toBe(1_200);
-    expect(result.windows[0]).toEqual({ x: 10, y: 500, panes: [{ code: "a" }] });
+    expect(windowsIn(result)[0]).toEqual({ x: 10, y: 500, panes: [{ code: "a" }] });
   });
 
   test("should not change a window that follows the padding and is already centered", () => {
     // Arrange
-    const spec = { windows: [{ panes: [{ code: "a" }] }] };
+    const spec = { layers: [{ type: "window", panes: [{ code: "a" }] }] } satisfies SpecInput;
     const centered = {
       ...scene,
       windows: [{ x: 300, y: 200, width: 400, height: 200, natural: { width: 400, height: 200 } }],
@@ -674,14 +702,14 @@ describe("centerWindow", () => {
 
   test("should give a window that follows the padding a place before it centers it", () => {
     // Arrange
-    const spec = { windows: [{ panes: [{ code: "a" }] }] };
+    const spec = { layers: [{ type: "window", panes: [{ code: "a" }] }] } satisfies SpecInput;
 
     // Act
     const result = centerWindow(spec, scene, 0, "vertical");
 
     // Assert
     expect(result.width).toBe(1_000);
-    expect(result.windows[0]).toEqual({ x: 10, y: 200, panes: [{ code: "a" }] });
+    expect(windowsIn(result)[0]).toEqual({ x: 10, y: 200, panes: [{ code: "a" }] });
   });
 });
 
@@ -699,11 +727,11 @@ describe("fitToPadding", () => {
     const spec = {
       width: 1_000,
       height: 800,
-      windows: [
-        { x: 0, y: 300, panes: [{ code: "a" }] },
-        { x: 500, y: 400, panes: [{ code: "b" }] },
+      layers: [
+        { type: "window", x: 0, y: 300, panes: [{ code: "a" }] },
+        { type: "window", x: 500, y: 400, panes: [{ code: "b" }] },
       ],
-    };
+    } satisfies SpecInput;
     const scene = {
       width: 1_000,
       height: 800,
@@ -716,7 +744,7 @@ describe("fitToPadding", () => {
     // Assert
     expect(result.padding).toBe(32);
     expect({ width: result.width, height: result.height }).toEqual({ width: 864, height: 464 });
-    expect(result.windows.map((window) => [window.x, window.y])).toEqual([
+    expect(windowsIn(result).map((window) => [window.x, window.y])).toEqual([
       [32, 32],
       [532, 132],
     ]);
@@ -727,8 +755,8 @@ describe("fitToPadding", () => {
     const spec = {
       aspectRatio: "1:1",
       width: 500,
-      windows: [{ x: 10, y: 10, panes: [{ code: "a" }] }],
-    };
+      layers: [{ type: "window", x: 10, y: 10, panes: [{ code: "a" }] }],
+    } satisfies SpecInput;
     const scene = { width: 500, height: 500, windows: [box(10, 10, 400, 200)] };
 
     // Act
@@ -737,14 +765,18 @@ describe("fitToPadding", () => {
     // Assert
     expect(result.width).toBe(500);
     expect(result.height).toBeUndefined();
-    expect(result.windows[0]).toEqual({ x: 50, y: 150, panes: [{ code: "a" }] });
+    expect(windowsIn(result)[0]).toEqual({ x: 50, y: 150, panes: [{ code: "a" }] });
   });
 });
 
 describe("fitToRatio", () => {
   test("should grow the image to the ratio around the windows and keep them in place", () => {
     // Arrange
-    const spec = { width: 600, height: 400, windows: [{ x: 100, y: 100, panes: [{ code: "a" }] }] };
+    const spec = {
+      width: 600,
+      height: 400,
+      layers: [{ type: "window", x: 100, y: 100, panes: [{ code: "a" }] }],
+    } satisfies SpecInput;
     const scene = { width: 600, height: 400, windows: [box(100, 100, 400, 200)] };
 
     // Act
@@ -756,7 +788,7 @@ describe("fitToRatio", () => {
       width: 600,
       height: undefined,
     });
-    expect(result.windows[0]).toEqual({ x: 100, y: 200, panes: [{ code: "a" }] });
+    expect(windowsIn(result)[0]).toEqual({ x: 100, y: 200, panes: [{ code: "a" }] });
   });
 
   test("should keep the image size when the ratio goes back to auto", () => {
@@ -764,8 +796,8 @@ describe("fitToRatio", () => {
     const spec = {
       aspectRatio: "1:1",
       width: 600,
-      windows: [{ x: 1, y: 2, panes: [{ code: "a" }] }],
-    };
+      layers: [{ type: "window", x: 1, y: 2, panes: [{ code: "a" }] }],
+    } satisfies SpecInput;
     const scene = { width: 600, height: 600, windows: [box(1, 2, 400, 200)] };
 
     // Act
@@ -783,7 +815,11 @@ describe("fitToRatio", () => {
 describe("withAspectRatio", () => {
   test("should drop the height of an image with a width and a height", () => {
     // Arrange
-    const spec = { width: 800, height: 600, windows: [{ panes: [{ code: "a" }] }] };
+    const spec = {
+      width: 800,
+      height: 600,
+      layers: [{ type: "window", panes: [{ code: "a" }] }],
+    } satisfies SpecInput;
 
     // Act
     const result = withAspectRatio(spec, "16:9");
@@ -795,7 +831,11 @@ describe("withAspectRatio", () => {
 
   test("should keep the size when the ratio is removed", () => {
     // Arrange
-    const spec = { aspectRatio: "16:9", width: 800, windows: [{ panes: [{ code: "a" }] }] };
+    const spec = {
+      aspectRatio: "16:9",
+      width: 800,
+      layers: [{ type: "window", panes: [{ code: "a" }] }],
+    } satisfies SpecInput;
 
     // Act
     const result = withAspectRatio(spec, undefined);
@@ -808,7 +848,11 @@ describe("withAspectRatio", () => {
 describe("followWindowSizes", () => {
   test("should grow the image when a window gets larger and reaches past the edge", () => {
     // Arrange
-    const spec = { width: 600, height: 400, windows: [{ x: 100, y: 100, panes: [{ code: "a" }] }] };
+    const spec = {
+      width: 600,
+      height: 400,
+      layers: [{ type: "window", x: 100, y: 100, panes: [{ code: "a" }] }],
+    } satisfies SpecInput;
     const before = { width: 600, height: 400, windows: [box(100, 100, 400, 200)] };
     const after = { width: 600, height: 400, windows: [box(100, 100, 520, 260)] };
 
@@ -821,7 +865,11 @@ describe("followWindowSizes", () => {
 
   test("should grow the image only once when the window reaches past the edge by a fraction", () => {
     // Arrange
-    const spec = { width: 600, height: 400, windows: [{ x: 100, y: 100, panes: [{ code: "a" }] }] };
+    const spec = {
+      width: 600,
+      height: 400,
+      layers: [{ type: "window", x: 100, y: 100, panes: [{ code: "a" }] }],
+    } satisfies SpecInput;
     const before = { width: 600, height: 400, windows: [box(100, 100, 400, 200)] };
     const after = { width: 600, height: 400, windows: [box(100, 100, 492.4, 200)] };
     const grown = followWindowSizes(spec, before, after);
@@ -835,7 +883,11 @@ describe("followWindowSizes", () => {
 
   test("should not grow the image when a window far from the edge gets larger", () => {
     // Arrange
-    const spec = { width: 960, height: 540, windows: [{ x: 104, y: 104, panes: [{ code: "a" }] }] };
+    const spec = {
+      width: 960,
+      height: 540,
+      layers: [{ type: "window", x: 104, y: 104, panes: [{ code: "a" }] }],
+    } satisfies SpecInput;
     const before = { width: 960, height: 540, windows: [box(104, 104, 220, 80)] };
     const after = { width: 960, height: 540, windows: [box(104, 104, 360, 140)] };
 
@@ -848,7 +900,11 @@ describe("followWindowSizes", () => {
 
   test("should shrink the image when a window near the edge gets smaller", () => {
     // Arrange
-    const spec = { width: 720, height: 460, windows: [{ x: 100, y: 100, panes: [{ code: "a" }] }] };
+    const spec = {
+      width: 720,
+      height: 460,
+      layers: [{ type: "window", x: 100, y: 100, panes: [{ code: "a" }] }],
+    } satisfies SpecInput;
     const before = { width: 720, height: 460, windows: [box(100, 100, 520, 260)] };
     const after = { width: 720, height: 460, windows: [box(100, 100, 400, 200)] };
 
@@ -865,7 +921,11 @@ describe("followWindowSizes", () => {
       { x: 100, y: 100, panes: [{ code: "a" }] },
       { x: 300, y: 10, panes: [{ code: "b" }] },
     ];
-    const spec = { width: 720, height: 460, windows };
+    const spec = {
+      width: 720,
+      height: 460,
+      layers: windows.map((window) => ({ type: "window" as const, ...window })),
+    };
     const before = {
       width: 720,
       height: 460,
@@ -886,7 +946,11 @@ describe("followWindowSizes", () => {
 
   test("should not grow the image for a window that only moved", () => {
     // Arrange
-    const spec = { width: 600, height: 400, windows: [{ x: 500, y: 100, panes: [{ code: "a" }] }] };
+    const spec = {
+      width: 600,
+      height: 400,
+      layers: [{ type: "window", x: 500, y: 100, panes: [{ code: "a" }] }],
+    } satisfies SpecInput;
     const before = { width: 600, height: 400, windows: [box(100, 100, 400, 200)] };
     const after = { width: 600, height: 400, windows: [box(500, 100, 400, 200)] };
 
@@ -901,7 +965,10 @@ describe("followWindowSizes", () => {
 describe("fittedPadding", () => {
   test("should give the padding of windows that a padding fitted", () => {
     // Arrange
-    const spec = { padding: 32, windows: [{ x: 32, y: 32, panes: [{ code: "a" }] }] };
+    const spec = {
+      padding: 32,
+      layers: [{ type: "window", x: 32, y: 32, panes: [{ code: "a" }] }],
+    } satisfies SpecInput;
     const scene = { width: 464, height: 264, windows: [box(32, 32, 400, 200)] };
 
     // Act
@@ -913,7 +980,10 @@ describe("fittedPadding", () => {
 
   test("should give no padding after a window moved", () => {
     // Arrange
-    const spec = { padding: 32, windows: [{ x: 50, y: 32, panes: [{ code: "a" }] }] };
+    const spec = {
+      padding: 32,
+      layers: [{ type: "window", x: 50, y: 32, panes: [{ code: "a" }] }],
+    } satisfies SpecInput;
     const scene = { width: 464, height: 264, windows: [box(50, 32, 400, 200)] };
 
     // Act
@@ -928,8 +998,8 @@ describe("setLineNumbers", () => {
   test("should turn off the line numbers of all panes, also when the theme shows them", () => {
     // Arrange
     const spec = {
-      windows: [{ panes: [{ code: "a", lineNumbers: true }, { code: "b" }] }],
-    };
+      layers: [{ type: "window", panes: [{ code: "a", lineNumbers: true }, { code: "b" }] }],
+    } satisfies SpecInput;
 
     // Act
     const result = setLineNumbers(spec, false);
@@ -937,7 +1007,7 @@ describe("setLineNumbers", () => {
     // Assert
     expect(result).toEqual({
       lineNumbers: false,
-      windows: [{ panes: [{ code: "a" }, { code: "b" }] }],
+      layers: [{ type: "window", panes: [{ code: "a" }, { code: "b" }] }],
     });
   });
 });
@@ -945,12 +1015,12 @@ describe("setLineNumbers", () => {
 describe("alignScene", () => {
   test("should give each window its box from before a layer change", () => {
     // Arrange
-    const front = { panes: [{ code: "a" }] };
-    const back = { panes: [{ code: "b" }] };
+    const front = { type: "window" as const, panes: [{ code: "a" }] };
+    const back = { type: "window" as const, panes: [{ code: "b" }] };
     const before = { width: 600, height: 400, windows: [box(0, 0, 100, 50), box(10, 10, 200, 80)] };
 
     // Act
-    const result = alignScene(before, { windows: [front, back] }, { windows: [back, front] });
+    const result = alignScene(before, { layers: [front, back] }, { layers: [back, front] });
 
     // Assert
     expect(result.windows).toEqual([box(10, 10, 200, 80), box(0, 0, 100, 50)]);
@@ -963,8 +1033,8 @@ describe("alignScene", () => {
     // Act
     const result = alignScene(
       before,
-      { windows: [{ panes: [{ code: "a" }] }] },
-      { windows: [{ panes: [{ code: "ab" }] }] },
+      { layers: [{ type: "window", panes: [{ code: "a" }] }] },
+      { layers: [{ type: "window", panes: [{ code: "ab" }] }] },
     );
 
     // Assert
@@ -976,14 +1046,18 @@ describe("removeWindows", () => {
   test("should remove all windows of the indexes", () => {
     // Arrange
     const spec: SpecInput = {
-      windows: [{ panes: [{ code: "a" }] }, { panes: [{ code: "b" }] }, { panes: [{ code: "c" }] }],
+      layers: [
+        { type: "window", panes: [{ code: "a" }] },
+        { type: "window", panes: [{ code: "b" }] },
+        { type: "window", panes: [{ code: "c" }] },
+      ],
     };
 
     // Act
     const result = removeWindows(spec, [0, 2]);
 
     // Assert
-    expect(result.windows).toEqual([{ panes: [{ code: "b" }] }]);
+    expect(windowsIn(result)).toEqual([{ panes: [{ code: "b" }] }]);
   });
 });
 
@@ -991,9 +1065,9 @@ describe("duplicateWindow", () => {
   test("should put a moved copy in front of the window", () => {
     // Arrange
     const spec: SpecInput = {
-      windows: [
-        { x: 10, y: 20, panes: [{ code: "a" }] },
-        { x: 0, y: 0, panes: [{ code: "b" }] },
+      layers: [
+        { type: "window", x: 10, y: 20, panes: [{ code: "a" }] },
+        { type: "window", x: 0, y: 0, panes: [{ code: "b" }] },
       ],
     };
 
@@ -1002,7 +1076,7 @@ describe("duplicateWindow", () => {
 
     // Assert
     expect(result.index).toBe(1);
-    expect(result.spec.windows).toEqual([
+    expect(windowsIn(result.spec)).toEqual([
       { x: 10, y: 20, panes: [{ code: "a" }] },
       { x: 34, y: 44, panes: [{ code: "a" }] },
       { x: 0, y: 0, panes: [{ code: "b" }] },
@@ -1011,23 +1085,23 @@ describe("duplicateWindow", () => {
 
   test("should not share the panes of the copy with the window", () => {
     // Arrange
-    const spec: SpecInput = { windows: [{ panes: [{ code: "a" }] }] };
+    const spec: SpecInput = { layers: [{ type: "window", panes: [{ code: "a" }] }] };
 
     // Act
     const result = duplicateWindow(spec, 0);
 
     // Assert
-    expect(result.spec.windows[1]).toEqual({ panes: [{ code: "a" }] });
-    expect(result.spec.windows[1]!.panes).not.toBe(spec.windows[0]!.panes);
+    expect(windowsIn(result.spec)[1]).toEqual({ panes: [{ code: "a" }] });
+    expect(windowsIn(result.spec)[1]!.panes).not.toBe(windowsIn(spec)[0]!.panes);
   });
 });
 
 describe("alignWindows", () => {
   const spec: SpecInput = {
-    windows: [
-      { x: 10, y: 10, panes: [{ code: "a" }] },
-      { x: 200, y: 100, panes: [{ code: "b" }] },
-      { x: 500, y: 300, panes: [{ code: "c" }] },
+    layers: [
+      { type: "window", x: 10, y: 10, panes: [{ code: "a" }] },
+      { type: "window", x: 200, y: 100, panes: [{ code: "b" }] },
+      { type: "window", x: 500, y: 300, panes: [{ code: "c" }] },
     ],
   };
   const scene = {
@@ -1041,7 +1115,7 @@ describe("alignWindows", () => {
     const result = alignWindows(spec, scene, [0, 1], "right");
 
     // Assert
-    expect(result.windows.map((window) => [window.x, window.y])).toEqual([
+    expect(windowsIn(result).map((window) => [window.x, window.y])).toEqual([
       [400, 10],
       [200, 100],
       [500, 300],
@@ -1053,7 +1127,7 @@ describe("alignWindows", () => {
     const result = alignWindows(spec, scene, [0, 1], "middle");
 
     // Assert
-    expect(result.windows.map((window) => [window.x, window.y])).toEqual([
+    expect(windowsIn(result).map((window) => [window.x, window.y])).toEqual([
       [10, 80],
       [200, 55],
       [500, 300],
@@ -1065,10 +1139,10 @@ describe("distributeWindows", () => {
   test("should put the same space between the windows", () => {
     // Arrange
     const spec: SpecInput = {
-      windows: [
-        { x: 0, y: 0, panes: [{ code: "a" }] },
-        { x: 500, y: 0, panes: [{ code: "b" }] },
-        { x: 120, y: 0, panes: [{ code: "c" }] },
+      layers: [
+        { type: "window", x: 0, y: 0, panes: [{ code: "a" }] },
+        { type: "window", x: 500, y: 0, panes: [{ code: "b" }] },
+        { type: "window", x: 120, y: 0, panes: [{ code: "c" }] },
       ],
     };
     const scene = {
@@ -1081,7 +1155,7 @@ describe("distributeWindows", () => {
     const result = distributeWindows(spec, scene, [0, 1, 2], "horizontal");
 
     // Assert
-    expect(result.windows.map((window) => window.x)).toEqual([0, 500, 200]);
+    expect(windowsIn(result).map((window) => window.x)).toEqual([0, 500, 200]);
   });
 });
 
@@ -1163,7 +1237,7 @@ describe("snapBox", () => {
 describe("resizeImage", () => {
   // A window of 400 x 200 in the center of an image with the default padding of 64
   const scene = { width: 528, height: 328, windows: [box(64, 64, 400, 200)] };
-  const spec: SpecInput = { windows: [{ panes: [{ code: "x" }] }] };
+  const spec: SpecInput = { layers: [{ type: "window", panes: [{ code: "x" }] }] };
 
   test("should set the width and the height of the corner", () => {
     // Act
@@ -1205,7 +1279,7 @@ describe("resizeImage", () => {
 
   test("should keep a window of the free layout at its place", () => {
     // Arrange
-    const free: SpecInput = { windows: [{ x: 300, y: 64, panes: [{ code: "x" }] }] };
+    const free: SpecInput = { layers: [{ type: "window", x: 300, y: 64, panes: [{ code: "x" }] }] };
     const moved = { width: 800, height: 400, windows: [box(300, 64, 400, 200)] };
 
     // Act
@@ -1221,9 +1295,9 @@ describe("copyItems", () => {
     // Arrange
     const spec: SpecInput = {
       theme: "mono",
-      windows: [
-        { panes: [{ title: "a.ts", code: "a" }] },
-        { panes: [{ title: "b.ts", code: "b" }] },
+      layers: [
+        { type: "window", panes: [{ title: "a.ts", code: "a" }] },
+        { type: "window", panes: [{ title: "b.ts", code: "b" }] },
       ],
     };
 
@@ -1231,16 +1305,20 @@ describe("copyItems", () => {
     const result = readCopiedItems(copyItems(spec, [{ kind: "window", index: 1 }]));
 
     // Assert
-    expect(result).toEqual({ windows: [{ panes: [{ title: "b.ts", code: "b" }] }] });
+    expect(result).toEqual({ layers: [{ type: "window", panes: [{ title: "b.ts", code: "b" }] }] });
   });
 
   test("should copy the windows, texts and images of a group in the order of the spec", () => {
     // Arrange
     const LOGO = "data:image/svg+xml;base64,PHN2Zy8+";
     const spec: SpecInput = {
-      windows: [{ panes: [{ code: "a" }] }, { panes: [{ code: "b" }] }],
-      texts: [{ text: "One" }, { text: "Two" }],
-      images: [{ src: LOGO, width: 20 }],
+      layers: [
+        { type: "window", panes: [{ code: "a" }] },
+        { type: "window", panes: [{ code: "b" }] },
+        { type: "image", src: LOGO, width: 20 },
+        { type: "text", text: "One" },
+        { type: "text", text: "Two" },
+      ],
     };
 
     // Act
@@ -1255,14 +1333,36 @@ describe("copyItems", () => {
 
     // Assert
     expect(result).toEqual({
-      windows: [{ panes: [{ code: "a" }] }],
-      texts: [{ text: "One" }, { text: "Two" }],
-      images: [{ src: LOGO, width: 20 }],
+      layers: [
+        { type: "window", panes: [{ code: "a" }] },
+        { type: "image", src: LOGO, width: 20 },
+        { type: "text", text: "One" },
+        { type: "text", text: "Two" },
+      ],
     });
   });
 });
 
 describe("readCopiedItems", () => {
+  test("should read the copied items of an older editor as layers", () => {
+    // Arrange
+    const text = JSON.stringify({
+      texts: [{ text: "T", x: 1, y: 2 }],
+      windows: [{ panes: [{ code: "a" }] }],
+    });
+
+    // Act
+    const result = readCopiedItems(text);
+
+    // Assert
+    expect(result).toEqual({
+      layers: [
+        { type: "window", panes: [{ code: "a" }] },
+        { type: "text", text: "T", x: 1, y: 2 },
+      ],
+    });
+  });
+
   test.each([
     "const a = 1;",
     "{}",
@@ -1285,25 +1385,32 @@ describe("pasteItems", () => {
 
   test("should add the windows without places to the normal layout", () => {
     // Arrange
-    const spec: SpecInput = { windows: [{ panes: [{ code: "a" }] }] };
+    const spec: SpecInput = { layers: [{ type: "window", panes: [{ code: "a" }] }] };
 
     // Act
-    const result = pasteItems(spec, { windows: pasted });
+    const result = pasteItems(spec, {
+      layers: pasted.map((layer) => ({ type: "window" as const, ...layer })),
+    });
 
     // Assert
-    expect(result.spec.windows[1]).toEqual({ panes: [{ code: "p" }] });
+    expect(windowsIn(result.spec)[1]).toEqual({ panes: [{ code: "p" }] });
     expect(result.refs).toEqual([{ kind: "window", index: 1 }]);
   });
 
   test("should put the windows next to their old places in the free layout", () => {
     // Arrange
-    const spec: SpecInput = { windows: [{ x: 0, y: 0, panes: [{ code: "a" }] }] };
+    const spec: SpecInput = { layers: [{ type: "window", x: 0, y: 0, panes: [{ code: "a" }] }] };
 
     // Act
-    const result = pasteItems(spec, { windows: [...pasted, { panes: [{ code: "q" }] }] });
+    const result = pasteItems(spec, {
+      layers: [
+        ...pasted.map((layer) => ({ type: "window" as const, ...layer })),
+        { type: "window", panes: [{ code: "q" }] },
+      ],
+    });
 
     // Assert
-    expect(result.spec.windows.map((window) => [window.x, window.y])).toEqual([
+    expect(windowsIn(result.spec).map((window) => [window.x, window.y])).toEqual([
       [0, 0],
       [124, 74],
       [88, 88],
@@ -1317,44 +1424,64 @@ describe("pasteItems", () => {
   test("should paste a text with a place a little below and right of it", () => {
     // Arrange
     const window = { panes: [{ code: "a" }] };
-    const copied = copyItems({ texts: [{ text: "Hi", x: 10, y: 20 }], windows: [window] }, [
-      { kind: "text", index: 0 },
-    ]);
+    const copied = copyItems(
+      {
+        layers: [
+          { type: "window" as const, ...window },
+          { type: "text", text: "Hi", x: 10, y: 20 },
+        ],
+      },
+      [{ kind: "text", index: 0 }],
+    );
 
     // Act
-    const result = pasteItems({ windows: [window] }, readCopiedItems(copied)!);
+    const result = pasteItems(
+      { layers: [{ type: "window" as const, ...window }] },
+      readCopiedItems(copied)!,
+    );
 
     // Assert
-    expect(result.spec.texts).toEqual([{ text: "Hi", x: 34, y: 44 }]);
+    expect(textsIn(result.spec)).toEqual([{ text: "Hi", x: 34, y: 44 }]);
     expect(result.refs).toEqual([{ kind: "text", index: 0 }]);
   });
 
-  test("should paste a group of windows, texts and images after the items of the spec", () => {
+  test("should paste a group of windows, texts and images in front of the layers of the spec", () => {
     // Arrange
     const LOGO = "data:image/svg+xml;base64,PHN2Zy8+";
     const spec: SpecInput = {
-      windows: [{ x: 0, y: 0, panes: [{ code: "a" }] }],
-      texts: [{ text: "Title", x: 0, y: 0 }],
+      layers: [
+        { type: "window", x: 0, y: 0, panes: [{ code: "a" }] },
+        { type: "text", text: "Title", x: 0, y: 0 },
+      ],
     };
 
     // Act
     const result = pasteItems(spec, {
-      windows: [{ x: 10, y: 10, panes: [{ code: "b" }] }],
-      texts: [{ text: "Hi", x: 50, y: 60, z: 3 }],
-      images: [{ src: LOGO, x: 5, y: 5 }],
+      layers: [
+        { type: "window", x: 10, y: 10, panes: [{ code: "b" }] },
+        { type: "image", src: LOGO, x: 5, y: 5 },
+        { type: "text", text: "Hi", x: 50, y: 60 },
+      ],
     });
 
     // Assert
-    expect(result.spec.windows[1]).toEqual({ x: 34, y: 34, panes: [{ code: "b" }] });
-    expect(result.spec.texts).toEqual([
+    expect(windowsIn(result.spec)[1]).toEqual({ x: 34, y: 34, panes: [{ code: "b" }] });
+    expect(textsIn(result.spec)).toEqual([
       { text: "Title", x: 0, y: 0 },
       { text: "Hi", x: 74, y: 84 },
     ]);
-    expect(result.spec.images).toEqual([{ src: LOGO, x: 29, y: 29 }]);
+    expect(imagesIn(result.spec)).toEqual([{ src: LOGO, x: 29, y: 29 }]);
+    expect(result.spec.layers.map((layer) => layer.type)).toEqual([
+      "window",
+      "text",
+      "window",
+      "image",
+      "text",
+    ]);
     expect(result.refs).toEqual([
       { kind: "window", index: 1 },
-      { kind: "text", index: 1 },
       { kind: "image", index: 0 },
+      { kind: "text", index: 1 },
     ]);
   });
 });
@@ -1517,7 +1644,7 @@ describe("changeTextWords", () => {
 
   test("should keep the center of a centered text with a place", () => {
     // Arrange
-    const spec: SpecInput = { windows: [], texts: [{ text: "Title", x: 100, y: 20 }] };
+    const spec: SpecInput = { layers: [{ type: "text", text: "Title", x: 100, y: 20 }] };
     const box = boxOf("Title", 100);
 
     // Act
@@ -1526,16 +1653,17 @@ describe("changeTextWords", () => {
     // Assert
     const center = 100 + box.width / 2;
     const width = measureText("Lambdas", 32, font, 600);
-    expect(result.texts).toEqual([{ text: "Lambdas", x: Math.round(center - width / 2), y: 20 }]);
+    expect(textsIn(result)).toEqual([
+      { text: "Lambdas", x: Math.round(center - width / 2), y: 20 },
+    ]);
   });
 
   test("should keep the right edge of a right-aligned text and the left edge of a left-aligned text", () => {
     // Arrange
     const spec: SpecInput = {
-      windows: [],
-      texts: [
-        { text: "Title", x: 100, y: 20, align: "right" },
-        { text: "Title", x: 100, y: 80, align: "left" },
+      layers: [
+        { type: "text", text: "Title", x: 100, y: 20, align: "right" },
+        { type: "text", text: "Title", x: 100, y: 80, align: "left" },
       ],
     };
     const box = boxOf("Title", 100);
@@ -1546,19 +1674,19 @@ describe("changeTextWords", () => {
     const left = changeTextWords(spec, { index: 1, text: "Lambdas", box });
 
     // Assert
-    expect(right.texts?.[0]?.x).toBe(Math.round(100 + box.width - width));
-    expect(left.texts?.[1]?.x).toBe(100);
+    expect(textsIn(right)?.[0]?.x).toBe(Math.round(100 + box.width - width));
+    expect(textsIn(left)?.[1]?.x).toBe(100);
   });
 
   test("should only change the words of a text without a place", () => {
     // Arrange
-    const spec: SpecInput = { windows: [], texts: [{ text: "Title" }] };
+    const spec: SpecInput = { layers: [{ type: "text", text: "Title" }] };
 
     // Act
     const result = changeTextWords(spec, { index: 0, text: "Lambdas", box: boxOf("Title", 300) });
 
     // Assert
-    expect(result.texts).toEqual([{ text: "Lambdas" }]);
+    expect(textsIn(result)).toEqual([{ text: "Lambdas" }]);
   });
 });
 
@@ -1575,7 +1703,13 @@ describe("texts", () => {
 
   test("should give the texts above and below the windows their places with the windows", () => {
     // Arrange
-    const spec = { texts: [{ text: "Title" }, { text: "Free", x: 5, y: 6 }], windows: [window] };
+    const spec = {
+      layers: [
+        { type: "window" as const, ...window },
+        { type: "text", text: "Title" },
+        { type: "text", text: "Free", x: 5, y: 6 },
+      ],
+    } satisfies SpecInput;
     const scene = {
       width: 428,
       height: 384,
@@ -1587,7 +1721,7 @@ describe("texts", () => {
     const result = positionWindows(spec, scene);
 
     // Assert
-    expect(result.texts).toEqual([
+    expect(textsIn(result)).toEqual([
       { text: "Title", x: 164, y: 41 },
       { text: "Free", x: 5, y: 6 },
     ]);
@@ -1595,7 +1729,12 @@ describe("texts", () => {
 
   test("should give an image without a position its place with the windows", () => {
     // Arrange
-    const spec = { images: [{ src: "data:image/png;base64,AA", height: 40 }], windows: [window] };
+    const spec = {
+      layers: [
+        { type: "window" as const, ...window },
+        { type: "image", src: "data:image/png;base64,AA", height: 40 },
+      ],
+    } satisfies SpecInput;
     const scene = {
       width: 428,
       height: 384,
@@ -1607,15 +1746,20 @@ describe("texts", () => {
     const result = positionWindows(spec, scene);
 
     // Assert
-    expect(result.images).toEqual([{ src: "data:image/png;base64,AA", height: 40, x: 164, y: 41 }]);
+    expect(imagesIn(result)).toEqual([
+      { src: "data:image/png;base64,AA", height: 40, x: 164, y: 41 },
+    ]);
   });
 
   test("should move a text and give the windows and the other texts their places", () => {
     // Arrange
     const spec = {
-      texts: [{ text: "Title" }, { text: "Name", position: "bottom" as const }],
-      windows: [window],
-    };
+      layers: [
+        { type: "window" as const, ...window },
+        { type: "text", text: "Title" },
+        { type: "text", text: "Name", position: "bottom" as const },
+      ],
+    } satisfies SpecInput;
     const scene = {
       width: 428,
       height: 444,
@@ -1627,17 +1771,17 @@ describe("texts", () => {
     const result = moveText(spec, scene, 0, { x: 20.6, y: 10.2 });
 
     // Assert
-    expect(result.texts).toEqual([
+    expect(textsIn(result)).toEqual([
       { text: "Title", x: 21, y: 10 },
       { text: "Name", position: "bottom", x: 164, y: 344 },
     ]);
-    expect(result.windows[0]).toEqual({ ...window, x: 64, y: 120 });
+    expect(windowsIn(result)[0]).toEqual({ ...window, x: 64, y: 120 });
     expect([result.width, result.height]).toEqual([428, 444]);
   });
 
   test("should add a title in the middle of the space above the windows", () => {
     // Arrange
-    const spec = { windows: [window] };
+    const spec = { layers: [{ type: "window" as const, ...window }] } satisfies SpecInput;
     const width = measureText("Title", 32, getSansFont("inter"), 600);
 
     // Act
@@ -1645,19 +1789,26 @@ describe("texts", () => {
 
     // Assert
     expect(result.index).toBe(0);
-    expect(result.spec.texts).toEqual([{ text: "Title", x: Math.round((428 - width) / 2), y: 40 }]);
+    expect(textsIn(result.spec)).toEqual([
+      { text: "Title", x: Math.round((428 - width) / 2), y: 40 },
+    ]);
   });
 
   test("should add a text in the middle of the image when the spec has a text", () => {
     // Arrange
-    const spec = { texts: [{ text: "Title", x: 10, y: 10 }], windows: [window] };
+    const spec = {
+      layers: [
+        { type: "window" as const, ...window },
+        { type: "text", text: "Title", x: 10, y: 10 },
+      ],
+    } satisfies SpecInput;
     const width = measureText("Text", 32, getSansFont("inter"), 600);
 
     // Act
     const result = addText(spec, { width: 428, height: 384, windows: [sceneWindow] });
 
     // Assert
-    expect(result.spec.texts![1]).toEqual({
+    expect(textsIn(result.spec)![1]).toEqual({
       text: "Text",
       x: Math.round((428 - width) / 2),
       y: 172,
@@ -1666,18 +1817,29 @@ describe("texts", () => {
 
   test("should remove a text", () => {
     // Arrange
-    const spec = { texts: [{ text: "One" }, { text: "Two" }], windows: [window] };
+    const spec = {
+      layers: [
+        { type: "window" as const, ...window },
+        { type: "text", text: "One" },
+        { type: "text", text: "Two" },
+      ],
+    } satisfies SpecInput;
 
     // Act
     const result = updateText(spec, 0, () => undefined);
 
     // Assert
-    expect(result.texts).toEqual([{ text: "Two" }]);
+    expect(textsIn(result)).toEqual([{ text: "Two" }]);
   });
 
   test("should remove the texts field with the last text", () => {
     // Arrange
-    const spec = { texts: [{ text: "One" }], windows: [window] };
+    const spec = {
+      layers: [
+        { type: "window" as const, ...window },
+        { type: "text", text: "One" },
+      ],
+    } satisfies SpecInput;
 
     // Act
     const result = updateText(spec, 0, () => undefined);
@@ -1700,30 +1862,35 @@ describe("image layers", () => {
 
   test("should add an image at most 64 px high", () => {
     // Arrange
-    const spec = { windows: [window] };
+    const spec = { layers: [{ type: "window" as const, ...window }] } satisfies SpecInput;
 
     // Act
     const result = addImage(spec, LOGO, { width: 400, height: 200 }, { x: 200, y: 100 });
 
     // Assert
     expect(result.index).toBe(0);
-    expect(result.spec.images).toEqual([{ src: LOGO, height: 64, x: 136, y: 68 }]);
+    expect(imagesIn(result.spec)).toEqual([{ src: LOGO, height: 64, x: 136, y: 68 }]);
   });
 
   test("should add a dropped image with its center at the drop point", () => {
     // Arrange
-    const spec = { windows: [window] };
+    const spec = { layers: [{ type: "window" as const, ...window }] } satisfies SpecInput;
 
     // Act
     const result = addImage(spec, LOGO, { width: 40, height: 20 }, { x: 100, y: 50 });
 
     // Assert
-    expect(result.spec.images).toEqual([{ src: LOGO, height: 20, x: 80, y: 40 }]);
+    expect(imagesIn(result.spec)).toEqual([{ src: LOGO, height: 20, x: 80, y: 40 }]);
   });
 
   test("should move an image above the windows and give the windows their places", () => {
     // Arrange
-    const spec = { images: [{ src: LOGO, position: "top" as const }], windows: [window] };
+    const spec = {
+      layers: [
+        { type: "window" as const, ...window },
+        { type: "image", src: LOGO, position: "top" as const },
+      ],
+    } satisfies SpecInput;
     const scene = {
       width: 428,
       height: 444,
@@ -1735,13 +1902,18 @@ describe("image layers", () => {
     const result = moveLayerTo(spec, scene, { kind: "image", index: 0 }, { x: 10, y: 12 });
 
     // Assert
-    expect(result.images).toEqual([{ src: LOGO, position: "top", x: 10, y: 12 }]);
-    expect(result.windows[0]).toEqual({ ...window, x: 64, y: 120 });
+    expect(imagesIn(result)).toEqual([{ src: LOGO, position: "top", x: 10, y: 12 }]);
+    expect(windowsIn(result)[0]).toEqual({ ...window, x: 64, y: 120 });
   });
 
   test("should duplicate a layer a little below and right of it", () => {
     // Arrange
-    const spec = { texts: [{ text: "Title" }], windows: [window] };
+    const spec = {
+      layers: [
+        { type: "window" as const, ...window },
+        { type: "text", text: "Title" },
+      ],
+    } satisfies SpecInput;
     const scene = {
       width: 428,
       height: 444,
@@ -1754,7 +1926,7 @@ describe("image layers", () => {
 
     // Assert
     expect(result.index).toBe(1);
-    expect(result.spec.texts![1]).toEqual({ text: "Title", x: 124, y: 64 });
+    expect(textsIn(result.spec)![1]).toEqual({ text: "Title", x: 124, y: 64 });
   });
 });
 
@@ -1770,35 +1942,39 @@ describe("replaceImage", () => {
 
   test("should keep the place and the height of the image and take the new source", () => {
     // Arrange
-    const spec = { windows: [], images: [{ src: LOGO, x: 10, y: 20, height: 30 }] };
+    const spec = {
+      layers: [{ type: "image", src: LOGO, x: 10, y: 20, height: 30 }],
+    } satisfies SpecInput;
 
     // Act
     const result = replaceImage(spec, scene, 0, NEW);
 
     // Assert
-    expect(result.images).toEqual([{ src: NEW, x: 10, y: 20, height: 30 }]);
+    expect(imagesIn(result)).toEqual([{ src: NEW, x: 10, y: 20, height: 30 }]);
   });
 
   test("should keep only the width when the image has a width, so that the new ratio applies", () => {
     // Arrange
-    const spec = { windows: [], images: [{ src: LOGO, x: 10, y: 20, width: 90, height: 30 }] };
+    const spec = {
+      layers: [{ type: "image", src: LOGO, x: 10, y: 20, width: 90, height: 30 }],
+    } satisfies SpecInput;
 
     // Act
     const result = replaceImage(spec, scene, 0, NEW);
 
     // Assert
-    expect(result.images).toEqual([{ src: NEW, x: 10, y: 20, width: 90 }]);
+    expect(imagesIn(result)).toEqual([{ src: NEW, x: 10, y: 20, width: 90 }]);
   });
 
   test("should give an image without a size its shown height", () => {
     // Arrange
-    const spec = { windows: [], images: [{ src: LOGO }] };
+    const spec = { layers: [{ type: "image", src: LOGO }] } satisfies SpecInput;
 
     // Act
     const result = replaceImage(spec, scene, 0, NEW);
 
     // Assert
-    expect(result.images).toEqual([{ src: NEW, height: 30 }]);
+    expect(imagesIn(result)).toEqual([{ src: NEW, height: 30 }]);
   });
 });
 
@@ -1807,131 +1983,82 @@ describe("nudgeItems", () => {
 
   test("should move a placed item from its place in the spec, not from an older scene", () => {
     // Arrange
-    const spec = { windows: [], texts: [{ text: "T", x: 12, y: 30 }] };
+    const spec = { layers: [{ type: "text", text: "T", x: 12, y: 30 }] } satisfies SpecInput;
 
     // Act
     const result = nudgeItems(spec, scene, [{ kind: "text", index: 0 }], { dx: 1, dy: -10 });
 
     // Assert
-    expect(result.texts).toEqual([{ text: "T", x: 13, y: 20 }]);
+    expect(textsIn(result)).toEqual([{ text: "T", x: 13, y: 20 }]);
   });
 });
 
 describe("layer order", () => {
-  const window = { panes: [{ code: "a" }] };
   const LOGO = "data:image/svg+xml;base64,PHN2Zy8+";
+  const A = { type: "window" as const, title: "A", panes: [{ code: "a" }] };
+  const B = { type: "window" as const, title: "B", panes: [{ code: "b" }] };
+  const I = { type: "image" as const, src: LOGO };
+  const T = { type: "text" as const, text: "T" };
+  const spec: SpecInput = { layers: [A, B, I, T] };
+  const order = [
+    { kind: "window", index: 0 },
+    { kind: "window", index: 1 },
+    { kind: "image", index: 0 },
+    { kind: "text", index: 0 },
+  ] as const;
 
-  test("should give each layer its place in the order", () => {
-    // Arrange
-    const spec = { texts: [{ text: "T" }], images: [{ src: LOGO }], windows: [window, window] };
-
+  test("should put the layers in the order of the references", () => {
     // Act
-    const result = orderLayers(spec, [
-      { kind: "text", index: 0 },
-      { kind: "window", index: 0 },
-      { kind: "image", index: 0 },
-      { kind: "window", index: 1 },
-    ]);
+    const result = orderLayers(spec, [order[3], order[0], order[2], order[1]]);
 
     // Assert
-    expect(result.texts![0]!.z).toBe(0);
-    expect(result.windows.map((w) => w.z)).toEqual([1, 3]);
-    expect(result.images![0]!.z).toBe(2);
-  });
-
-  test("should remove z when the order is the default order", () => {
-    // Arrange
-    const spec = {
-      texts: [{ text: "T", z: 0 }],
-      images: [{ src: LOGO, z: 9 }],
-      windows: [{ ...window, z: 4 }],
-    };
-
-    // Act
-    const result = orderLayers(spec, [
-      { kind: "window", index: 0 },
-      { kind: "image", index: 0 },
-      { kind: "text", index: 0 },
-    ]);
-
-    // Assert
-    expect(result).toEqual({ texts: [{ text: "T" }], images: [{ src: LOGO }], windows: [window] });
+    expect(result.layers).toEqual([T, A, I, B]);
   });
 
   test("should bring a window in front of a text and an image", () => {
-    // Arrange
-    const spec = { texts: [{ text: "T" }], images: [{ src: LOGO }], windows: [window] };
-    const order = [
-      { kind: "window", index: 0 },
-      { kind: "image", index: 0 },
-      { kind: "text", index: 0 },
-    ] as const;
-
     // Act
-    const result = stackLayer(spec, order, { kind: "window", index: 0 }, "front");
+    const result = stackLayer(spec, order, order[0], "front");
 
     // Assert
-    expect(result.images![0]!.z).toBe(0);
-    expect(result.texts![0]!.z).toBe(1);
-    expect(result.windows[0]!.z).toBe(2);
+    expect(result.layers).toEqual([B, I, T, A]);
   });
 
   test("should move a layer one step backward and keep the order of the others", () => {
-    // Arrange
-    const spec = { texts: [{ text: "T" }], images: [{ src: LOGO }], windows: [window, window] };
-    const order = [
-      { kind: "window", index: 0 },
-      { kind: "window", index: 1 },
-      { kind: "image", index: 0 },
-      { kind: "text", index: 0 },
-    ] as const;
-
     // Act
-    const result = stackLayer(spec, order, { kind: "text", index: 0 }, "backward");
+    const result = stackLayer(spec, order, order[3], "backward");
 
     // Assert
-    expect(result.windows.map((w) => w.z)).toEqual([0, 1]);
-    expect(result.texts![0]!.z).toBe(2);
-    expect(result.images![0]!.z).toBe(3);
+    expect(result.layers).toEqual([A, B, T, I]);
   });
 
   test("should bring a group to the front and keep its order inside the group", () => {
-    // Arrange
-    const spec = { texts: [{ text: "T" }], images: [{ src: LOGO }], windows: [window, window] };
-    const order = [
-      { kind: "window", index: 0 },
-      { kind: "window", index: 1 },
-      { kind: "image", index: 0 },
-      { kind: "text", index: 0 },
-    ] as const;
-    const group = [order[1], order[0]];
-
     // Act
-    const result = stackLayers(spec, order, group, "front");
+    const result = stackLayers(spec, order, [order[1], order[0]], "front");
 
     // Assert
-    expect(result.images![0]!.z).toBe(0);
-    expect(result.texts![0]!.z).toBe(1);
-    expect(result.windows.map((w) => w.z)).toEqual([2, 3]);
+    expect(result.layers).toEqual([I, T, A, B]);
   });
 
   test("should move each layer of a group one step forward past the next other layer", () => {
-    // Arrange
-    const spec = { texts: [{ text: "T" }], images: [{ src: LOGO }], windows: [window, window] };
-    const order = [
-      { kind: "window", index: 0 },
-      { kind: "window", index: 1 },
-      { kind: "image", index: 0 },
-      { kind: "text", index: 0 },
-    ] as const;
-
     // Act
     const result = stackLayers(spec, order, [order[0], order[2]], "forward");
 
     // Assert
-    expect(result.windows.map((w) => w.z)).toEqual([1, 0]);
-    expect(result.texts![0]!.z).toBe(2);
-    expect(result.images![0]!.z).toBe(3);
+    expect(result.layers).toEqual([B, A, T, I]);
+  });
+
+  test("should give the selected layers their indexes after a new order", () => {
+    // Arrange
+    const next = stackLayer(spec, order, order[0], "front");
+
+    // Act
+    const refs = followRefs(spec, next, [order[0], order[1]]);
+
+    // Assert
+    expect(refs).toEqual([
+      { kind: "window", index: 1 },
+      { kind: "window", index: 0 },
+    ]);
   });
 });
 
@@ -1946,10 +2073,12 @@ describe("groups of windows, texts and images", () => {
     images: [{ x: 450, y: 330, width: 40, height: 20 }],
   };
   const spec = {
-    texts: [{ text: "Title", x: 50, y: 20 }],
-    images: [{ src: LOGO, x: 450, y: 330 }],
-    windows: [window],
-  };
+    layers: [
+      { type: "window" as const, ...window },
+      { type: "image", src: LOGO, x: 450, y: 330 },
+      { type: "text", text: "Title", x: 50, y: 20 },
+    ],
+  } satisfies SpecInput;
   const all = [
     { kind: "window" as const, index: 0 },
     { kind: "text" as const, index: 0 },
@@ -1961,9 +2090,9 @@ describe("groups of windows, texts and images", () => {
     const result = alignItems(spec, scene, all, "left");
 
     // Assert
-    expect(result.windows[0]!.x).toBe(50);
-    expect(result.texts![0]!.x).toBe(50);
-    expect(result.images![0]!.x).toBe(50);
+    expect(windowsIn(result)[0]!.x).toBe(50);
+    expect(textsIn(result)![0]!.x).toBe(50);
+    expect(imagesIn(result)![0]!.x).toBe(50);
   });
 
   test("should center a group in the image and keep the places in the group", () => {
@@ -1972,9 +2101,9 @@ describe("groups of windows, texts and images", () => {
 
     // Assert
     // The box of the text and the image is 50 to 490, 440 wide, so it moves 30 px to the right
-    expect(result.texts![0]!.x).toBe(80);
-    expect(result.images![0]!.x).toBe(480);
-    expect(result.windows[0]!.x).toBe(100);
+    expect(textsIn(result)![0]!.x).toBe(80);
+    expect(imagesIn(result)![0]!.x).toBe(480);
+    expect(windowsIn(result)[0]!.x).toBe(100);
   });
 
   test("should center one text vertically in the image", () => {
@@ -1982,7 +2111,7 @@ describe("groups of windows, texts and images", () => {
     const result = centerItems(spec, scene, [{ kind: "text", index: 0 }], "vertical");
 
     // Assert
-    expect(result.texts![0]!.y).toBe(180);
+    expect(textsIn(result)![0]!.y).toBe(180);
   });
 
   test("should put the same space between windows, texts and images", () => {
@@ -1991,8 +2120,8 @@ describe("groups of windows, texts and images", () => {
 
     // Assert
     // From the top: text 20-60, window, image 330-350. The space is (330 - 60 - 200) / 2 = 35.
-    expect(result.windows[0]!.y).toBe(95);
-    expect([result.texts![0]!.y, result.images![0]!.y]).toEqual([20, 330]);
+    expect(windowsIn(result)[0]!.y).toBe(95);
+    expect([textsIn(result)![0]!.y, imagesIn(result)![0]!.y]).toEqual([20, 330]);
   });
 
   test("should move windows, texts and images together", () => {
@@ -2000,8 +2129,8 @@ describe("groups of windows, texts and images", () => {
     const result = moveItems(spec, scene, all, { dx: 10, dy: -5 });
 
     // Assert
-    expect([result.windows[0]!.x, result.windows[0]!.y]).toEqual([110, 95]);
-    expect([result.texts![0]!.x, result.texts![0]!.y]).toEqual([60, 15]);
-    expect([result.images![0]!.x, result.images![0]!.y]).toEqual([460, 325]);
+    expect([windowsIn(result)[0]!.x, windowsIn(result)[0]!.y]).toEqual([110, 95]);
+    expect([textsIn(result)![0]!.x, textsIn(result)![0]!.y]).toEqual([60, 15]);
+    expect([imagesIn(result)![0]!.x, imagesIn(result)![0]!.y]).toEqual([460, 325]);
   });
 });

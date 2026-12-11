@@ -81,9 +81,9 @@ A file with the name of a command needs a path, such as `./themes`.
 | `--background-opacity <0-1>`                | The opacity of the background, from 0 (transparent) to 1 (default)                                                                                                                                                                                                                                                                                 |
 | `--line-numbers`                            | Shows line numbers                                                                                                                                                                                                                                                                                                                                 |
 | `--aspect-ratio <w:h>`                      | `16:9` for X, `1.91:1` for LinkedIn, `1:1`, `4:5`, `9:16`                                                                                                                                                                                                                                                                                          |
-| `--heading <text>`                          | A heading in a row higher than the windows in the image. With a spec, it is a new text before the texts of the spec                                                                                                                                                                                                                                |
+| `--heading <text>`                          | A heading in a row higher than the windows in the image. With a spec, it is a new text layer before the first text of the spec, or at the end                                                                                                                                                                                                      |
 | `--heading-position <place>`                | Puts the heading in a row higher or lower than the windows in the image, at their left edge, center or right edge. It does not cover the windows. The places are `top-left`, `top-center`, `top-right`, `bottom-left`, `bottom-center` or `bottom-right` (default: `top-center`).                                                                  |
-| `--image <path>`                            | An SVG, PNG or JPEG file in a row higher than the windows in the image, after the images of a spec. The path is relative to the current directory                                                                                                                                                                                                  |
+| `--image <path>`                            | An SVG, PNG or JPEG file in a row higher than the windows in the image. With a spec, it is a new image layer after the last image of the spec, or before the first text, or at the end. The path is relative to the current directory                                                                                                              |
 | `--image-position <place>`                  | Puts the image at a place like `--heading-position` (default: `top-center`)                                                                                                                                                                                                                                                                        |
 | `--image-width <px>`, `--image-height <px>` | The size of the image. With one of them, the other follows the aspect ratio of the image. With both, the image takes that size and can stretch                                                                                                                                                                                                     |
 | `--tabs`                                    | A tab with the file icon and name above each pane                                                                                                                                                                                                                                                                                                  |
@@ -104,14 +104,15 @@ A file with the name of a command needs a path, such as `./themes`.
 
 ## Specs
 
-A spec is JSON that describes the whole image: its windows, the panes of each window, and the code of each pane with its highlights, styles and popovers. On stdin, JSON is a spec only when its `"$schema"` is the URL of the tin spec schema. Other text, also other JSON, is code.
+A spec is JSON that describes the whole image: its layers (windows, texts and images), the panes of each window, and the code of each pane with its highlights, styles and popovers. JSON on stdin or in a `.json` file is a spec only when its `"$schema"` is the URL of the tin spec schema, or with `--spec`. Other text, also other JSON, is code.
 
 ```bash
 tin -o hover.png <<'EOF'
 {
-  "$schema": "https://tin.so/schema/v1.json",
-  "windows": [
+  "$schema": "https://tin.so/schema/v2.json",
+  "layers": [
     {
+      "type": "window",
       "panes": [
         {
           "title": "user.ts",
@@ -125,6 +126,8 @@ tin -o hover.png <<'EOF'
 }
 EOF
 ```
+
+The order of `layers` is the paint order: a later layer is in front of an earlier one. It is also the flow order: windows without `x` and `y` follow `direction` and `gap` in this order, and texts and images with a `position` stack in this order. A spec of version 1, with the lists `windows`, `texts` and `images`, still works: `tin` changes it into version 2 for the image and the link.
 
 `tin schema` prints the full JSON Schema, with a description, a default and the limits of each field. The [`@tin.so/core`](https://www.npmjs.com/package/@tin.so/core) README has an overview.
 

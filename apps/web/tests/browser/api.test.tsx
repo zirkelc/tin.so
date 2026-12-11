@@ -15,7 +15,7 @@ import {
 
 const SPEC: SpecInput = {
   theme: "nord",
-  windows: [{ panes: [{ title: "hello.py", code: 'print("hello")' }] }],
+  layers: [{ type: "window", panes: [{ title: "hello.py", code: 'print("hello")' }] }],
 };
 
 // The size of the preview image, which is the size of the image at scale 1
@@ -53,13 +53,13 @@ describe("window.tin", () => {
     expect(window.tin.getSpec()).toEqual(SPEC);
     await expect.element(codeField(1)).toHaveValue('print("hello")');
     // A link carries the version of the spec
-    await expect.poll(() => specInUrl()).toEqual({ v: 1, ...SPEC });
+    await expect.poll(() => specInUrl()).toEqual({ v: 2, ...SPEC });
   });
 
   test("should reject an invalid spec and keep the current spec", async () => {
     // Arrange
     await mountApp();
-    const invalid = { theme: "no-such-theme", windows: [] } as unknown as SpecInput;
+    const invalid = { theme: "no-such-theme", layers: [] } as unknown as SpecInput;
 
     // Act
     const result = window.tin.setSpec(invalid);

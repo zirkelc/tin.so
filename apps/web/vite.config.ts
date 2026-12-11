@@ -1,4 +1,4 @@
-import { SPEC_SCHEMA_URL, specJsonSchema } from "@tin.so/core";
+import { LATEST_SPEC_VERSION, specJsonSchema, specSchemaUrl } from "@tin.so/core";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite-plus";
 import { playwright } from "vite-plus/test/browser-playwright";
@@ -10,21 +10,29 @@ const SITE_DEFAULTS = {
 
 type Site = typeof SITE_DEFAULTS;
 
-// The JSON Schema of the spec on the site, at the path of its URL, for editors and agents
-const SCHEMA_PATH = new URL(SPEC_SCHEMA_URL).pathname.slice(1);
+// The JSON Schema of each spec version on the site, at the path of its URL, for editors and agents.
+// The schema of an older version stays, so that the specs that name it keep their checks.
+const SCHEMA_FILES = Array.from({ length: LATEST_SPEC_VERSION }, (_, i) => {
+  const version = i + 1;
+  return {
+    path: new URL(specSchemaUrl(version)).pathname.slice(1),
+    source: `${JSON.stringify(specJsonSchema(version), null, 2)}\n`,
+  };
+});
 
 function specSchemaFile(): Plugin {
-  const source = `${JSON.stringify(specJsonSchema(), null, 2)}\n`;
   return {
     name: "tin:spec-schema",
     configureServer(server) {
-      server.middlewares.use(`/${SCHEMA_PATH}`, (_request, response) => {
-        response.setHeader("Content-Type", "application/schema+json");
-        response.end(source);
-      });
+      for (const { path, source } of SCHEMA_FILES)
+        server.middlewares.use(`/${path}`, (_request, response) => {
+          response.setHeader("Content-Type", "application/schema+json");
+          response.end(source);
+        });
     },
     generateBundle() {
-      this.emitFile({ type: "asset", fileName: SCHEMA_PATH, source });
+      for (const { path, source } of SCHEMA_FILES)
+        this.emitFile({ type: "asset", fileName: path, source });
     },
   };
 }

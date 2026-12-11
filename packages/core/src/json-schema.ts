@@ -1,21 +1,25 @@
 import { toJsonSchema } from "@valibot/to-json-schema";
 import { DEFAULT_APP_URL } from "./link.ts";
 import { EXTENSION_PREFIX } from "./migrate.ts";
-import { LATEST_SPEC_VERSION, SpecSchema } from "./spec.ts";
+import { LATEST_SPEC_VERSION, SPEC_SCHEMAS } from "./spec.ts";
+
+/** The URL of the JSON Schema of a spec version, on the hosted app */
+export function specSchemaUrl(version: number): string {
+  return new URL(`schema/v${version}.json`, DEFAULT_APP_URL).toString();
+}
 
 /** The URL of the JSON Schema of the latest spec version, on the hosted app */
-export const SPEC_SCHEMA_URL = new URL(
-  `schema/v${LATEST_SPEC_VERSION}.json`,
-  DEFAULT_APP_URL,
-).toString();
+export const SPEC_SCHEMA_URL = specSchemaUrl(LATEST_SPEC_VERSION);
 
 /**
- * The spec as a JSON Schema, for editors and agents. JSON Schema cannot express the custom checks of
- * the spec, such as line ranges, so their rules are only in the descriptions.
+ * The spec of a version as a JSON Schema, for editors and agents: the latest version by default.
+ * JSON Schema cannot express the custom checks of the spec, such as line ranges, so their rules are
+ * only in the descriptions.
  */
-export function specJsonSchema(): Record<string, unknown> {
-  const { $schema, ...schema } = toJsonSchema(SpecSchema, { errorMode: "ignore" });
-  return { $schema, $id: SPEC_SCHEMA_URL, title: "tin.so spec", ...allowExtensions(schema) };
+export function specJsonSchema(version: number = LATEST_SPEC_VERSION): Record<string, unknown> {
+  const { $schema, ...schema } = toJsonSchema(SPEC_SCHEMAS[version]!, { errorMode: "ignore" });
+  const $id = specSchemaUrl(version);
+  return { $schema, $id, title: "tin.so spec", ...allowExtensions(schema) };
 }
 
 // Each closed object also accepts the keys of other tools, which the renderer ignores

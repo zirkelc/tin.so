@@ -18,7 +18,7 @@ export {
   resolveIcon,
   type Icon,
 } from "./icons/index.ts";
-export { isSpecSchemaUrl, SPEC_SCHEMA_URL, specJsonSchema } from "./json-schema.ts";
+export { isSpecSchemaUrl, SPEC_SCHEMA_URL, specJsonSchema, specSchemaUrl } from "./json-schema.ts";
 export {
   createLink,
   type DecodeOptions,
@@ -73,7 +73,7 @@ export {
 } from "./metadata.ts";
 export {
   EXTENSION_PREFIX,
-  IMPLICIT_SPEC_VERSION,
+  implicitSpecVersion,
   schemaVersion,
   stampSpecVersion,
 } from "./migrate.ts";
@@ -82,6 +82,9 @@ export {
   expandLineRanges,
   highlightColors,
   LATEST_SPEC_VERSION,
+  LAYER_TYPES,
+  migrateSpec,
+  SPEC_SCHEMAS,
   ANNOTATION_TYPES,
   MARK_STYLES,
   parseSpec,
@@ -103,6 +106,12 @@ export {
   type Spec,
   type SpecInput,
   type WindowSpec,
+  type LayerSpec,
+  type LayerType,
+  type LayerInput,
+  type WindowInput,
+  type TextInput,
+  type ImageInput,
 } from "./spec.ts";
 export { sceneFonts, toSvg, type SvgOptions } from "./svg.ts";
 export * from "./themes/index.ts";

@@ -40,8 +40,9 @@ const scene = await layout({
   theme: "github",
   backgroundOpacity: 0,
   padding: 0,
-  windows: [
+  layers: [
     {
+      type: "window",
       tabs: true,
       titleBar: false,
       split: "row",

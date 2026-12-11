@@ -63,63 +63,67 @@ import { iconOptions } from "./options.tsx";
 import type { Rendered } from "./renderer.ts";
 import { Select } from "./select.tsx";
 import {
-  type Alignment,
+  addImage as addImageToSpec,
+  addLayers,
   addPopover,
-  canFitWindow,
-  fitWindowToCode,
-  attachToLine,
+  addText as addTextToSpec,
+  alignItems,
+  type Alignment,
   annotationAt,
+  type AnyLayerRef,
+  asOwnStep,
+  attachToLine,
   type Axis,
   boundsOf,
+  canFitWindow,
+  centerItems,
   centerWindow,
   clearMarks,
+  copyItems,
+  distributeItems,
+  duplicateLayer,
   duplicateWindow,
+  fitWindowToCode,
+  followRefs,
+  type Guide,
+  hasHighlightColor,
+  isDetached,
   isPositioned,
   keepImageSize,
   type Layer,
-  stackLayers,
+  type LayerRef,
+  layersOf,
   type Marked,
+  moveItems,
+  nudgeItems,
   type PaneInput,
   paneLanguage,
-  positionWindows,
-  copyItems,
   pasteItems,
+  positionWindows,
   readCopiedItems,
-  asOwnStep,
+  removeHighlight,
+  removeItems,
   removePopover,
-  isDetached,
   removeWindows,
   resetPositions,
   resizeImage,
   selectionLines,
   selectionParts,
+  setHighlightColor,
+  snapBox,
   type SpecUpdate,
-  type WindowInput,
+  stackLayers,
   titleBarTarget,
   toggleHighlight,
-  hasHighlightColor,
-  removeHighlight,
-  setHighlightColor,
+  updateLayer,
   updatePane,
   updateWindow,
   visibleAnnotations,
+  type WindowInput,
+  windowsOf,
   withCode,
-  withPopoverCode,
   withFormattedCode,
-  snapBox,
-  type Guide,
-  addImage as addImageToSpec,
-  alignItems,
-  type AnyLayerRef,
-  centerItems,
-  distributeItems,
-  moveItems,
-  nudgeItems,
-  removeItems,
-  addText as addTextToSpec,
-  duplicateLayer,
-  type LayerRef,
-  updateLayer,
+  withPopoverCode,
 } from "./spec-edits.ts";
 
 // The preview shows the image larger than 1x, as a retina screen does, when there is space
@@ -306,14 +310,20 @@ function changeAnnotation(
   });
 }
 
-/** Moves windows, texts and images in front of or behind the other layers */
+/**
+ * Moves windows, texts and images in front of or behind the other layers. The order of the layers is
+ * also the order of the windows that follow direction and gap. The selected items keep their
+ * selection at their new indexes.
+ */
 function changeLayer(
-  scene: Scene,
+  actions: Pick<Actions, "spec" | "scene" | "items" | "onChange" | "onSelectItems">,
   refs: ReadonlyArray<AnyLayerRef>,
   layer: Layer,
-  onChange: (update: SpecUpdate) => void,
 ) {
-  onChange((current) => stackLayers(current, scene.layers, refs, layer));
+  const { spec, scene, items } = actions;
+  actions.onChange((current) => stackLayers(current, scene.layers, refs, layer));
+  const next = stackLayers(spec, scene.layers, refs, layer);
+  if (next !== spec && items.length > 0) actions.onSelectItems(followRefs(spec, next, items));
 }
 
 /** The menu items that move some layers in the paint order */
@@ -322,7 +332,7 @@ function orderItems(actions: Actions, refs: ReadonlyArray<AnyLayerRef>): Array<M
     label,
     shortcut,
     disabled: !canStack(actions.spec, actions.scene, refs, layer),
-    onSelect: () => changeLayer(actions.scene, refs, layer, actions.onChange),
+    onSelect: () => changeLayer(actions, refs, layer),
   }));
 }
 
@@ -452,7 +462,7 @@ function CodeEditor(
   const { rendered, spec, pane, windowIndex, paneIndex, zoom, onChange } = props;
   const { scene } = rendered;
   const { text } = scene;
-  const paneSpec = spec.windows[windowIndex]?.panes[paneIndex];
+  const paneSpec = windowsOf(spec)[windowIndex]?.panes[paneIndex];
   const code = paneSpec?.code ?? "";
   const lineCount = Math.max(pane.lines.length, code.split("\n").length);
 
@@ -701,7 +711,7 @@ function PopoverEditors(
   const { scene } = rendered;
   const text = scene.popoverText;
   return window.panes.flatMap((pane, paneIndex) => {
-    const paneSpec = spec.windows[windowIndex]?.panes[paneIndex];
+    const paneSpec = windowsOf(spec)[windowIndex]?.panes[paneIndex];
     if (!paneSpec) return [];
     const indexes = visibleAnnotations(paneSpec);
     return pane.annotations.map((annotation, visibleIndex) => {
@@ -871,7 +881,7 @@ function WindowEditors(
   // The sizes of the panes show while the pointer is on a divider and while a divider moves
   const [dividerHovered, setDividerHovered] = useState(false);
   const [dividerDragged, setDividerDragged] = useState(false);
-  const windowSpec = spec.windows[windowIndex];
+  const windowSpec = windowsOf(spec)[windowIndex];
   if (!windowSpec) return null;
   const titleColor = rendered.scene.frame.title;
   const split = windowSpec.split ?? "row";
@@ -929,8 +939,8 @@ function WindowEditors(
         ? keepImageSize(spec, scene)
         : positionWindows(spec, scene);
     const start = {
-      x: base.windows[windowIndex]?.x ?? window.x,
-      y: base.windows[windowIndex]?.y ?? window.y,
+      x: windowsOf(base)[windowIndex]?.x ?? window.x,
+      y: windowsOf(base)[windowIndex]?.y ?? window.y,
       width: window.width,
       height: window.height,
     };
@@ -1364,7 +1374,7 @@ export function formatPanes(
   onChange: (update: SpecUpdate) => void,
 ) {
   const formats = windowIndexes.flatMap((windowIndex) =>
-    (spec.windows[windowIndex]?.panes ?? []).flatMap((pane, paneIndex) => {
+    (windowsOf(spec)[windowIndex]?.panes ?? []).flatMap((pane, paneIndex) => {
       const language = paneLanguage(pane);
       if (!canFormat(language)) return [];
       return [
@@ -1404,6 +1414,7 @@ type Actions = {
   onChange: (update: SpecUpdate) => void;
   onSelect: (selection: Selection | undefined) => void;
   onSelectAll: () => void;
+  onSelectItems: (items: Array<AnyLayerRef>) => void;
   onAddWindow: () => void;
   onAddText: () => void;
   onAddImage: () => void;
@@ -1430,7 +1441,7 @@ function layerItems(actions: Actions, ref: LayerRef): Array<MenuItem> {
 
 function windowItems(actions: Actions, windowIndex: number): Array<MenuItem> {
   const { spec, scene, onChange, onSelect } = actions;
-  const window = spec.windows[windowIndex];
+  const window = windowsOf(spec)[windowIndex];
   const box = scene.windows[windowIndex];
   const formattable = (window?.panes ?? []).some((pane) => canFormat(paneLanguage(pane)));
   const selectWindow = (index: number) => onSelect({ windows: [index] });
@@ -1488,7 +1499,7 @@ function withoutWindows(spec: SpecInput, scene: Scene, indexes: Array<number>): 
  * padding and layers, so it would shrink when the last window goes.
  */
 function keepSizeWithoutWindows(spec: SpecInput, scene: Scene): SpecInput {
-  return spec.windows.length === 0 ? keepImageSize(spec, scene) : spec;
+  return windowsOf(spec).length === 0 ? keepImageSize(spec, scene) : spec;
 }
 
 function groupItems(actions: Actions): Array<MenuItem> {
@@ -1527,7 +1538,7 @@ function popoverItems(
 ): Array<MenuItem> {
   const { spec, onChange } = actions;
   const annotation =
-    spec.windows[windowIndex]?.panes[popover.pane]?.annotations?.[popover.annotation];
+    windowsOf(spec)[windowIndex]?.panes[popover.pane]?.annotations?.[popover.annotation];
   if (!annotation) return [];
   const update = (change: (annotation: Annotation) => Annotation | undefined) =>
     onChange((current) =>
@@ -1580,7 +1591,7 @@ function codeItems(
   code: NonNullable<Menu["code"]>,
   onChange: (update: SpecUpdate) => void,
 ): Array<MenuItem> {
-  const pane = spec.windows[windowIndex]?.panes[code.paneIndex];
+  const pane = windowsOf(spec)[windowIndex]?.panes[code.paneIndex];
   if (!pane) return [];
   const update = (change: (pane: PaneInput) => PaneInput) =>
     onChange((current) => updatePane(current, windowIndex, code.paneIndex, change));
@@ -2062,7 +2073,7 @@ export function Preview(props: {
       // Without a drop point, the image goes to the middle of the image
       const point = at ?? { x: width / 2, y: height / 2 };
       onChange((current) => addImageToSpec(current, image.src, image, point).spec);
-      selectLayer({ kind: "image", index: spec.images?.length ?? 0 });
+      selectLayer({ kind: "image", index: layersOf(spec, "image").length });
     } catch (error) {
       props.onError?.(
         error instanceof ImageFileError ? error.message : "Could not read the image file",
@@ -2081,17 +2092,16 @@ export function Preview(props: {
       // Among windows with a position, a new window without one would take the width of the flow
       // and then change to the width of its code at the first drag. It gets a position at once,
       // a little below and right of the last window.
-      const last = current.windows.at(-1);
+      const last = windowsOf(current).at(-1);
       const place =
         last && (last.x !== undefined || last.y !== undefined)
           ? { x: (last.x ?? 0) + NEW_WINDOW_OFFSET, y: (last.y ?? 0) + NEW_WINDOW_OFFSET }
           : {};
-      return {
-        ...current,
-        windows: [...current.windows, { ...place, panes: [{ title: "untitled.ts", code: "" }] }],
-      };
+      return addLayers(current, [
+        { type: "window", ...place, panes: [{ title: "untitled.ts", code: "" }] },
+      ]).spec;
     });
-    selectWindow(spec.windows.length);
+    selectWindow(windowsOf(spec).length);
   };
 
   const actions: Actions | undefined = rendered && {
@@ -2102,6 +2112,7 @@ export function Preview(props: {
     onChange,
     onSelect,
     onSelectAll: () => rendered && selectItems(allItems(rendered.scene)),
+    onSelectItems: selectItems,
     onAddWindow: addWindow,
     onAddText: addText,
     onAddImage: () => imageInput.current?.click(),
@@ -2123,7 +2134,11 @@ export function Preview(props: {
       // A text field keeps the brackets, because the code editor uses them to indent
       if (layer && !editing && items.length > 0 && rendered) {
         event.preventDefault();
-        changeLayer(rendered.scene, items, layer, onChange);
+        changeLayer(
+          { spec, scene: rendered.scene, items, onChange, onSelectItems: selectItems },
+          items,
+          layer,
+        );
         return;
       }
       const onlyLayer = items.length === 1 && items[0]!.kind !== "window" ? items[0] : undefined;

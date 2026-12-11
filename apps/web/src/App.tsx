@@ -1,7 +1,7 @@
 import {
   createLink,
   METADATA_BY_DEFAULT,
-  parseSpec,
+  migrateSpec,
   readImageSpec,
   type Scene,
   SpecError,
@@ -36,14 +36,17 @@ import {
   renderPreview,
 } from "./renderer.ts";
 import {
+  addLayers,
   alignScene,
   canFitWindow,
   fitWindowToCode,
   followWindowSizes,
   isOwnStep,
   isPositioned,
+  layersOf,
   type SpecUpdate,
   updateWindow,
+  windowsOf,
   withoutMissingParts,
 } from "./spec-edits.ts";
 import { DEFAULT_SPEC, readSpecFromUrl, writeSpecToUrl } from "./state.ts";
@@ -124,6 +127,17 @@ function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
+/**
+ * A spec of an older version in the latest version, so that the undo history and the editors get
+ * the latest version. An invalid spec stays as it is, so that the image shows its issues.
+ */
+function latestVersion(spec: SpecInput): SpecInput {
+  try {
+    return migrateSpec(spec);
+  } catch {
+    return spec;
+  }
+}
 export function App() {
   const [spec, setSpec] = useState<SpecInput>();
   const [rendered, setRendered] = useState<Rendered>();
@@ -163,39 +177,48 @@ export function App() {
   // The last rendered spec and its scene
   const sceneRef = useRef<{ spec: SpecInput; scene: Scene }>(undefined);
 
-  // A spec that the image grew for renders without a second growth
-  const showSpec = useCallback(async (next: SpecInput, grown = false): Promise<void> => {
-    // A spec from a link or from the page API can have any shape, and the editors need a valid spec
-    try {
-      parseSpec(next);
-    } catch (error) {
-      if (error instanceof SpecError) setIssues(error.issues);
-      throw error;
-    }
-    specRef.current = next;
-    setSpec(next);
-    const id = ++renderId.current;
-    try {
-      const result = await renderPreview(withoutMissingParts(next));
-      if (id !== renderId.current) return;
-      // In the free layout, the image grows and shrinks with a window near its edge, but not for a moved window
-      const before = sceneRef.current;
-      if (before && !grown && isPositioned(next)) {
-        const aligned = alignScene(before.scene, before.spec, next);
-        const larger = followWindowSizes(next, aligned, result.scene);
-        if (larger !== next) return await showSpec(larger, true);
+  /**
+   * Shows a spec. With follow, the image of the free layout follows the window sizes of the last
+   * image, as for an edit. A new image, from a link or the page API, keeps its own size, and a spec
+   * that the image grew for renders without a second growth.
+   */
+  const showSpec = useCallback(
+    async (input: SpecInput, { follow = false }: { follow?: boolean } = {}): Promise<void> => {
+      // A spec from a link or from the page API can have any shape and an older version, and the
+      // editors need a valid spec of the latest version
+      let next: SpecInput;
+      try {
+        next = migrateSpec(input);
+      } catch (error) {
+        if (error instanceof SpecError) setIssues(error.issues);
+        throw error;
       }
-      sceneRef.current = { spec: next, scene: result.scene };
-      setRendered(result);
-      setIssues([]);
-      markApiReady();
-      await writeSpecToUrl(next);
-    } catch (error) {
-      if (id !== renderId.current) return;
-      setIssues(error instanceof SpecError ? error.issues : [(error as Error).message]);
-      throw error;
-    }
-  }, []);
+      specRef.current = next;
+      setSpec(next);
+      const id = ++renderId.current;
+      try {
+        const result = await renderPreview(withoutMissingParts(next));
+        if (id !== renderId.current) return;
+        // In the free layout, the image grows and shrinks with a window near its edge, but not for a moved window
+        const before = sceneRef.current;
+        if (before && follow && isPositioned(next)) {
+          const aligned = alignScene(before.scene, before.spec, next);
+          const larger = followWindowSizes(next, aligned, result.scene);
+          if (larger !== next) return await showSpec(larger);
+        }
+        sceneRef.current = { spec: next, scene: result.scene };
+        setRendered(result);
+        setIssues([]);
+        markApiReady();
+        await writeSpecToUrl(next);
+      } catch (error) {
+        if (id !== renderId.current) return;
+        setIssues(error instanceof SpecError ? error.issues : [(error as Error).message]);
+        throw error;
+      }
+    },
+    [],
+  );
 
   // The undo history of the spec, and whether its buttons can go back and forward
   const historyRef = useRef(new SpecHistory(DEFAULT_SPEC));
@@ -211,7 +234,8 @@ export function App() {
   // new undo history.
   const [opened, setOpened] = useState(0);
   const openSpec = useCallback(
-    (next: SpecInput) => {
+    (input: SpecInput) => {
+      const next = latestVersion(input);
       setOpened((count) => count + 1);
       historyRef.current.reset(next);
       syncSteps();
@@ -220,30 +244,36 @@ export function App() {
     [showSpec, syncSteps],
   );
 
-  // A function update applies to the newest spec, also when it runs after an async step
+  /**
+   * A function update applies to the newest spec, also when it runs after an async step. A new image
+   * from outside the editor gets follow false, so that it keeps its own size.
+   */
   const update = useCallback(
-    (change: SpecUpdate) => {
+    (change: SpecUpdate, { follow = true }: { follow?: boolean } = {}) => {
       const next = typeof change === "function" ? change(specRef.current) : change;
       historyRef.current.change(next, performance.now(), { ownStep: isOwnStep(change) });
       syncSteps();
-      void showSpec(next).catch(() => {});
+      void showSpec(next, { follow }).catch(() => {});
     },
     [showSpec, syncSteps],
   );
 
   // A preview shows a spec without a step in the undo history
-  const preview = useCallback((next: SpecInput) => void showSpec(next).catch(() => {}), [showSpec]);
+  const preview = useCallback(
+    (next: SpecInput) => void showSpec(next, { follow: true }).catch(() => {}),
+    [showSpec],
+  );
 
   const undo = useCallback(() => {
     const previous = historyRef.current.undo();
     syncSteps();
-    if (previous) void showSpec(previous).catch(() => {});
+    if (previous) void showSpec(previous, { follow: true }).catch(() => {});
   }, [showSpec, syncSteps]);
 
   const redo = useCallback(() => {
     const next = historyRef.current.redo();
     syncSteps();
-    if (next) void showSpec(next).catch(() => {});
+    if (next) void showSpec(next, { follow: true }).catch(() => {});
   }, [showSpec, syncSteps]);
 
   useEffect(() => {
@@ -256,7 +286,10 @@ export function App() {
         flash("The link has an invalid spec, so the default image shows", "error", LINK_ERROR_TIME);
       }),
     );
-    const onHashChange = () => void readSpecFromUrl().then((fromUrl) => fromUrl && update(fromUrl));
+    const onHashChange = () =>
+      void readSpecFromUrl().then(
+        (fromUrl) => fromUrl && update(latestVersion(fromUrl), { follow: false }),
+      );
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, [openSpec, update, flash]);
@@ -327,7 +360,7 @@ export function App() {
 
   const exportImage = async (format: ImageFormat) => {
     const spec = withoutMissingParts(specRef.current);
-    const name = specRef.current.windows[0]?.panes[0]?.title?.replace(/\.[^.]+$/, "") ?? "code";
+    const name = windowsOf(specRef.current)[0]?.panes[0]?.title?.replace(/\.[^.]+$/, "") ?? "code";
     startExport(`Exporting ${format.toUpperCase()}`, exportHint(spec, format, scale));
     try {
       const { blob } = await renderImage(spec, format, scale, metadata);
@@ -377,17 +410,17 @@ export function App() {
   if (!spec) return <div className="loading">Loading…</div>;
 
   // A selection of a removed window or popover ends
-  const layerCount = (kind: "text" | "image") =>
-    (kind === "text" ? spec.texts : spec.images)?.length ?? 0;
+  const layerCount = (kind: "text" | "image") => layersOf(spec, kind).length;
+  const windows = windowsOf(spec);
   const selection =
     selected &&
-    selected.windows.every((index) => index < spec.windows.length) &&
+    selected.windows.every((index) => index < windows.length) &&
     (selected.layers ?? []).every((layer) => layer.index < layerCount(layer.kind))
       ? selected
       : undefined;
   const selectedIndex =
     selection?.windows.length === 1 && !selection.layers?.length ? selection.windows[0] : undefined;
-  const selectedWindow = selectedIndex === undefined ? undefined : spec.windows[selectedIndex];
+  const selectedWindow = selectedIndex === undefined ? undefined : windows[selectedIndex];
 
   return (
     <div className="app">
@@ -451,12 +484,12 @@ export function App() {
                       layer={selection.layers[0]!}
                       text={
                         selection.layers[0]!.kind === "text"
-                          ? spec.texts?.[selection.layers[0]!.index]
+                          ? layersOf(spec, "text")[selection.layers[0]!.index]
                           : undefined
                       }
                       image={
                         selection.layers[0]!.kind === "image"
-                          ? spec.images?.[selection.layers[0]!.index]
+                          ? layersOf(spec, "image")[selection.layers[0]!.index]
                           : undefined
                       }
                       onChange={update}
@@ -465,11 +498,13 @@ export function App() {
                   )
                 }
                 onAddWindow={() => {
-                  update((current) => ({
-                    ...current,
-                    windows: [...current.windows, { panes: [{ title: "untitled.ts", code: "" }] }],
-                  }));
-                  setSelected({ windows: [spec.windows.length] });
+                  update(
+                    (current) =>
+                      addLayers(current, [
+                        { type: "window", panes: [{ title: "untitled.ts", code: "" }] },
+                      ]).spec,
+                  );
+                  setSelected({ windows: [windows.length] });
                 }}
               >
                 {selectedIndex !== undefined && !selection?.added && selectedWindow && (
@@ -479,7 +514,7 @@ export function App() {
                     lineNumbers={spec.lineNumbers ?? false}
                     frameless={rendered?.scene.theme.frameless ?? false}
                     warnings={(rendered?.scene.warnings ?? []).filter((warning) =>
-                      warning.path.startsWith(`windows.${selectedIndex}.`),
+                      warning.path.startsWith(`layers.${spec.layers.indexOf(selectedWindow)}.`),
                     )}
                     onChange={(window) =>
                       update((current) => updateWindow(current, selectedIndex, () => window))

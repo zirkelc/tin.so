@@ -45,6 +45,7 @@ import {
   SpecError,
   type LayerPosition,
   TEXT_LINE_HEIGHT,
+  type ImageSpec,
   type TextSpec,
   type WindowSpec,
 } from "./spec.ts";
@@ -170,7 +171,7 @@ export type WindowBox = Rect & {
 
 /** A setting of the spec that the image ignores, with the reason */
 export type SpecWarning = {
-  /** The path of the setting in the spec, such as "windows.0.frame" */
+  /** The path of the setting in the spec, such as "layers.0.frame" */
   path: string;
   message: string;
 };
@@ -1084,24 +1085,17 @@ function stackHeight(drafts: Array<LayerDraft>): number {
   return drafts.reduce((sum, draft) => sum + draft.box.height + draft.offset, 0);
 }
 
-// The order of the kinds of layers with the same z
-const KIND_ORDER: Record<LayerKind, number> = { window: 0, image: 1, text: 2 };
-
-/** The order in which the layers are painted, from the back to the front */
-function layerOrder(spec: Spec): Array<{ kind: LayerKind; index: number }> {
-  const layers = [
-    ...spec.windows.map((window, index) => ({ kind: "window" as const, index, z: window.z })),
-    ...spec.images.map((image, index) => ({ kind: "image" as const, index, z: image.z })),
-    ...spec.texts.map((text, index) => ({ kind: "text" as const, index, z: text.z })),
-  ];
-  return layers
-    .sort(
-      (a, b) =>
-        (a.z ?? KIND_ORDER[a.kind]) - (b.z ?? KIND_ORDER[b.kind]) ||
-        KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
-        a.index - b.index,
-    )
-    .map(({ kind, index }) => ({ kind, index }));
+/**
+ * Each layer of the spec, in its order, with its kind and its index among the layers of its kind.
+ * The order of the spec is the order that paints the layers, from the back to the front.
+ */
+function layerRefs(spec: Spec): Array<{ kind: LayerKind; index: number; path: string }> {
+  const counts: Record<LayerKind, number> = { window: 0, image: 0, text: 0 };
+  return spec.layers.map((layer, place) => ({
+    kind: layer.type,
+    index: counts[layer.type]++,
+    path: `layers.${place}`,
+  }));
 }
 
 // The largest width and height of the image, as the spec allows for a set size
@@ -1134,13 +1128,13 @@ export async function layout(input: unknown, options: LayoutOptions = {}): Promi
   const warnings: Array<SpecWarning> = [];
   const spec = {
     ...parsed,
-    windows: parsed.windows.map((window, index) => {
-      if (window.frame || theme.frameless) return window;
+    layers: parsed.layers.map((layer, index) => {
+      if (layer.type !== "window" || layer.frame || theme.frameless) return layer;
       warnings.push({
-        path: `windows.${index}.frame`,
+        path: `layers.${index}.frame`,
         message: `The theme ${theme.name} always shows the window, so the image ignores frame: false.`,
       });
-      return { ...window, frame: true };
+      return { ...layer, frame: true };
     }),
   };
   const mode = resolveMode(theme, spec.mode);
@@ -1182,8 +1176,12 @@ export async function layout(input: unknown, options: LayoutOptions = {}): Promi
     popoverText: textMetrics(font, POPOVER.fontSize, POPOVER.lineHeight),
   };
 
+  const refs = layerRefs(spec);
+  const pathOf = (kind: LayerKind, index: number) =>
+    refs.find((ref) => ref.kind === kind && ref.index === index)!.path;
+  const windowSpecs = spec.layers.filter((layer): layer is WindowSpec => layer.type === "window");
   const drafts = await Promise.all(
-    spec.windows.map(async (window, windowIndex) =>
+    windowSpecs.map(async (window, windowIndex) =>
       draftWindow(
         window,
         await Promise.all(
@@ -1192,7 +1190,7 @@ export async function layout(input: unknown, options: LayoutOptions = {}): Promi
               pane,
               window,
               spec,
-              `windows.${windowIndex}.panes.${paneIndex}`,
+              `${pathOf("window", windowIndex)}.panes.${paneIndex}`,
               base,
               options,
               window.frame &&
@@ -1219,35 +1217,46 @@ export async function layout(input: unknown, options: LayoutOptions = {}): Promi
 
   // The texts and images above and below the windows of the flow move the windows down, and the
   // image grows for them. Without windows in the flow, they are at the edges of the image.
-  const layerDrafts = [
-    ...spec.images.map((image, index): LayerDraft => ({
-      kind: "image",
-      index,
-      position: image.position,
-      align: image.align,
-      offset: image.offset,
-      x: image.x,
-      y: image.y,
-      box: {
-        x: image.x ?? 0,
-        y: image.y ?? 0,
-        ...imageBoxSize(image.src, image, `images.${index}`),
-        src: image.src,
-        opacity: image.opacity,
+  const imageSpecs = spec.layers.filter((layer): layer is ImageSpec => layer.type === "image");
+  const textSpecs = spec.layers.filter((layer): layer is TextSpec => layer.type === "text");
+  const layerDrafts = refs.flatMap(({ kind, index }): Array<LayerDraft> => {
+    if (kind === "window") return [];
+    if (kind === "image") {
+      const image = imageSpecs[index]!;
+      return [
+        {
+          kind: "image",
+          index,
+          position: image.position,
+          align: image.align,
+          offset: image.offset,
+          x: image.x,
+          y: image.y,
+          box: {
+            x: image.x ?? 0,
+            y: image.y ?? 0,
+            ...imageBoxSize(image.src, image, pathOf("image", index)),
+            src: image.src,
+            opacity: image.opacity,
+          },
+        },
+      ];
+    }
+    const text = textSpecs[index]!;
+    return [
+      {
+        kind: "text",
+        index,
+        position: text.position,
+        align: text.align,
+        offset: text.offset,
+        x: text.x,
+        y: text.y,
+        box: { ...textBox(text, base), x: text.x ?? 0, y: text.y ?? 0 },
       },
-    })),
-    ...spec.texts.map((text, index): LayerDraft => ({
-      kind: "text",
-      index,
-      position: text.position,
-      align: text.align,
-      offset: text.offset,
-      x: text.x,
-      y: text.y,
-      box: { ...textBox(text, base), x: text.x ?? 0, y: text.y ?? 0 },
-    })),
-  ];
-  // The layers of one position stack in their order in the spec: the images, then the texts
+    ];
+  });
+  // The texts and images of one position stack in their order in the spec
   const anchored = layerDrafts.filter(inFlow);
   let stacked: Array<Rect> = [];
   if (flow.length > 0 && anchored.length > 0) {
@@ -1369,12 +1378,13 @@ export async function layout(input: unknown, options: LayoutOptions = {}): Promi
           right: width - spec.padding,
         })
       : stacked.map((box) => shiftRect(box, dx, dy));
-  const placedLayers = layerDrafts.map((draft) => {
-    if (inFlow(draft)) return edgeLayers.shift()!;
-    return draft.box;
-  });
-  const images = placedLayers.slice(0, spec.images.length) as Array<ImageBox>;
-  const texts = placedLayers.slice(spec.images.length) as Array<TextBox>;
+  const images: Array<ImageBox> = [];
+  const texts: Array<TextBox> = [];
+  for (const draft of layerDrafts) {
+    const box = inFlow(draft) ? edgeLayers.shift()! : draft.box;
+    if (draft.kind === "image") images[draft.index] = box as ImageBox;
+    else texts[draft.index] = box as TextBox;
+  }
 
   const lines = windows.flatMap((window) => window.panes.flatMap((pane) => pane.lines));
   return {
@@ -1387,7 +1397,7 @@ export async function layout(input: unknown, options: LayoutOptions = {}): Promi
     windows,
     texts,
     images,
-    layers: layerOrder(spec),
+    layers: refs.map(({ kind, index }) => ({ kind, index })),
     warnings,
   };
 }

@@ -11,6 +11,7 @@ import {
   readImageSpec,
   readLink,
   SPEC_SCHEMA_URL,
+  specSchemaUrl,
   THEME_IDS,
 } from "@tin.so/core";
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
@@ -18,7 +19,16 @@ import { type Io, main } from "../src/main.ts";
 
 vi.mock(import("node:child_process"));
 
+const V1_SCHEMA_URL = specSchemaUrl(1);
+
 type TestIo = Io & { output: () => string; errors: () => string };
+
+// The layers of a type in a spec of version 2, without their type, in the order of the spec
+function layersOf(spec: any, type: string): Array<any> {
+  return spec.layers
+    .filter((layer: any) => layer.type === type)
+    .map(({ type: _type, ...layer }: any) => layer);
+}
 
 let cwd: string;
 
@@ -108,10 +118,13 @@ describe("render", () => {
     const png = await readFile(result.file);
     expect(pngSize(png)).toEqual({ width: result.width, height: result.height });
     const spec = (await readLink(result.link)) as any;
-    expect(spec.windows.length).toBe(1);
-    expect(spec.windows[0].tabs).toBe(true);
-    expect(spec.windows[0].controls).toBe("color");
-    expect(spec.windows[0].panes.map((pane: any) => pane.title)).toEqual(["main.ts", "plans.toml"]);
+    expect(layersOf(spec, "window").length).toBe(1);
+    expect(layersOf(spec, "window")[0].tabs).toBe(true);
+    expect(layersOf(spec, "window")[0].controls).toBe("color");
+    expect(layersOf(spec, "window")[0].panes.map((pane: any) => pane.title)).toEqual([
+      "main.ts",
+      "plans.toml",
+    ]);
   });
 
   test("should put each file in its own window", async () => {
@@ -139,7 +152,7 @@ describe("render", () => {
     expect(result.width / result.height).toBeCloseTo(16 / 9, 2);
     const spec = (await readLink(result.link)) as any;
     expect(spec.theme).toBe("nord");
-    expect(spec.windows.length).toBe(2);
+    expect(layersOf(spec, "window").length).toBe(2);
   });
 
   test("should render a spec from stdin to an SVG", async () => {
@@ -147,7 +160,7 @@ describe("render", () => {
     const io = createIo(
       JSON.stringify({
         $schema: SPEC_SCHEMA_URL,
-        windows: [{ panes: [{ title: "a.py", code: "print(1)" }] }],
+        layers: [{ type: "window", panes: [{ title: "a.py", code: "print(1)" }] }],
       }),
     );
 
@@ -167,7 +180,7 @@ describe("render", () => {
       JSON.stringify({
         $schema: SPEC_SCHEMA_URL,
         theme: "nord",
-        windows: [{ frame: false, panes: [{ code: "a" }] }],
+        layers: [{ type: "window", frame: false, panes: [{ code: "a" }] }],
       }),
     );
 
@@ -177,7 +190,7 @@ describe("render", () => {
     // Assert
     expect(code).toBe(0);
     expect(io.errors()).toBe(
-      "Warning: windows.0.frame: The theme Nord always shows the window, so the image ignores frame: false.\n",
+      "Warning: layers.0.frame: The theme Nord always shows the window, so the image ignores frame: false.\n",
     );
   });
 
@@ -209,7 +222,7 @@ describe("render", () => {
 
     // Assert
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(spec.texts).toEqual([{ text: "Lambdas" }]);
+    expect(layersOf(spec, "text")).toEqual([{ text: "Lambdas" }]);
   });
 
   test("should add the heading before the texts of a spec and keep the texts", async () => {
@@ -217,6 +230,7 @@ describe("render", () => {
     await writeFile(
       join(cwd, "spec.json"),
       JSON.stringify({
+        $schema: V1_SCHEMA_URL,
         texts: [
           { text: "tin.so", position: "bottom" },
           { text: "Old", size: 48, weight: 700 },
@@ -231,7 +245,7 @@ describe("render", () => {
 
     // Assert
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(spec.texts).toEqual([
+    expect(layersOf(spec, "text")).toEqual([
       { text: "Lambdas" },
       { text: "tin.so", position: "bottom" },
       { text: "Old", size: 48, weight: 700 },
@@ -243,6 +257,7 @@ describe("render", () => {
     await writeFile(
       join(cwd, "spec.json"),
       JSON.stringify({
+        $schema: V1_SCHEMA_URL,
         texts: [{ text: "tin.so", position: "bottom" }],
         windows: [{ panes: [{ code: "x" }] }],
       }),
@@ -254,7 +269,10 @@ describe("render", () => {
 
     // Assert
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(spec.texts).toEqual([{ text: "Lambdas" }, { text: "tin.so", position: "bottom" }]);
+    expect(layersOf(spec, "text")).toEqual([
+      { text: "Lambdas" },
+      { text: "tin.so", position: "bottom" },
+    ]);
   });
 
   test("should put the heading below the windows", async () => {
@@ -277,7 +295,7 @@ describe("render", () => {
 
     // Assert
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(spec.texts).toEqual([{ text: "Lambdas", position: "bottom" }]);
+    expect(layersOf(spec, "text")).toEqual([{ text: "Lambdas", position: "bottom" }]);
   });
 
   test("should add the heading below the windows before the texts of a spec", async () => {
@@ -285,6 +303,7 @@ describe("render", () => {
     await writeFile(
       join(cwd, "spec.json"),
       JSON.stringify({
+        $schema: V1_SCHEMA_URL,
         texts: [{ text: "Title" }, { text: "tin.so", position: "bottom", size: 20 }],
         windows: [{ panes: [{ code: "x" }] }],
       }),
@@ -307,7 +326,7 @@ describe("render", () => {
 
     // Assert
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(spec.texts).toEqual([
+    expect(layersOf(spec, "text")).toEqual([
       { text: "Lambdas", position: "bottom" },
       { text: "Title" },
       { text: "tin.so", position: "bottom", size: 20 },
@@ -326,7 +345,9 @@ describe("render", () => {
 
     // Assert
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(spec.texts).toEqual([{ text: "Lambdas", position: "bottom", align: "right" }]);
+    expect(layersOf(spec, "text")).toEqual([
+      { text: "Lambdas", position: "bottom", align: "right" },
+    ]);
   });
 
   test("should reject a heading position without a heading", async () => {
@@ -427,7 +448,7 @@ describe("render", () => {
       JSON.stringify({
         $schema: SPEC_SCHEMA_URL,
         theme: "nope",
-        windows: [{ panes: [{ code: "x", color: "red" }] }],
+        layers: [{ type: "window", panes: [{ code: "x", color: "red" }] }],
       }),
     );
 
@@ -437,7 +458,7 @@ describe("render", () => {
     // Assert
     expect(code).toBe(1);
     expect(io.errors()).toContain("theme: expected one of");
-    expect(io.errors()).toContain("windows.0.panes.0.color");
+    expect(io.errors()).toContain("layers.0.panes.0.color");
   });
 
   test("should report a file that does not exist", async () => {
@@ -503,7 +524,7 @@ describe("render metadata", () => {
     // Assert
     const result = JSON.parse(io.output());
     const spec = (await readImageSpec(await readFile(result.file))) as any;
-    expect(spec.windows[0].panes[0].title).toBe("main.ts");
+    expect(layersOf(spec, "window")[0].panes[0].title).toBe("main.ts");
   });
 
   test("should write no spec into the image with --no-metadata", async () => {
@@ -534,7 +555,7 @@ describe("render metadata", () => {
     expect(code).toBe(0);
     const spec = (await readImageSpec(await readFile(join(cwd, "new.png")))) as any;
     expect(spec.theme).toBe("dracula");
-    expect(spec.windows[0].panes[0].title).toBe("main.ts");
+    expect(layersOf(spec, "window")[0].panes[0].title).toBe("main.ts");
   });
 
   test("should name the output after an image input", async () => {
@@ -595,7 +616,7 @@ describe("render --code", () => {
     const png = await readFile(result.file);
     expect(pngSize(png)).toEqual({ width: result.width, height: result.height });
     const spec = (await readLink(result.link)) as any;
-    expect(spec.windows).toEqual([
+    expect(layersOf(spec, "window")).toEqual([
       { tabs: true, panes: [{ title: "main.ts", code: "const a = 1;\n" }] },
     ]);
   });
@@ -610,7 +631,7 @@ describe("render --code", () => {
     // Assert
     expect(code).toBe(0);
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(spec.windows[0].panes[0].code).toBe("  const a = 1;\n");
+    expect(layersOf(spec, "window")[0].panes[0].code).toBe("  const a = 1;\n");
   });
 
   test("should set the language of code without a title", async () => {
@@ -637,12 +658,12 @@ describe("render --code", () => {
     // Assert
     const result = JSON.parse(io.output());
     const spec = (await readLink(result.link)) as any;
-    expect(spec.windows[0].panes).toEqual([{ language: "py", code: "x = 1" }]);
+    expect(layersOf(spec, "window")[0].panes).toEqual([{ language: "py", code: "x = 1" }]);
   });
 
   test("should read the text of --code - as code, also a spec", async () => {
     // Arrange
-    const text = JSON.stringify({ $schema: SPEC_SCHEMA_URL, windows: [] });
+    const text = JSON.stringify({ $schema: SPEC_SCHEMA_URL, layers: [] });
     const io = createIo(text);
 
     // Act
@@ -651,7 +672,7 @@ describe("render --code", () => {
     // Assert
     expect(code).toBe(0);
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(spec.windows[0].panes).toEqual([{ language: "json", code: text }]);
+    expect(layersOf(spec, "window")[0].panes).toEqual([{ language: "json", code: text }]);
   });
 
   test("should reject --code together with input files", async () => {
@@ -759,7 +780,9 @@ describe("link", () => {
     // Assert
     expect(code).toBe(0);
     const spec = (await readLink(io.output().trim())) as any;
-    expect(spec.windows[0].panes).toEqual([{ title: "plans.toml", code: "[free]\nprice = 0\n" }]);
+    expect(layersOf(spec, "window")[0].panes).toEqual([
+      { title: "plans.toml", code: "[free]\nprice = 0\n" },
+    ]);
   });
 });
 
@@ -776,7 +799,10 @@ describe("default command", () => {
     const result = JSON.parse(io.output());
     expect(result.file).toBe(join(cwd, "main.png"));
     const spec = (await readLink(result.link)) as any;
-    expect(spec.windows[0].panes.map((pane: any) => pane.title)).toEqual(["main.ts", "plans.toml"]);
+    expect(layersOf(spec, "window")[0].panes.map((pane: any) => pane.title)).toEqual([
+      "main.ts",
+      "plans.toml",
+    ]);
   });
 
   test("should render code from stdin without an input argument", async () => {
@@ -791,7 +817,9 @@ describe("default command", () => {
     const result = JSON.parse(io.output());
     expect(result.file).toBe(join(cwd, "main.png"));
     const spec = (await readLink(result.link)) as any;
-    expect(spec.windows).toEqual([{ panes: [{ title: "main.ts", code: "const a = 1;\n" }] }]);
+    expect(layersOf(spec, "window")).toEqual([
+      { panes: [{ title: "main.ts", code: "const a = 1;\n" }] },
+    ]);
   });
 
   test("should accept options before the input", async () => {
@@ -809,7 +837,7 @@ describe("default command", () => {
     expect(copies.length).toBe(1);
     const spec = (await readLink(result.link)) as any;
     expect(spec.theme).toBe("tokyo-night");
-    expect(spec.windows[0].panes[0].title).toBe("main.ts");
+    expect(layersOf(spec, "window")[0].panes[0].title).toBe("main.ts");
   });
 
   test("should run the command when a file has the name of the command", async () => {
@@ -859,7 +887,10 @@ describe("spec detection", () => {
   test("should read JSON on stdin with the tin $schema as a spec", async () => {
     // Arrange
     const hosted = createIo(
-      JSON.stringify({ $schema: SPEC_SCHEMA_URL, windows: [{ panes: [{ code: "x" }] }] }),
+      JSON.stringify({
+        $schema: SPEC_SCHEMA_URL,
+        layers: [{ type: "window", panes: [{ code: "x" }] }],
+      }),
     );
     const app = createIo(
       JSON.stringify({
@@ -875,8 +906,8 @@ describe("spec detection", () => {
     // Assert
     const hostedSpec = (await readLink(JSON.parse(hosted.output()).link)) as any;
     const appSpec = (await readLink(JSON.parse(app.output()).link)) as any;
-    expect(hostedSpec.windows[0].panes).toEqual([{ code: "x" }]);
-    expect(appSpec.windows[0].panes).toEqual([{ code: "y" }]);
+    expect(layersOf(hostedSpec, "window")[0].panes).toEqual([{ code: "x" }]);
+    expect(layersOf(appSpec, "window")[0].panes).toEqual([{ code: "y" }]);
   });
 
   test("should read other JSON on stdin as code with the language json", async () => {
@@ -892,7 +923,7 @@ describe("spec detection", () => {
     const result = JSON.parse(io.output());
     expect(result.file).toBe(join(cwd, "tin.png"));
     const spec = (await readLink(result.link)) as any;
-    expect(spec.windows[0].panes).toEqual([{ language: "json", code: text }]);
+    expect(layersOf(spec, "window")[0].panes).toEqual([{ language: "json", code: text }]);
   });
 
   test("should take the language of JSON on stdin from the title", async () => {
@@ -904,7 +935,7 @@ describe("spec detection", () => {
 
     // Assert
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(spec.windows[0].panes).toEqual([
+    expect(layersOf(spec, "window")[0].panes).toEqual([
       { title: "package.json", code: '{ "name": "tin.so" }' },
     ]);
   });
@@ -919,27 +950,26 @@ describe("spec detection", () => {
     // Assert
     expect(code).toBe(0);
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(spec.windows[0].panes[0].language).toBe("json");
+    expect(layersOf(spec, "window")[0].panes[0].language).toBe("json");
     expect(io.errors()).toContain("--spec");
   });
 
-  test("should read a .json file with windows and without $schema as a spec", async () => {
+  test("should read a .json file with layers and without $schema as code and give a hint", async () => {
     // Arrange
     await writeFile(
-      join(cwd, "old.json"),
-      JSON.stringify({ windows: [{ panes: [{ code: "x" }] }] }),
+      join(cwd, "spec.json"),
+      JSON.stringify({ layers: [{ type: "window", panes: [{ code: "x" }] }] }),
     );
     const io = createIo();
 
     // Act
-    const code = await main(["old.json", "--json"], io);
+    const code = await main(["spec.json", "--json"], io);
 
     // Assert
     expect(code).toBe(0);
-    const result = JSON.parse(io.output());
-    expect(result.file).toBe(join(cwd, "old.png"));
-    const spec = (await readLink(result.link)) as any;
-    expect(spec.windows[0].panes).toEqual([{ code: "x" }]);
+    const spec = (await readLink(JSON.parse(io.output()).link)) as any;
+    expect(layersOf(spec, "window")[0].panes[0].title).toBe("spec.json");
+    expect(io.errors()).toContain("--spec");
   });
 
   test("should read a .json file that is not a spec as code", async () => {
@@ -955,7 +985,7 @@ describe("spec detection", () => {
     const result = JSON.parse(io.output());
     expect(result.file).toBe(join(cwd, "package.png"));
     const spec = (await readLink(result.link)) as any;
-    expect(spec.windows[0].panes).toEqual([
+    expect(layersOf(spec, "window")[0].panes).toEqual([
       { title: "package.json", code: '{ "name": "tin.so" }\n' },
     ]);
   });
@@ -974,8 +1004,8 @@ describe("spec detection", () => {
     // Assert
     const stdinSpec = (await readLink(JSON.parse(stdin.output()).link)) as any;
     const fileSpec = (await readLink(JSON.parse(file.output()).link)) as any;
-    expect(stdinSpec.windows[0].panes).toEqual([{ code: "x" }]);
-    expect(fileSpec.windows[0].panes).toEqual([{ code: "x" }]);
+    expect(layersOf(stdinSpec, "window")[0].panes).toEqual([{ code: "x" }]);
+    expect(layersOf(fileSpec, "window")[0].panes).toEqual([{ code: "x" }]);
   });
 
   test("should say that the input is not JSON with --spec", async () => {
@@ -992,7 +1022,7 @@ describe("spec detection", () => {
 
   test("should read a spec as code with --no-spec", async () => {
     // Arrange
-    const json = JSON.stringify({ $schema: SPEC_SCHEMA_URL, windows: [] });
+    const json = JSON.stringify({ $schema: SPEC_SCHEMA_URL, layers: [] });
     await writeFile(join(cwd, "spec.json"), json);
     const stdin = createIo(json);
     const file = createIo();
@@ -1004,8 +1034,8 @@ describe("spec detection", () => {
     // Assert
     const stdinSpec = (await readLink(JSON.parse(stdin.output()).link)) as any;
     const fileSpec = (await readLink(JSON.parse(file.output()).link)) as any;
-    expect(stdinSpec.windows[0].panes).toEqual([{ language: "json", code: json }]);
-    expect(fileSpec.windows[0].panes).toEqual([{ title: "spec.json", code: json }]);
+    expect(layersOf(stdinSpec, "window")[0].panes).toEqual([{ language: "json", code: json }]);
+    expect(layersOf(fileSpec, "window")[0].panes).toEqual([{ title: "spec.json", code: json }]);
   });
 });
 
@@ -1115,7 +1145,7 @@ describe("schema", () => {
 
     // Assert
     const schema = JSON.parse(io.output());
-    expect(schema.required).toEqual(["windows"]);
+    expect(schema.required).toEqual(["layers"]);
     expect(schema.additionalProperties).toBe(false);
   });
 });
@@ -1486,9 +1516,9 @@ describe("arguments", () => {
 
     // Assert
     const spec = (await readLink(io.output().trim())) as any;
-    expect(spec.windows[0].titleBar).toBe(false);
-    expect(spec.windows[0].frame).toBe(false);
-    expect(spec.windows[0].split).toBe("column");
+    expect(layersOf(spec, "window")[0].titleBar).toBe(false);
+    expect(layersOf(spec, "window")[0].frame).toBe(false);
+    expect(layersOf(spec, "window")[0].split).toBe("column");
   });
 });
 
@@ -1546,7 +1576,7 @@ describe("images", () => {
     await writeFile(join(cwd, "specs", "assets", "logo.svg"), LOGO_SVG);
     await writeFile(
       join(cwd, "specs", "spec.json"),
-      JSON.stringify({ windows: [{ panes: [{ code: "x" }] }], ...spec }),
+      JSON.stringify({ $schema: V1_SCHEMA_URL, windows: [{ panes: [{ code: "x" }] }], ...spec }),
     );
   }
 
@@ -1561,7 +1591,7 @@ describe("images", () => {
     // Assert
     expect(code).toBe(0);
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(spec.images).toEqual([{ src: LOGO_URL }]);
+    expect(layersOf(spec, "image")).toEqual([{ src: LOGO_URL }]);
   });
 
   test("should not read an image path from the spec of a shared image", async () => {
@@ -1598,7 +1628,7 @@ describe("images", () => {
     // Assert
     expect(code).toBe(0);
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(spec.images).toEqual([{ src: LOGO_URL }]);
+    expect(layersOf(spec, "image")).toEqual([{ src: LOGO_URL }]);
   });
 
   test("should add an image file below the windows after the images of a spec", async () => {
@@ -1622,7 +1652,7 @@ describe("images", () => {
     // Assert
     expect(code).toBe(0);
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(spec.images).toEqual([
+    expect(layersOf(spec, "image")).toEqual([
       { src: LOGO_URL, width: 80 },
       { src: LOGO_URL, position: "bottom" },
     ]);
@@ -1642,7 +1672,7 @@ describe("images", () => {
     // Assert
     expect(code).toBe(0);
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(spec.images).toEqual([{ src: LOGO_URL, align: "left" }]);
+    expect(layersOf(spec, "image")).toEqual([{ src: LOGO_URL, align: "left" }]);
   });
 
   test("should give an image file a width", async () => {
@@ -1659,7 +1689,7 @@ describe("images", () => {
     // Assert
     expect(code).toBe(0);
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(spec.images).toEqual([{ src: LOGO_URL, width: 120 }]);
+    expect(layersOf(spec, "image")).toEqual([{ src: LOGO_URL, width: 120 }]);
   });
 
   test("should give an image file a width and a height", async () => {
@@ -1685,7 +1715,7 @@ describe("images", () => {
     // Assert
     expect(code).toBe(0);
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(spec.images).toEqual([{ src: LOGO_URL, width: 120, height: 40 }]);
+    expect(layersOf(spec, "image")).toEqual([{ src: LOGO_URL, width: 120, height: 40 }]);
   });
 
   test("should reject an image size without an image", async () => {
@@ -1730,7 +1760,7 @@ describe("images", () => {
     // Assert
     expect(code).toBe(0);
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(spec.images).toEqual([{ src: LOGO_URL }]);
+    expect(layersOf(spec, "image")).toEqual([{ src: LOGO_URL }]);
   });
 
   test("should reject a place without a side", async () => {
@@ -1774,5 +1804,107 @@ describe("images", () => {
     expect(io.errors()).toBe(
       "images.0.src: assets/logo.gif is not an SVG, PNG or JPEG file. Use a .svg, .png, .jpg or .jpeg file.\n",
     );
+  });
+});
+
+describe("spec versions", () => {
+  // The type and the text or the first pane title of each layer, in the order of the spec
+  const names = (spec: any): Array<string> =>
+    spec.layers.map(
+      (layer: any) => `${layer.type}:${layer.text ?? layer.panes?.[0]?.code ?? layer.width}`,
+    );
+
+  test("should write a spec of version 1 as version 2 into the link", async () => {
+    // Arrange
+    await writeFile(
+      join(cwd, "spec.json"),
+      JSON.stringify({ $schema: V1_SCHEMA_URL, windows: [{ panes: [{ code: "x" }] }] }),
+    );
+    const io = createIo();
+
+    // Act
+    const code = await main(["spec.json", "--json"], io);
+
+    // Assert
+    expect(code).toBe(0);
+    const spec = (await readLink(JSON.parse(io.output()).link)) as any;
+    expect(spec.v).toBe(2);
+    expect(spec.windows).toBe(undefined);
+    expect(spec.layers).toEqual([{ type: "window", panes: [{ code: "x" }] }]);
+  });
+
+  test("should replace an invalid value of a spec of version 1 with the option", async () => {
+    // Arrange
+    await writeFile(
+      join(cwd, "spec.json"),
+      JSON.stringify({
+        $schema: V1_SCHEMA_URL,
+        theme: "nope",
+        windows: [{ panes: [{ code: "x" }] }],
+      }),
+    );
+    const io = createIo();
+
+    // Act
+    const code = await main(["spec.json", "--theme", "dracula", "--json"], io);
+
+    // Assert
+    expect(code).toBe(0);
+    const spec = (await readLink(JSON.parse(io.output()).link)) as any;
+    expect(spec.theme).toBe("dracula");
+    expect(spec.layers).toEqual([{ type: "window", panes: [{ code: "x" }] }]);
+  });
+
+  test("should put the heading after the images and before the texts of a spec", async () => {
+    // Arrange
+    await writeFile(
+      join(cwd, "spec.json"),
+      JSON.stringify({
+        $schema: SPEC_SCHEMA_URL,
+        layers: [
+          { type: "window", panes: [{ code: "w" }] },
+          {
+            type: "image",
+            src: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0IiBoZWlnaHQ9IjIiLz4=",
+            width: 9,
+          },
+          { type: "text", text: "T" },
+        ],
+      }),
+    );
+    const io = createIo();
+
+    // Act
+    await main(["spec.json", "--heading", "H", "--json"], io);
+
+    // Assert
+    const spec = (await readLink(JSON.parse(io.output()).link)) as any;
+    expect(names(spec)).toEqual(["window:w", "image:9", "text:H", "text:T"]);
+  });
+
+  test("should put an image file after the images and before the texts of a spec", async () => {
+    // Arrange
+    await writeFile(
+      join(cwd, "logo.svg"),
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="2"/>',
+    );
+    await writeFile(
+      join(cwd, "spec.json"),
+      JSON.stringify({
+        $schema: SPEC_SCHEMA_URL,
+        layers: [
+          { type: "text", text: "T" },
+          { type: "window", panes: [{ code: "w" }] },
+        ],
+      }),
+    );
+    const io = createIo();
+
+    // Act
+    await main(["spec.json", "--image", "logo.svg", "--image-width", "7", "--json"], io);
+
+    // Assert
+    const spec = (await readLink(JSON.parse(io.output()).link)) as any;
+    expect(names(spec)).toEqual(["image:7", "text:T", "window:w"]);
   });
 });

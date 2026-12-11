@@ -5,7 +5,7 @@ import {
   getFrameColors,
   languageName,
   type Mode,
-  parseSpec,
+  migrateSpec,
   POPOVER_PADDING,
   resolveMode,
   type Scene,
@@ -26,10 +26,10 @@ import { AUTO_LANGUAGE, iconOptions, LANGUAGE_OPTIONS } from "./options.tsx";
 import { indentOnTab } from "./Preview.tsx";
 import { Select, type SelectOption } from "./select.tsx";
 import {
+  attachToLine,
+  fittedPadding,
   fitToPadding,
   fitToRatio,
-  fittedPadding,
-  attachToLine,
   hasAnchor,
   isDetached,
   isPositioned,
@@ -38,9 +38,10 @@ import {
   resetPositions,
   setLineNumbers,
   titleBarTarget,
+  type WindowInput,
+  windowsOf,
   withAspectRatio,
   withLanguage,
-  type WindowInput,
 } from "./spec-edits.ts";
 import { DEFAULT_SPEC } from "./state.ts";
 
@@ -255,7 +256,7 @@ export function Settings(props: {
           onChange={(lineNumbers) => onChange(setLineNumbers(spec, lineNumbers))}
         />
       </div>
-      {spec.windows.length > 1 && (
+      {windowsOf(spec).length > 1 && (
         <Segmented
           label="Windows"
           value={spec.direction ?? "column"}
@@ -295,7 +296,7 @@ function languageOptions(auto: string): Array<SelectOption<string>> {
 }
 
 // The code of the default image counts as an example, so that a new language replaces it
-const DEFAULT_CODES = DEFAULT_SPEC.windows.flatMap((window) =>
+const DEFAULT_CODES = windowsOf(DEFAULT_SPEC).flatMap((window) =>
   window.panes.map((pane) => pane.code),
 );
 
@@ -760,16 +761,18 @@ export function JsonEditor(props: { spec: SpecInput; onChange: (spec: SpecInput)
       setIssues([(caught as Error).message]);
       return;
     }
+    // A spec of an older version changes into the latest version
+    let spec: SpecInput;
     try {
-      parseSpec(value);
+      spec = migrateSpec(value);
     } catch (caught) {
       if (!(caught instanceof SpecError)) throw caught;
       setIssues(caught.issues);
       return;
     }
     setIssues([]);
-    appliedRef.current = value as SpecInput;
-    props.onChange(value as SpecInput);
+    appliedRef.current = spec;
+    props.onChange(spec);
   };
 
   return (

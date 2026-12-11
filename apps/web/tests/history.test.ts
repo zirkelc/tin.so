@@ -2,7 +2,10 @@ import type { SpecInput } from "@tin.so/core";
 import { describe, expect, test } from "vite-plus/test";
 import { SpecHistory } from "../src/history.ts";
 
-const spec = (padding: number): SpecInput => ({ padding, windows: [{ panes: [{ code: "a" }] }] });
+const spec = (padding: number): SpecInput => ({
+  padding,
+  layers: [{ type: "window", panes: [{ code: "a" }] }],
+});
 
 describe("SpecHistory", () => {
   test("should undo a change to the spec before it", () => {

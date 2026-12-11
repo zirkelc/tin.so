@@ -27,8 +27,10 @@ export function Counter({ step = 1 }: Props) {
 const EDITOR: SpecInput = {
   theme: "github",
   background: "linear-gradient(135deg, #2e1065 0%, #7c3aed 50%, #f97316 100%)",
-  windows: [{ panes: [{ title: "counter.tsx", code: counter }] }],
-  texts: [{ text: "A counter in React", size: 36, weight: 700, offset: 56 }],
+  layers: [
+    { type: "window", panes: [{ title: "counter.tsx", code: counter }] },
+    { type: "text", text: "A counter in React", size: 36, weight: 700, offset: 56 },
+  ],
 };
 
 // Two windows in a free layout. The second window moves up until its top snaps to the first one.
@@ -37,8 +39,9 @@ const ARRANGE: SpecInput = {
   background: "linear-gradient(135deg, #1e1b4b 0%, #6d28d9 55%, #db2777 100%)",
   width: 960,
   height: 400,
-  windows: [
+  layers: [
     {
+      type: "window",
       x: 64,
       y: 150,
       title: "client.ts",
@@ -51,6 +54,7 @@ const ARRANGE: SpecInput = {
       ],
     },
     {
+      type: "window",
       x: 520,
       y: 250,
       title: "server.ts",

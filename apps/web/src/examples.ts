@@ -2378,8 +2378,9 @@ export const SHOWCASE_EXAMPLES: Array<{ name: string; language: string; spec: Sp
     name: "Function and test",
     language: "typescript",
     spec: {
-      windows: [
+      layers: [
         {
+          type: "window",
           tabs: true,
           titleBar: false,
           panes: [
@@ -2412,8 +2413,9 @@ test("adds the prices", () => {
     language: "typescript",
     spec: {
       aspectRatio: "16:9",
-      windows: [
+      layers: [
         {
+          type: "window",
           panes: [
             {
               title: "handler.ts",
@@ -2447,8 +2449,9 @@ export async function handler(request: Request) {
     language: "javascript",
     spec: {
       direction: "row",
-      windows: [
+      layers: [
         {
+          type: "window",
           panes: [
             {
               title: "main.js",
@@ -2464,6 +2467,7 @@ worker.onmessage = (event) => {
           ],
         },
         {
+          type: "window",
           panes: [
             {
               title: "worker.js",
@@ -2483,8 +2487,9 @@ worker.onmessage = (event) => {
     name: "Component and styles",
     language: "tsx",
     spec: {
-      windows: [
+      layers: [
         {
+          type: "window",
           tabs: true,
           titleBar: false,
           panes: [
@@ -2522,8 +2527,9 @@ export function Button({ label, onClick }: Props) {
     name: "Function and test",
     language: "python",
     spec: {
-      windows: [
+      layers: [
         {
+          type: "window",
           tabs: true,
           titleBar: false,
           panes: [
@@ -2557,8 +2563,9 @@ def test_slugify():
     language: "python",
     spec: {
       aspectRatio: "1:1",
-      windows: [
+      layers: [
         {
+          type: "window",
           panes: [
             {
               title: "order.py",
@@ -2592,8 +2599,9 @@ order = Order(id=1, items=["book"])`,
     name: "Function and unit test",
     language: "rust",
     spec: {
-      windows: [
+      layers: [
         {
+          type: "window",
           panes: [
             {
               title: "lib.rs",
@@ -2624,8 +2632,9 @@ mod tests {
     name: "HTTP server",
     language: "go",
     spec: {
-      windows: [
+      layers: [
         {
+          type: "window",
           panes: [
             {
               title: "main.go",
@@ -2665,8 +2674,9 @@ func main() {
     language: "java",
     spec: {
       direction: "row",
-      windows: [
+      layers: [
         {
+          type: "window",
           panes: [
             {
               title: "Point.java",
@@ -2684,6 +2694,7 @@ func main() {
           ],
         },
         {
+          type: "window",
           panes: [
             {
               title: "Main.java",
@@ -2705,8 +2716,9 @@ func main() {
     language: "kotlin",
     spec: {
       aspectRatio: "16:9",
-      windows: [
+      layers: [
         {
+          type: "window",
           panes: [
             {
               title: "Result.kt",
@@ -2732,8 +2744,9 @@ fun <T> Result<T>.describe(): String = when (this) {
     language: "swift",
     spec: {
       aspectRatio: "1:1",
-      windows: [
+      layers: [
         {
+          type: "window",
           panes: [
             {
               title: "CounterView.swift",
@@ -2767,8 +2780,9 @@ struct CounterView: View {
     name: "Header and source",
     language: "c",
     spec: {
-      windows: [
+      layers: [
         {
+          type: "window",
           tabs: true,
           titleBar: false,
           panes: [
@@ -2805,8 +2819,9 @@ float vec2_length(Vec2 v) {
     name: "Before and after",
     language: "cpp",
     spec: {
-      windows: [
+      layers: [
         {
+          type: "window",
           tabs: true,
           titleBar: false,
           panes: [
@@ -2835,8 +2850,9 @@ int total = std::accumulate(prices.begin(), prices.end(), 0);`,
     language: "csharp",
     spec: {
       aspectRatio: "16:9",
-      windows: [
+      layers: [
         {
+          type: "window",
           panes: [
             {
               title: "Program.cs",
@@ -2868,8 +2884,9 @@ app.Run();`,
     name: "Route and controller",
     language: "php",
     spec: {
-      windows: [
+      layers: [
         {
+          type: "window",
           tabs: true,
           titleBar: false,
           panes: [
@@ -2909,8 +2926,9 @@ class PostController extends Controller
     name: "Class and spec",
     language: "ruby",
     spec: {
-      windows: [
+      layers: [
         {
+          type: "window",
           tabs: true,
           titleBar: false,
           panes: [
@@ -2948,8 +2966,9 @@ end`,
     name: "Table and query",
     language: "sql",
     spec: {
-      windows: [
+      layers: [
         {
+          type: "window",
           panes: [
             {
               title: "001_create_orders.sql",
@@ -2963,6 +2982,7 @@ end`,
           ],
         },
         {
+          type: "window",
           panes: [
             {
               title: "top_customers.sql",
@@ -2984,8 +3004,9 @@ LIMIT 5;`,
     language: "shellscript",
     spec: {
       aspectRatio: "16:9",
-      windows: [
+      layers: [
         {
+          type: "window",
           panes: [
             {
               title: "release.sh",
@@ -3010,8 +3031,9 @@ npm publish --access public`,
     name: "Page and styles",
     language: "html",
     spec: {
-      windows: [
+      layers: [
         {
+          type: "window",
           tabs: true,
           titleBar: false,
           panes: [
@@ -3055,8 +3077,9 @@ npm publish --access public`,
     name: "Before and after",
     language: "css",
     spec: {
-      windows: [
+      layers: [
         {
+          type: "window",
           tabs: true,
           titleBar: false,
           panes: [
@@ -3090,8 +3113,9 @@ npm publish --access public`,
     name: "Package manifest",
     language: "json",
     spec: {
-      windows: [
+      layers: [
         {
+          type: "window",
           panes: [
             {
               title: "package.json",
@@ -3129,8 +3153,9 @@ npm publish --access public`,
     language: "yaml",
     spec: {
       aspectRatio: "1.91:1",
-      windows: [
+      layers: [
         {
+          type: "window",
           panes: [
             {
               title: "ci.yml",

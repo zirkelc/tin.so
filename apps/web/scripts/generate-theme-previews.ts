@@ -13,7 +13,8 @@ const OUT_FILE = new URL("../src/theme-previews.json", import.meta.url);
 const PREVIEW_LINES = [0, 3, 4, 6];
 const PALETTE_SIZE = 6;
 
-const code = DEFAULT_SPEC.windows[0]!.panes[0]!.code;
+const startWindow = DEFAULT_SPEC.layers.find((layer) => layer.type === "window")!;
+const code = startWindow.panes[0]!.code;
 const previews: Record<string, Partial<Record<Mode, unknown>>> = {};
 
 for (const theme of THEMES) {

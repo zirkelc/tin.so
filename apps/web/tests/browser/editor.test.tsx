@@ -24,18 +24,20 @@ import {
   themeTrigger,
   unmountApp,
 } from "./app.tsx";
+import { imagesIn, textsIn, typesIn, windowsIn } from "../layers-of.ts";
 
 const TWO_WINDOWS: SpecInput = {
-  windows: [
-    { panes: [{ title: "a.ts", code: "const a = 1;" }] },
-    { panes: [{ title: "b.ts", code: "const b = 2;" }] },
+  layers: [
+    { type: "window", panes: [{ title: "a.ts", code: "const a = 1;" }] },
+    { type: "window", panes: [{ title: "b.ts", code: "const b = 2;" }] },
   ],
 };
 
 // One window with a popover on the word "plans"
 const POPOVER_SPEC: SpecInput = {
-  windows: [
+  layers: [
     {
+      type: "window",
       panes: [
         {
           title: "a.ts",
@@ -82,7 +84,7 @@ describe("preview", () => {
     const svg = previewSvg()!;
     const size = `${svg.getAttribute("width")} × ${svg.getAttribute("height")}`;
     await expect.element(page.getByText(size)).toBeVisible();
-    await expect.element(codeField(1)).toHaveValue(DEFAULT_SPEC.windows[0]!.panes[0]!.code);
+    await expect.element(codeField(1)).toHaveValue(windowsIn(DEFAULT_SPEC)[0]!.panes[0]!.code);
   });
 
   test("should show the logo and the name in the header", async () => {
@@ -116,7 +118,7 @@ describe("preview", () => {
 
     // Assert
     // A link carries the version of the spec
-    await expect.poll(() => specInUrl()).toEqual({ v: 1, ...DEFAULT_SPEC });
+    await expect.poll(() => specInUrl()).toEqual({ v: 2, ...DEFAULT_SPEC });
   });
 
   test("should write typed code into the spec in the URL fragment", async () => {
@@ -128,7 +130,7 @@ describe("preview", () => {
 
     // Assert
     await expect
-      .poll(async () => (await specInUrl())?.windows[0]?.panes[0]?.code)
+      .poll(async () => windowsIn(await specInUrl())[0]?.panes[0]?.code)
       .toBe("const team = 30;");
     await expect.poll(() => previewSvg()?.textContent).toContain("team");
   });
@@ -140,7 +142,7 @@ describe("tab key", () => {
   // Opens a pane with the code and selects the two return lines
   async function selectReturnLines(code = CODE) {
     await mountApp();
-    await window.tin.setSpec({ ...DEFAULT_SPEC, windows: [{ panes: [{ code }] }] });
+    await window.tin.setSpec({ ...DEFAULT_SPEC, layers: [{ type: "window", panes: [{ code }] }] });
     await expect.element(codeField(1)).toHaveValue(code);
     const field = codeField(1).element() as HTMLTextAreaElement;
     field.focus();
@@ -187,7 +189,10 @@ describe("tab key", () => {
 describe("links", () => {
   test("should open the spec of a link", async () => {
     // Arrange
-    const spec: SpecInput = { theme: "nord", windows: [{ panes: [{ code: "echo linked" }] }] };
+    const spec: SpecInput = {
+      theme: "nord",
+      layers: [{ type: "window", panes: [{ code: "echo linked" }] }],
+    };
     window.history.replaceState(null, "", `#spec=${await encodeSpec(spec)}`);
 
     // Act
@@ -200,7 +205,7 @@ describe("links", () => {
 
   test("should show a message and the default image for a link with an invalid spec", async () => {
     // Arrange
-    const spec = { theme: "no-such-theme", windows: [{ panes: [{ code: "x" }] }] };
+    const spec = { theme: "no-such-theme", layers: [{ type: "window", panes: [{ code: "x" }] }] };
     window.history.replaceState(null, "", `#spec=${await encodeSpec(spec)}`);
 
     // Act
@@ -210,7 +215,47 @@ describe("links", () => {
     await expect
       .element(page.getByText("The link has an invalid spec, so the default image shows"))
       .toBeVisible();
-    await expect.element(codeField(1)).toHaveValue(DEFAULT_SPEC.windows[0]!.panes[0]!.code);
+    await expect.element(codeField(1)).toHaveValue(windowsIn(DEFAULT_SPEC)[0]!.panes[0]!.code);
+  });
+});
+
+describe("new images in the free layout", () => {
+  // A small window far from the right edge
+  const BEFORE: SpecInput = {
+    width: 600,
+    height: 400,
+    layers: [{ type: "window", x: 50, y: 50, width: 200, panes: [{ code: "const a = 1;" }] }],
+  };
+  // A larger window near the right edge, in an image of the same size
+  const AFTER: SpecInput = {
+    width: 600,
+    height: 400,
+    layers: [{ type: "window", x: 300, y: 50, width: 280, panes: [{ code: "const a = 1;" }] }],
+  };
+
+  test("should keep the size of the image of a new link", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(BEFORE);
+
+    // Act
+    window.location.hash = `#spec=${await encodeSpec(AFTER)}`;
+
+    // Assert
+    await expect.poll(() => windowsIn(window.tin.getSpec())[0]?.x).toBe(300);
+    await expect.poll(() => window.tin.getSpec().width).toBe(600);
+  });
+
+  test("should keep the size of the image of a new spec from the page API", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(BEFORE);
+
+    // Act
+    await window.tin.setSpec(AFTER);
+
+    // Assert
+    expect(window.tin.getSpec().width).toBe(600);
   });
 });
 
@@ -808,7 +853,7 @@ describe("line numbers", () => {
     // Assert
     await expect.poll(async () => (await specInUrl())?.lineNumbers).toBe(true);
     await expect.element(paneSwitch()).toHaveAttribute("aria-checked", "true");
-    expect((await specInUrl())?.windows[0]?.panes[0]?.lineNumbers).toBe(undefined);
+    expect(windowsIn(await specInUrl())[0]?.panes[0]?.lineNumbers).toBe(undefined);
   });
 
   test("should turn off the line numbers of one pane", async () => {
@@ -822,7 +867,7 @@ describe("line numbers", () => {
 
     // Assert
     await expect
-      .poll(async () => (await specInUrl())?.windows[0]?.panes[0]?.lineNumbers)
+      .poll(async () => windowsIn(await specInUrl())[0]?.panes[0]?.lineNumbers)
       .toBe(false);
     expect((await specInUrl())?.lineNumbers).toBe(true);
     await expect.element(imageSwitch()).toHaveAttribute("aria-checked", "true");
@@ -833,7 +878,7 @@ describe("line numbers", () => {
     await mountApp();
     await paneSwitch().click();
     await expect
-      .poll(async () => (await specInUrl())?.windows[0]?.panes[0]?.lineNumbers)
+      .poll(async () => windowsIn(await specInUrl())[0]?.panes[0]?.lineNumbers)
       .toBe(true);
 
     // Act
@@ -841,7 +886,7 @@ describe("line numbers", () => {
 
     // Assert
     await expect
-      .poll(async () => (await specInUrl())?.windows[0]?.panes[0]?.lineNumbers)
+      .poll(async () => windowsIn(await specInUrl())[0]?.panes[0]?.lineNumbers)
       .toBe(undefined);
     await expect.element(paneSwitch()).toHaveAttribute("aria-checked", "false");
   });
@@ -868,7 +913,7 @@ describe("windows", () => {
     await window.tin.setSpec({
       width: 960,
       height: 540,
-      windows: [{ x: 64, y: 80, panes: [{ title: "a.ts", code: "a" }] }],
+      layers: [{ type: "window", x: 64, y: 80, panes: [{ title: "a.ts", code: "a" }] }],
     });
 
     // Act
@@ -876,7 +921,7 @@ describe("windows", () => {
 
     // Assert
     await expect
-      .poll(async () => (await specInUrl())?.windows[1])
+      .poll(async () => windowsIn(await specInUrl())[1])
       .toEqual({ x: 104, y: 120, panes: [{ title: "untitled.ts", code: "" }] });
   });
 
@@ -902,7 +947,7 @@ describe("windows", () => {
     await mountApp();
     await window.tin.setSpec({
       theme: "triggerdev",
-      windows: [{ tabs: true, panes: [{ title: "main.ts", code: "x" }] }],
+      layers: [{ type: "window", tabs: true, panes: [{ title: "main.ts", code: "x" }] }],
     });
     const field = page.getByRole("textbox", { name: "Title of window 1" });
     await expect.element(field).toBeVisible();
@@ -967,8 +1012,8 @@ describe("windows", () => {
 
     // Assert
     await expect.poll(windowCount).toBe(3);
-    await expect.poll(async () => (await specInUrl())?.windows.length).toBe(3);
-    const codes = window.tin.getSpec().windows.map((item) => item.panes[0]?.code);
+    await expect.poll(async () => windowsIn(await specInUrl()).length).toBe(3);
+    const codes = windowsIn(window.tin.getSpec()).map((item) => item.panes[0]?.code);
     expect(codes).toEqual(["const a = 1;", "const b = 2;", "const b = 2;"]);
   });
 
@@ -983,7 +1028,7 @@ describe("windows", () => {
 
     // Assert
     await expect.poll(windowCount).toBe(1);
-    await expect.poll(async () => (await specInUrl())?.windows.length).toBe(1);
+    await expect.poll(async () => windowsIn(await specInUrl()).length).toBe(1);
     await expect.element(codeField(1)).toHaveValue("const a = 1;");
   });
 
@@ -1000,16 +1045,16 @@ describe("windows", () => {
     // Assert
     await expect.poll(windowCount).toBe(0);
     const spec = window.tin.getSpec();
-    expect(spec.windows.length).toBe(0);
+    expect(windowsIn(spec).length).toBe(0);
     expect(`0 0 ${spec.width} ${spec.height}`).toBe(before);
     await expect.poll(() => previewSvg()?.getAttribute("viewBox")).toBe(before);
-    await expect.poll(async () => (await specInUrl())?.windows.length).toBe(0);
+    await expect.poll(async () => windowsIn(await specInUrl()).length).toBe(0);
   });
 
   test("should add a window to an image without windows", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ width: 400, height: 300, windows: [] });
+    await window.tin.setSpec({ width: 400, height: 300, layers: [] });
     await expect.poll(windowCount).toBe(0);
 
     // Act
@@ -1017,7 +1062,7 @@ describe("windows", () => {
 
     // Assert
     await expect.poll(windowCount).toBe(1);
-    expect(window.tin.getSpec().windows.length).toBe(1);
+    expect(windowsIn(window.tin.getSpec()).length).toBe(1);
   });
 });
 
@@ -1059,7 +1104,7 @@ describe("popover list", () => {
     await page.getByRole("button", { name: "Remove popover plans" }).click();
 
     // Assert
-    await expect.poll(() => window.tin.getSpec().windows[0]?.panes[0]?.annotations).toEqual([]);
+    await expect.poll(() => windowsIn(window.tin.getSpec())[0]?.panes[0]?.annotations).toEqual([]);
   });
 
   test("should show the line that a popover is attached to in its settings", async () => {
@@ -1092,17 +1137,18 @@ describe("popover list", () => {
 
     // Assert
     await expect
-      .poll(() => window.tin.getSpec().windows[0]?.panes[0]?.annotations?.[0]?.padding)
+      .poll(() => windowsIn(window.tin.getSpec())[0]?.panes[0]?.annotations?.[0]?.padding)
       .toBe(12);
   });
 
   test("should make a popover with a size fit its code again", async () => {
     // Arrange
     await mountApp();
-    const [pane] = POPOVER_SPEC.windows[0]!.panes;
+    const [pane] = windowsIn(POPOVER_SPEC)[0]!.panes;
     await window.tin.setSpec({
-      windows: [
+      layers: [
         {
+          type: "window",
           panes: [
             { ...pane!, annotations: [{ ...pane!.annotations![0]!, width: 300, height: 90 }] },
           ],
@@ -1119,7 +1165,7 @@ describe("popover list", () => {
 
     // Assert
     await expect
-      .poll(() => window.tin.getSpec().windows[0]?.panes[0]?.annotations?.[0])
+      .poll(() => windowsIn(window.tin.getSpec())[0]?.panes[0]?.annotations?.[0])
       .toEqual({ line: 1, match: "plans", code: "type Plans = number" });
   });
 
@@ -1144,8 +1190,9 @@ describe("popover list", () => {
 
     // Act
     await window.tin.setSpec({
-      windows: [
+      layers: [
         {
+          type: "window",
           panes: [
             {
               title: "a.ts",
@@ -1169,8 +1216,9 @@ describe("popover list", () => {
 
     // Act
     await window.tin.setSpec({
-      windows: [
+      layers: [
         {
+          type: "window",
           panes: [
             {
               title: "a.ts",
@@ -1207,7 +1255,7 @@ describe("copy and paste", () => {
 
     // Assert
     await expect.poll(windowCount).toBe(3);
-    const codes = window.tin.getSpec().windows.map((item) => item.panes[0]?.code);
+    const codes = windowsIn(window.tin.getSpec()).map((item) => item.panes[0]?.code);
     expect(codes).toEqual(["const a = 1;", "const b = 2;", "const b = 2;"]);
   });
 
@@ -1365,7 +1413,9 @@ describe("examples", () => {
   test("should show the example of a language that the user picks", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ windows: [{ panes: [{ title: "main.ts", code: "" }] }] });
+    await window.tin.setSpec({
+      layers: [{ type: "window", panes: [{ title: "main.ts", code: "" }] }],
+    });
     languageTrigger(1).click();
 
     // Act
@@ -1373,13 +1423,15 @@ describe("examples", () => {
     await userEvent.keyboard("{Enter}");
 
     // Assert
-    await expect.poll(async () => (await specInUrl())?.windows[0]?.panes[0]?.title).toBe("main.py");
+    await expect.poll(async () => windowsIn(await specInUrl())[0]?.panes[0]?.title).toBe("main.py");
   });
 
   test("should find a language by its alias", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ windows: [{ panes: [{ title: "main.ts", code: "" }] }] });
+    await window.tin.setSpec({
+      layers: [{ type: "window", panes: [{ title: "main.ts", code: "" }] }],
+    });
     languageTrigger(1).click();
 
     // Act
@@ -1388,14 +1440,16 @@ describe("examples", () => {
 
     // Assert
     await expect
-      .poll(async () => (await specInUrl())?.windows[0]?.panes[0]?.title)
+      .poll(async () => windowsIn(await specInUrl())[0]?.panes[0]?.title)
       .toBe("deploy.sh");
   });
 
   test("should list the popular languages first, by name and without icons", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ windows: [{ panes: [{ title: "main.ts", code: "" }] }] });
+    await window.tin.setSpec({
+      layers: [{ type: "window", panes: [{ title: "main.ts", code: "" }] }],
+    });
 
     // Act
     languageTrigger(1).click();
@@ -1419,8 +1473,9 @@ describe("window toolbar", () => {
     // Arrange
     await mountApp();
     await window.tin.setSpec({
-      windows: [
+      layers: [
         {
+          type: "window",
           width: 900,
           height: 500,
           panes: [
@@ -1436,7 +1491,7 @@ describe("window toolbar", () => {
 
     // Assert
     await expect
-      .poll(() => window.tin.getSpec().windows[0])
+      .poll(() => windowsIn(window.tin.getSpec())[0])
       .toEqual({
         // The code is narrower than the smallest window of the layout
         width: 269,
@@ -1450,8 +1505,9 @@ describe("window toolbar", () => {
 
 describe("pane sizes", () => {
   const THREE_PANES: SpecInput = {
-    windows: [
+    layers: [
       {
+        type: "window",
         panes: [
           { title: "a.ts", code: "const a = 1;", size: 300 },
           { title: "b.ts", code: "const b = 2;", size: 420 },
@@ -1479,7 +1535,7 @@ describe("pane sizes", () => {
 
     // Assert
     await expect
-      .poll(() => window.tin.getSpec().windows[0]?.panes.map((pane) => pane.size))
+      .poll(() => windowsIn(window.tin.getSpec())[0]?.panes.map((pane) => pane.size))
       .toEqual([367, 367, 366]);
   });
 
@@ -1516,8 +1572,9 @@ describe("pane sizes", () => {
     await mountApp();
     const long = "const result = await generateText({ model, tools, messages });";
     const spec: SpecInput = {
-      windows: [
+      layers: [
         {
+          type: "window",
           panes: [
             { title: "a.ts", code: "const a = 1;", size: 300 },
             { title: "b.ts", code: long, size: 300 },
@@ -1551,8 +1608,9 @@ describe("format code", () => {
     const code = 'const user = {\n  id: 1,\n  name: "Ada",\n  email: "ada@example.com",\n};';
     await mountApp();
     await window.tin.setSpec({
-      windows: [
+      layers: [
         {
+          type: "window",
           panes: [
             { title: "a.ts", code: "const a=1" },
             { title: "user.ts", code },
@@ -1565,16 +1623,19 @@ describe("format code", () => {
     await page.getByRole("button", { name: "Format the code (⇧⌥F)" }).click();
 
     // Assert
-    await expect.poll(() => window.tin.getSpec().windows[0]?.panes[0]?.code).toBe("const a = 1;");
-    expect(window.tin.getSpec().windows[0]?.panes[1]?.code).toBe(code);
+    await expect
+      .poll(() => windowsIn(window.tin.getSpec())[0]?.panes[0]?.code)
+      .toBe("const a = 1;");
+    expect(windowsIn(window.tin.getSpec())[0]?.panes[1]?.code).toBe(code);
   });
 
   test("should break the lines that are wider than a pane with a fixed size", async () => {
     // Arrange
     await mountApp();
     await window.tin.setSpec({
-      windows: [
+      layers: [
         {
+          type: "window",
           panes: [
             { title: "a.ts", code: "const a = 1;", size: 300 },
             {
@@ -1592,7 +1653,7 @@ describe("format code", () => {
 
     // Assert
     await expect
-      .poll(() => window.tin.getSpec().windows[0]?.panes[1]?.code)
+      .poll(() => windowsIn(window.tin.getSpec())[0]?.panes[1]?.code)
       .toBe('const user = {\n  id: 1,\n  name: "Ada",\n  email: "ada@example.com",\n};');
   });
 });
@@ -1603,7 +1664,7 @@ describe("undo", () => {
   test("should undo and redo a change with the keyboard", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ padding: 64, windows: [{ panes: [{ code: "a" }] }] });
+    await window.tin.setSpec({ padding: 64, layers: [{ type: "window", panes: [{ code: "a" }] }] });
     await page.getByRole("radio", { name: "32", exact: true }).click();
     await expect.poll(padding).toBe(32);
 
@@ -1619,7 +1680,7 @@ describe("undo", () => {
   test("should undo a change with the undo button", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ padding: 64, windows: [{ panes: [{ code: "a" }] }] });
+    await window.tin.setSpec({ padding: 64, layers: [{ type: "window", panes: [{ code: "a" }] }] });
     await page.getByRole("radio", { name: "32", exact: true }).click();
     await expect.poll(padding).toBe(32);
 
@@ -1634,13 +1695,17 @@ describe("undo", () => {
   test("should bring back the code before a format with the keyboard in the code field", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ windows: [{ panes: [{ title: "a.ts", code: "old" }] }] });
+    await window.tin.setSpec({
+      layers: [{ type: "window", panes: [{ title: "a.ts", code: "old" }] }],
+    });
     await codeField(1).click();
     await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
     await userEvent.keyboard("const a='x'");
-    await expect.poll(() => window.tin.getSpec().windows[0]?.panes[0]?.code).toBe("const a='x'");
+    await expect.poll(() => windowsIn(window.tin.getSpec())[0]?.panes[0]?.code).toBe("const a='x'");
     await userEvent.keyboard("{Shift>}{Alt>}f{/Alt}{/Shift}");
-    await expect.poll(() => window.tin.getSpec().windows[0]?.panes[0]?.code).toBe('const a = "x";');
+    await expect
+      .poll(() => windowsIn(window.tin.getSpec())[0]?.panes[0]?.code)
+      .toBe('const a = "x";');
 
     // Act
     await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
@@ -1652,13 +1717,17 @@ describe("undo", () => {
   test("should bring back the code before a format with the undo button", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ windows: [{ panes: [{ title: "a.ts", code: "old" }] }] });
+    await window.tin.setSpec({
+      layers: [{ type: "window", panes: [{ title: "a.ts", code: "old" }] }],
+    });
     await codeField(1).click();
     await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
     await userEvent.keyboard("const a='x'");
-    await expect.poll(() => window.tin.getSpec().windows[0]?.panes[0]?.code).toBe("const a='x'");
+    await expect.poll(() => windowsIn(window.tin.getSpec())[0]?.panes[0]?.code).toBe("const a='x'");
     await page.getByRole("button", { name: "Format the code (⇧⌥F)" }).click();
-    await expect.poll(() => window.tin.getSpec().windows[0]?.panes[0]?.code).toBe('const a = "x";');
+    await expect
+      .poll(() => windowsIn(window.tin.getSpec())[0]?.panes[0]?.code)
+      .toBe('const a = "x";');
 
     // Act
     await page.getByRole("button", { name: "Undo" }).click();
@@ -1689,7 +1758,9 @@ describe("frame", () => {
     await mountApp();
 
     // Act
-    await window.tin.setSpec({ windows: [{ panes: [{ title: "a.ts", code: "a" }] }] });
+    await window.tin.setSpec({
+      layers: [{ type: "window", panes: [{ title: "a.ts", code: "a" }] }],
+    });
 
     // Assert
     const size = page.getByText("Size", { exact: true }).element().nextElementSibling;
@@ -1704,7 +1775,9 @@ describe("frame", () => {
     await mountApp();
 
     // Act
-    await window.tin.setSpec({ windows: [{ panes: [{ title: "a.ts", code: "a" }] }] });
+    await window.tin.setSpec({
+      layers: [{ type: "window", panes: [{ title: "a.ts", code: "a" }] }],
+    });
 
     // Assert
     await expect.element(page.getByRole("switch", { name: "Tabs", exact: true })).toBeVisible();
@@ -1718,7 +1791,7 @@ describe("frame", () => {
     // Act
     await window.tin.setSpec({
       theme: "nord",
-      windows: [{ frame: false, panes: [{ title: "a.ts", code: "a" }] }],
+      layers: [{ type: "window", frame: false, panes: [{ title: "a.ts", code: "a" }] }],
     });
 
     // Assert
@@ -1771,8 +1844,9 @@ describe("help", () => {
 
 describe("popover place", () => {
   const POPOVER: SpecInput = {
-    windows: [
+    layers: [
       {
+        type: "window",
         panes: [
           {
             title: "a.ts",
@@ -1783,14 +1857,16 @@ describe("popover place", () => {
       },
     ],
   };
-  const annotation = () => window.tin.getSpec().windows[0]?.panes[0]?.annotations?.[0];
+  const annotation = () => windowsIn(window.tin.getSpec())[0]?.panes[0]?.annotations?.[0];
   const handle = () =>
     page.getByTitle("Drag to move the popover. Double-click to attach it to its line again.");
 
   test("should add a popover to a line without a selection", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ windows: [{ panes: [{ title: "a.ts", code: "a\nb" }] }] });
+    await window.tin.setSpec({
+      layers: [{ type: "window", panes: [{ title: "a.ts", code: "a\nb" }] }],
+    });
     const field = codeField(1);
     // The zoom fits the new image first, so the field has its place only after it stops moving
     let last = "";
@@ -1810,7 +1886,7 @@ describe("popover place", () => {
 
     // Assert
     await expect
-      .poll(() => window.tin.getSpec().windows[0]?.panes[0]?.annotations)
+      .poll(() => windowsIn(window.tin.getSpec())[0]?.panes[0]?.annotations)
       .toEqual([{ line: 2, column: 1, code: "" }]);
   });
 
@@ -1850,10 +1926,13 @@ describe("popover place", () => {
   test("should attach a popover with a fixed place to its line again from its menu", async () => {
     // Arrange
     await mountApp();
-    const pane = POPOVER.windows[0]!.panes[0]!;
+    const pane = windowsIn(POPOVER)[0]!.panes[0]!;
     await window.tin.setSpec({
-      windows: [
-        { panes: [{ ...pane, annotations: [{ ...pane.annotations![0]!, x: 200, y: 80 }] }] },
+      layers: [
+        {
+          type: "window",
+          panes: [{ ...pane, annotations: [{ ...pane.annotations![0]!, x: 200, y: 80 }] }],
+        },
       ],
     });
     await handle().click({ button: "right", position: { x: 20, y: 20 }, force: true });
@@ -1871,7 +1950,9 @@ describe("zoom", () => {
     // Arrange
     const code = `export const plans = ["free", "pro", "team", "enterprise", "custom"] as const satisfies Array<string>;`;
     await mountApp();
-    await window.tin.setSpec({ windows: [{ panes: [{ title: "plans.ts", code }] }] });
+    await window.tin.setSpec({
+      layers: [{ type: "window", panes: [{ title: "plans.ts", code }] }],
+    });
     const value = page.getByTitle("Show the image at 100%");
     // The zoom fits the new image first, so the value counts only after it stops changing
     let last = "";
@@ -1890,14 +1971,16 @@ describe("zoom", () => {
     await page.getByRole("button", { name: "Add a pane to the right" }).click();
 
     // Assert
-    await expect.poll(() => window.tin.getSpec().windows[0]?.panes.length).toBe(2);
+    await expect.poll(() => windowsIn(window.tin.getSpec())[0]?.panes.length).toBe(2);
     await expect.poll(() => value.element().textContent, { timeout: 2_000 }).toBe(before);
   });
 
   test("should scroll to the left edge of an image that is wider than the stage", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ windows: [{ panes: [{ title: "a.ts", code: "const a = 1;" }] }] });
+    await window.tin.setSpec({
+      layers: [{ type: "window", panes: [{ title: "a.ts", code: "const a = 1;" }] }],
+    });
     const stage = document.querySelector<HTMLElement>(".preview")!;
     const canvas = document.querySelector<HTMLElement>(".canvas")!;
     for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Zoom in" }).click();
@@ -1914,7 +1997,9 @@ describe("zoom", () => {
   test("should keep the middle of the image in the middle of the stage after a zoom", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ windows: [{ panes: [{ title: "a.ts", code: "const a = 1;" }] }] });
+    await window.tin.setSpec({
+      layers: [{ type: "window", panes: [{ title: "a.ts", code: "const a = 1;" }] }],
+    });
     const stage = document.querySelector<HTMLElement>(".preview")!;
     const canvas = document.querySelector<HTMLElement>(".canvas")!;
     const offset = () => {
@@ -1935,7 +2020,9 @@ describe("zoom", () => {
 describe("canvas pan", () => {
   const zoomIn = async () => {
     await mountApp();
-    await window.tin.setSpec({ windows: [{ panes: [{ title: "a.ts", code: "const a = 1;" }] }] });
+    await window.tin.setSpec({
+      layers: [{ type: "window", panes: [{ title: "a.ts", code: "const a = 1;" }] }],
+    });
     for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Zoom in" }).click();
     const stage = document.querySelector<HTMLElement>(".preview")!;
     await expect.poll(() => stage.scrollWidth > stage.clientWidth + 200).toBe(true);
@@ -1985,7 +2072,9 @@ describe("canvas pan", () => {
   test("should switch between the select and the hand tool with V and H", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ windows: [{ panes: [{ title: "a.ts", code: "const a = 1;" }] }] });
+    await window.tin.setSpec({
+      layers: [{ type: "window", panes: [{ title: "a.ts", code: "const a = 1;" }] }],
+    });
 
     // Act
     document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "h", bubbles: true }));
@@ -2017,7 +2106,7 @@ describe("style panel", () => {
     // Arrange
     await mountApp();
     await window.tin.setSpec({
-      windows: [{ panes: [{ title: "a.ts", code: "const a = 1;" }] }],
+      layers: [{ type: "window", panes: [{ title: "a.ts", code: "const a = 1;" }] }],
     });
     await codeField(1).click();
     await userEvent.keyboard(
@@ -2033,7 +2122,7 @@ describe("style panel", () => {
 
     // Assert
     await expect
-      .poll(() => window.tin.getSpec().windows[0]?.panes[0]?.marks)
+      .poll(() => windowsIn(window.tin.getSpec())[0]?.panes[0]?.marks)
       .toEqual([{ line: 1, match: "const", occurrence: 1, color: "#0080ff" }]);
   });
 
@@ -2041,7 +2130,7 @@ describe("style panel", () => {
     // Arrange
     await mountApp();
     await window.tin.setSpec({
-      windows: [{ panes: [{ title: "a.ts", code: "const a = 1;" }] }],
+      layers: [{ type: "window", panes: [{ title: "a.ts", code: "const a = 1;" }] }],
     });
     await codeField(1).click();
     await userEvent.keyboard(
@@ -2056,7 +2145,7 @@ describe("style panel", () => {
 
     // Assert
     await expect
-      .poll(() => window.tin.getSpec().windows[0]?.panes[0]?.marks)
+      .poll(() => windowsIn(window.tin.getSpec())[0]?.panes[0]?.marks)
       .toEqual([
         { line: 1, match: "const", occurrence: 1, color: "#f43f5e" },
         { line: 1, match: "const", occurrence: 1, style: "strong" },
@@ -2070,8 +2159,9 @@ describe("style panel", () => {
     // Arrange
     await mountApp();
     await window.tin.setSpec({
-      windows: [
+      layers: [
         {
+          type: "window",
           panes: [
             {
               title: "a.ts",
@@ -2105,8 +2195,9 @@ describe("style panel", () => {
     // Arrange
     await mountApp();
     await window.tin.setSpec({
-      windows: [
+      layers: [
         {
+          type: "window",
           panes: [
             {
               title: "a.ts",
@@ -2129,15 +2220,16 @@ describe("style panel", () => {
       .click();
 
     // Assert
-    await expect.poll(() => window.tin.getSpec().windows[0]?.panes[0]?.marks).toEqual([]);
+    await expect.poll(() => windowsIn(window.tin.getSpec())[0]?.panes[0]?.marks).toEqual([]);
   });
 
   test("should color and style the selected text of a popover", async () => {
     // Arrange
     await mountApp();
     await window.tin.setSpec({
-      windows: [
+      layers: [
         {
+          type: "window",
           panes: [
             {
               title: "a.ts",
@@ -2160,20 +2252,21 @@ describe("style panel", () => {
 
     // Assert
     await expect
-      .poll(() => window.tin.getSpec().windows[0]?.panes[0]?.annotations?.[0]?.marks)
+      .poll(() => windowsIn(window.tin.getSpec())[0]?.panes[0]?.annotations?.[0]?.marks)
       .toEqual([
         { line: 1, match: "type", occurrence: 1, background: "#fcd34d40" },
         { line: 1, match: "type", occurrence: 1, style: "strong" },
       ]);
-    expect(window.tin.getSpec().windows[0]?.panes[0]?.marks).toBe(undefined);
+    expect(windowsIn(window.tin.getSpec())[0]?.panes[0]?.marks).toBe(undefined);
   });
 
   test("should select a word of a popover that is not selected with one double-click", async () => {
     // Arrange
     await mountApp();
     await window.tin.setSpec({
-      windows: [
+      layers: [
         {
+          type: "window",
           panes: [
             {
               title: "a.ts",
@@ -2199,7 +2292,7 @@ describe("style panel", () => {
     // Arrange
     await mountApp();
     await window.tin.setSpec({
-      windows: [{ panes: [{ title: "a.ts", code: "const a = 1;" }] }],
+      layers: [{ type: "window", panes: [{ title: "a.ts", code: "const a = 1;" }] }],
     });
     await codeField(1).click();
     await userEvent.keyboard("{Home}{Shift>}{End}{/Shift}");
@@ -2229,7 +2322,9 @@ describe("wavy line", () => {
   test("should draw a wavy line below the selected text", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ windows: [{ panes: [{ title: "a.ts", code: "save(user);" }] }] });
+    await window.tin.setSpec({
+      layers: [{ type: "window", panes: [{ title: "a.ts", code: "save(user);" }] }],
+    });
     await codeField(1).click();
     await userEvent.keyboard(
       "{Home}{Shift>}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{/Shift}",
@@ -2241,7 +2336,7 @@ describe("wavy line", () => {
 
     // Assert
     await expect
-      .poll(() => window.tin.getSpec().windows[0]?.panes[0]?.marks)
+      .poll(() => windowsIn(window.tin.getSpec())[0]?.panes[0]?.marks)
       .toEqual([{ line: 1, match: "save", occurrence: 1, style: "wavy" }]);
   });
 });
@@ -2252,7 +2347,9 @@ describe("title bar group", () => {
   test("should keep the title, the controls and the style of the title bar together", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ windows: [{ panes: [{ title: "a.ts", code: "x" }] }] });
+    await window.tin.setSpec({
+      layers: [{ type: "window", panes: [{ title: "a.ts", code: "x" }] }],
+    });
 
     // Act
     await group().getByRole("radio", { name: "Colors" }).click();
@@ -2262,7 +2359,7 @@ describe("title bar group", () => {
     // Assert
     await expect
       .poll(() => {
-        const { controls, titleBar, title } = window.tin.getSpec().windows[0]!;
+        const { controls, titleBar, title } = windowsIn(window.tin.getSpec())[0]!;
         return { controls, titleBar, title };
       })
       .toEqual({ controls: "color", titleBar: "solid", title: "api" });
@@ -2271,13 +2368,15 @@ describe("title bar group", () => {
   test("should remove the title bar with its switch and hide its settings", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ windows: [{ panes: [{ title: "a.ts", code: "x" }] }] });
+    await window.tin.setSpec({
+      layers: [{ type: "window", panes: [{ title: "a.ts", code: "x" }] }],
+    });
 
     // Act
     await group().getByRole("switch", { name: "Title bar" }).click();
 
     // Assert
-    await expect.poll(() => window.tin.getSpec().windows[0]?.titleBar).toBe(false);
+    await expect.poll(() => windowsIn(window.tin.getSpec())[0]?.titleBar).toBe(false);
     await expect.element(group().getByRole("radio", { name: "Colors" })).not.toBeInTheDocument();
   });
 });
@@ -2286,7 +2385,9 @@ describe("code context menu", () => {
   test("should keep the selected text when the menu opens and closes", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ windows: [{ panes: [{ title: "a.ts", code: "const a = 1;" }] }] });
+    await window.tin.setSpec({
+      layers: [{ type: "window", panes: [{ title: "a.ts", code: "const a = 1;" }] }],
+    });
     const field = codeField(1);
     await field.click();
     await userEvent.keyboard("{Home}{Shift>}{End}{/Shift}");
@@ -2314,7 +2415,9 @@ describe("highlight submenu", () => {
   test("should highlight the line of the caret in the color of the submenu", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ windows: [{ panes: [{ title: "a.ts", code: "a\nb" }] }] });
+    await window.tin.setSpec({
+      layers: [{ type: "window", panes: [{ title: "a.ts", code: "a\nb" }] }],
+    });
     await openSubmenu();
 
     // Act
@@ -2322,7 +2425,7 @@ describe("highlight submenu", () => {
 
     // Assert
     await expect
-      .poll(() => window.tin.getSpec().windows[0]?.panes[0]?.highlight)
+      .poll(() => windowsIn(window.tin.getSpec())[0]?.panes[0]?.highlight)
       .toEqual([{ lines: expect.any(Number), color: "#f85149" }]);
   });
 
@@ -2330,8 +2433,11 @@ describe("highlight submenu", () => {
     // Arrange
     await mountApp();
     await window.tin.setSpec({
-      windows: [
-        { panes: [{ title: "a.ts", code: "a", highlight: [{ lines: 1, color: "#388bfd" }] }] },
+      layers: [
+        {
+          type: "window",
+          panes: [{ title: "a.ts", code: "a", highlight: [{ lines: 1, color: "#388bfd" }] }],
+        },
       ],
     });
     await openSubmenu();
@@ -2343,21 +2449,23 @@ describe("highlight submenu", () => {
     await page.getByRole("menuitem", { name: "Remove highlight" }).click();
 
     // Assert
-    await expect.poll(() => window.tin.getSpec().windows[0]?.panes[0]?.highlight).toEqual([]);
+    await expect.poll(() => windowsIn(window.tin.getSpec())[0]?.panes[0]?.highlight).toEqual([]);
   });
 });
 
 describe("style panel preview", () => {
   const selectSave = async () => {
     await mountApp();
-    await window.tin.setSpec({ windows: [{ panes: [{ title: "a.ts", code: "save(user);" }] }] });
+    await window.tin.setSpec({
+      layers: [{ type: "window", panes: [{ title: "a.ts", code: "save(user);" }] }],
+    });
     await codeField(1).click();
     await userEvent.keyboard(
       "{Home}{Shift>}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{/Shift}",
     );
     return page.getByRole("toolbar", { name: "Text style" });
   };
-  const marks = () => window.tin.getSpec().windows[0]?.panes[0]?.marks ?? [];
+  const marks = () => windowsIn(window.tin.getSpec())[0]?.panes[0]?.marks ?? [];
 
   test("should show a style in the image while the pointer is on its button", async () => {
     // Arrange
@@ -2420,7 +2528,9 @@ describe("highlight submenu twice", () => {
   test("should keep the color of the first line when a second line gets another color", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ windows: [{ panes: [{ title: "a.ts", code: "a\nb" }] }] });
+    await window.tin.setSpec({
+      layers: [{ type: "window", panes: [{ title: "a.ts", code: "a\nb" }] }],
+    });
     const field = codeField(1);
     // The zoom fits the new image first, so the field has its place only after it stops moving
     let last = "";
@@ -2445,7 +2555,7 @@ describe("highlight submenu twice", () => {
 
     // Assert
     await expect
-      .poll(() => window.tin.getSpec().windows[0]?.panes[0]?.highlight)
+      .poll(() => windowsIn(window.tin.getSpec())[0]?.panes[0]?.highlight)
       .toEqual([
         { lines: 1, color: "#388bfd" },
         { lines: 2, color: "#f85149" },
@@ -2456,11 +2566,13 @@ describe("highlight submenu twice", () => {
 describe("highlight submenu preview", () => {
   const openSubmenu = async () => {
     await mountApp();
-    await window.tin.setSpec({ windows: [{ panes: [{ title: "a.ts", code: "a" }] }] });
+    await window.tin.setSpec({
+      layers: [{ type: "window", panes: [{ title: "a.ts", code: "a" }] }],
+    });
     await codeField(1).click({ button: "right" });
     await page.getByRole("menuitem", { name: /^Highlight line/ }).click();
   };
-  const highlight = () => window.tin.getSpec().windows[0]?.panes[0]?.highlight ?? [];
+  const highlight = () => windowsIn(window.tin.getSpec())[0]?.panes[0]?.highlight ?? [];
   const red = () => page.getByRole("menuitemcheckbox", { name: /Red$/ });
 
   test("should show the color on the line while the pointer is on it", async () => {
@@ -2504,7 +2616,9 @@ describe("highlight submenu preview", () => {
 });
 
 describe("texts", () => {
-  const ONE_WINDOW: SpecInput = { windows: [{ panes: [{ title: "a.ts", code: "const a = 1;" }] }] };
+  const ONE_WINDOW: SpecInput = {
+    layers: [{ type: "window", panes: [{ title: "a.ts", code: "const a = 1;" }] }],
+  };
 
   test("should add a title above the windows and edit it in the image", async () => {
     // Arrange
@@ -2519,7 +2633,7 @@ describe("texts", () => {
 
     // Assert
     await expect
-      .poll(async () => (await specInUrl())?.texts?.map((text) => text.text))
+      .poll(async () => textsIn(await specInUrl())?.map((text) => text.text))
       .toEqual(["Lambdas"]);
     await expect.poll(() => previewSvg()?.textContent?.includes("Lambdas")).toBe(true);
   });
@@ -2538,8 +2652,8 @@ describe("texts", () => {
     // Assert
     // Each typed key rounds the place to whole pixels, so the center can be up to 1 px off
     const width = measureText("Lambdas", 32, getSansFont("inter"), 600);
-    await expect.poll(async () => (await specInUrl())?.texts?.[0]?.text).toBe("Lambdas");
-    const x = window.tin.getSpec().texts![0]!.x!;
+    await expect.poll(async () => textsIn(await specInUrl())?.[0]?.text).toBe("Lambdas");
+    const x = textsIn(window.tin.getSpec())![0]!.x!;
     expect(Math.abs(x + width / 2 - 400) <= 1).toBe(true);
   });
 
@@ -2550,7 +2664,7 @@ describe("texts", () => {
       ...ONE_WINDOW,
       width: 800,
       height: 600,
-      texts: [{ text: "Lambdas", x: 10, y: 10 }],
+      layers: [{ type: "text", text: "Lambdas", x: 10, y: 10 }],
     });
     await page.getByRole("button", { name: "Text 1: Lambdas" }).click();
 
@@ -2561,20 +2675,20 @@ describe("texts", () => {
       .click();
 
     // Assert
-    await expect.poll(async () => (await specInUrl())?.texts?.[0]?.y).toBe(280);
+    await expect.poll(async () => textsIn(await specInUrl())?.[0]?.y).toBe(280);
   });
 
   test("should remove the selected text with Backspace", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ ...ONE_WINDOW, texts: [{ text: "Lambdas" }] });
+    await window.tin.setSpec({ layers: [...ONE_WINDOW.layers, { type: "text", text: "Lambdas" }] });
     await page.getByRole("button", { name: "Text 1: Lambdas" }).click();
 
     // Act
     await userEvent.keyboard("{Backspace}");
 
     // Assert
-    await expect.poll(async () => (await specInUrl())?.texts).toBeUndefined();
+    await expect.poll(async () => textsIn(await specInUrl())).toEqual([]);
   });
 });
 
@@ -2582,9 +2696,11 @@ describe("layer settings", () => {
   const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>';
   const WIDE = '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="10"/>';
   const SETTINGS: SpecInput = {
-    texts: [{ text: "Title", x: 10, y: 10 }],
-    images: [{ src: `data:image/svg+xml;base64,${btoa(SVG)}`, x: 200, y: 10, height: 20 }],
-    windows: [{ x: 100, y: 100, panes: [{ title: "a.ts", code: "const a = 1;" }] }],
+    layers: [
+      { type: "window", x: 100, y: 100, panes: [{ title: "a.ts", code: "const a = 1;" }] },
+      { type: "image", src: `data:image/svg+xml;base64,${btoa(SVG)}`, x: 200, y: 10, height: 20 },
+      { type: "text", text: "Title", x: 10, y: 10 },
+    ],
   };
   const row = (name: string) =>
     [...document.querySelectorAll<HTMLElement>(".layer-row")].find(
@@ -2605,7 +2721,7 @@ describe("layer settings", () => {
 
     // Assert
     await expect
-      .poll(() => window.tin.getSpec().texts?.map((text) => [text.text, text.size]))
+      .poll(() => textsIn(window.tin.getSpec())?.map((text) => [text.text, text.size]))
       .toEqual([["Hello\nworld", 48]]);
   });
 
@@ -2626,7 +2742,7 @@ describe("layer settings", () => {
     await userEvent.keyboard("{Tab}");
 
     // Assert
-    await expect.poll(() => window.tin.getSpec().texts?.[0]?.size).toBe(16);
+    await expect.poll(() => textsIn(window.tin.getSpec())?.[0]?.size).toBe(16);
   });
 
   test("should give a typed size that is too small the smallest size when the field is left", async () => {
@@ -2646,7 +2762,7 @@ describe("layer settings", () => {
     await userEvent.keyboard("{Tab}");
 
     // Assert
-    await expect.poll(() => window.tin.getSpec().texts?.[0]?.size).toBe(8);
+    await expect.poll(() => textsIn(window.tin.getSpec())?.[0]?.size).toBe(8);
     await expect.element(field).toHaveValue(8);
   });
 
@@ -2706,7 +2822,7 @@ describe("layer settings", () => {
     await userEvent.fill(colors.getByRole("spinbutton", { name: "B" }), "0");
 
     // Assert
-    await expect.poll(() => window.tin.getSpec().texts?.[0]?.color).toBe("#ff0000");
+    await expect.poll(() => textsIn(window.tin.getSpec())?.[0]?.color).toBe("#ff0000");
   });
 
   test("should close the color list of the settings when the toolbar opens its own", async () => {
@@ -2745,7 +2861,7 @@ describe("layer settings", () => {
 
     // Assert
     await expect
-      .poll(() => window.tin.getSpec().images)
+      .poll(() => imagesIn(window.tin.getSpec()))
       .toEqual([{ src: `data:image/svg+xml;base64,${btoa(WIDE)}`, x: 200, y: 10, height: 20 }]);
   });
 
@@ -2762,7 +2878,7 @@ describe("layer settings", () => {
 
     // Assert
     await expect
-      .poll(() => window.tin.getSpec().images?.map((image) => [image.width, image.height]))
+      .poll(() => imagesIn(window.tin.getSpec())?.map((image) => [image.width, image.height]))
       .toEqual([[80, undefined]]);
     await expect.element(settings.getByRole("spinbutton", { name: "Height" })).toHaveValue(40);
   });
@@ -2792,7 +2908,9 @@ describe("layer settings", () => {
 });
 
 describe("image layers", () => {
-  const ONE_WINDOW: SpecInput = { windows: [{ panes: [{ title: "a.ts", code: "const a = 1;" }] }] };
+  const ONE_WINDOW: SpecInput = {
+    layers: [{ type: "window", panes: [{ title: "a.ts", code: "const a = 1;" }] }],
+  };
   const SVG =
     '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#f00"/></svg>';
   const SVG_URL = `data:image/svg+xml;base64,${btoa(SVG)}`;
@@ -2810,10 +2928,10 @@ describe("image layers", () => {
     // Assert
     const { width, height } = previewSvg()!.viewBox.baseVal;
     await expect
-      .poll(async () => (await specInUrl())?.images?.map((image) => [image.x, image.y]))
+      .poll(async () => imagesIn(await specInUrl())?.map((image) => [image.x, image.y]))
       .toEqual([[Math.round(width / 2 - 20), Math.round(height / 2 - 10)]]);
     await expect
-      .poll(async () => (await specInUrl())?.images?.map((image) => [image.src, image.height]))
+      .poll(async () => imagesIn(await specInUrl())?.map((image) => [image.src, image.height]))
       .toEqual([[SVG_URL, 20]]);
     await expect.element(page.getByRole("toolbar", { name: "Tools of image 1" })).toBeVisible();
   });
@@ -2832,14 +2950,17 @@ describe("image layers", () => {
 
     // Assert
     await expect
-      .poll(async () => (await specInUrl())?.images?.map((image) => [image.src, image.height]))
+      .poll(async () => imagesIn(await specInUrl())?.map((image) => [image.src, image.height]))
       .toEqual([[SVG_URL, 20]]);
   });
 
   test("should paste a copied text as a new text", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ ...ONE_WINDOW, texts: [{ text: "Title", x: 10, y: 10 }] });
+    await window.tin.setSpec({
+      ...ONE_WINDOW,
+      layers: [...ONE_WINDOW.layers, { type: "text", text: "Title", x: 10, y: 10 }],
+    });
     await page.getByRole("button", { name: "Text 1: Title" }).click();
     const clipboard = new DataTransfer();
     document.body.dispatchEvent(
@@ -2853,7 +2974,7 @@ describe("image layers", () => {
 
     // Assert
     await expect
-      .poll(async () => (await specInUrl())?.texts)
+      .poll(async () => textsIn(await specInUrl()))
       .toEqual([
         { text: "Title", x: 10, y: 10 },
         { text: "Title", x: 34, y: 34 },
@@ -2868,9 +2989,11 @@ describe("image layers", () => {
     await window.tin.setSpec({
       width: 900,
       height: 600,
-      windows: [{ x: 40, y: 40, panes: [{ title: "a.ts", code: "const a = 1;" }] }],
-      texts: [{ text: "Title", x: 400, y: 20 }],
-      images: [{ src: logo, x: 700, y: 450 }],
+      layers: [
+        { type: "window", x: 40, y: 40, panes: [{ title: "a.ts", code: "const a = 1;" }] },
+        { type: "image", src: logo, x: 700, y: 450 },
+        { type: "text", text: "Title", x: 400, y: 20 },
+      ],
     });
     await page.getByRole("button", { name: "Text 1: Title" }).click();
     await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
@@ -2885,17 +3008,17 @@ describe("image layers", () => {
     );
 
     // Assert
-    await expect.poll(() => window.tin.getSpec().windows.length).toBe(2);
+    await expect.poll(() => windowsIn(window.tin.getSpec()).length).toBe(2);
     const spec = window.tin.getSpec();
-    expect(spec.windows.map((item) => [item.x, item.y])).toEqual([
+    expect(windowsIn(spec).map((item) => [item.x, item.y])).toEqual([
       [40, 40],
       [64, 64],
     ]);
-    expect(spec.texts!.map((item) => [item.text, item.x, item.y])).toEqual([
+    expect(textsIn(spec)!.map((item) => [item.text, item.x, item.y])).toEqual([
       ["Title", 400, 20],
       ["Title", 424, 44],
     ]);
-    expect(spec.images!.map((item) => [item.x, item.y])).toEqual([
+    expect(imagesIn(spec)!.map((item) => [item.x, item.y])).toEqual([
       [700, 450],
       [724, 474],
     ]);
@@ -2904,14 +3027,13 @@ describe("image layers", () => {
   test("should put a text behind the window with the layer list", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ ...ONE_WINDOW, texts: [{ text: "Title" }] });
+    await window.tin.setSpec({ layers: [...ONE_WINDOW.layers, { type: "text", text: "Title" }] });
 
     // Act
     await page.getByRole("button", { name: "Send Title backward" }).click();
 
     // Assert
-    await expect.poll(async () => (await specInUrl())?.texts).toEqual([{ text: "Title", z: 0 }]);
-    await expect.poll(async () => (await specInUrl())?.windows[0]?.z).toBe(1);
+    await expect.poll(async () => typesIn(await specInUrl())).toEqual(["text", "window"]);
   });
 });
 
@@ -2919,9 +3041,9 @@ describe("layers", () => {
   const LAYERS: SpecInput = {
     width: 800,
     height: 600,
-    texts: [{ text: "Title", x: 10, y: 10 }],
-    windows: [
+    layers: [
       {
+        type: "window",
         x: 100,
         y: 100,
         panes: [
@@ -2932,6 +3054,7 @@ describe("layers", () => {
           },
         ],
       },
+      { type: "text", text: "Title", x: 10, y: 10 },
     ],
   };
 
@@ -2949,10 +3072,10 @@ describe("layers", () => {
       .click();
 
     // Assert
-    await expect.poll(async () => (await specInUrl())?.texts?.[0]?.x).not.toBe(10);
+    await expect.poll(async () => textsIn(await specInUrl())?.[0]?.x).not.toBe(10);
     const spec = (await specInUrl())!;
     // The group moves as one, so the text and the window move the same distance
-    expect(spec.texts![0]!.x! - 10).toBe(spec.windows[0]!.x! - 100);
+    expect(textsIn(spec)![0]!.x! - 10).toBe(windowsIn(spec)[0]!.x! - 100);
   });
 
   test("should give a text a solid color of the palette", async () => {
@@ -2972,7 +3095,7 @@ describe("layers", () => {
       .click();
 
     // Assert
-    await expect.poll(async () => (await specInUrl())?.texts?.[0]?.color).toBe("#2563eb");
+    await expect.poll(async () => textsIn(await specInUrl())?.[0]?.color).toBe("#2563eb");
   });
 
   test("should show the popovers of a window below it in the layer list", async () => {
@@ -2995,8 +3118,7 @@ describe("layers", () => {
     await page.getByRole("menuitem", { name: /^Send to back/ }).click();
 
     // Assert
-    await expect.poll(async () => (await specInUrl())?.texts?.[0]?.z).toBe(0);
-    expect((await specInUrl())!.windows[0]!.z).toBe(1);
+    await expect.poll(async () => typesIn(await specInUrl())).toEqual(["text", "window"]);
   });
 
   test("should bring a window in front of a text from the menu of the window", async () => {
@@ -3014,8 +3136,7 @@ describe("layers", () => {
     await page.getByRole("menuitem", { name: /^Bring to front/ }).click();
 
     // Assert
-    await expect.poll(async () => (await specInUrl())?.windows[0]?.z).toBe(1);
-    expect((await specInUrl())!.texts![0]!.z).toBe(0);
+    await expect.poll(async () => typesIn(await specInUrl())).toEqual(["text", "window"]);
   });
 
   test("should bring a window and an image in front of a text from the group menu", async () => {
@@ -3024,7 +3145,10 @@ describe("layers", () => {
     await mountApp();
     await window.tin.setSpec({
       ...LAYERS,
-      images: [{ src: `data:image/svg+xml;base64,${svg}`, x: 400, y: 50 }],
+      layers: [
+        ...LAYERS.layers,
+        { type: "image", src: `data:image/svg+xml;base64,${svg}`, x: 400, y: 50 },
+      ],
     });
     await expect.poll(() => document.querySelectorAll(".layer-row").length).toBe(2);
     const imageRow = [...document.querySelectorAll<HTMLElement>(".layer-row")].find(
@@ -3043,9 +3167,7 @@ describe("layers", () => {
     await page.getByRole("menuitem", { name: /^Bring to front/ }).click();
 
     // Assert
-    await expect.poll(async () => (await specInUrl())?.texts?.[0]?.z).toBe(0);
-    const spec = (await specInUrl())!;
-    expect([spec.windows[0]!.z, spec.images![0]!.z]).toEqual([1, 2]);
+    await expect.poll(async () => typesIn(await specInUrl())).toEqual(["text", "window", "image"]);
   });
 
   test("should select the windows, texts and images with the select all shortcut", async () => {
@@ -3073,7 +3195,7 @@ describe("layers", () => {
 
     // Assert
     await expect
-      .poll(() => window.tin.getSpec().texts?.map((text) => [text.x, text.y]))
+      .poll(() => textsIn(window.tin.getSpec())?.map((text) => [text.x, text.y]))
       .toEqual([[11, 20]]);
     await expect.poll(() => document.querySelectorAll(".distance").length).toBe(4);
   });
@@ -3091,13 +3213,13 @@ describe("layers", () => {
     await userEvent.keyboard("{ArrowRight}");
 
     // Assert
-    await expect.poll(() => window.tin.getSpec().texts?.[0]?.x).toBe(13);
+    await expect.poll(() => textsIn(window.tin.getSpec())?.[0]?.x).toBe(13);
   });
 
   const TWO_WINDOWS: SpecInput = {
-    windows: [
-      { x: 0, y: 0, panes: [{ title: "a.ts", code: "const a = 1;" }] },
-      { x: 400, y: 0, panes: [{ title: "b.ts", code: "const b = 2;" }] },
+    layers: [
+      { type: "window", x: 0, y: 0, panes: [{ title: "a.ts", code: "const a = 1;" }] },
+      { type: "window", x: 400, y: 0, panes: [{ title: "b.ts", code: "const b = 2;" }] },
     ],
   };
 
@@ -3112,9 +3234,9 @@ describe("layers", () => {
     await userEvent.keyboard("{ArrowRight}");
 
     // Assert
-    await expect.poll(() => window.tin.getSpec().windows[0]?.x).toBe(1);
+    await expect.poll(() => windowsIn(window.tin.getSpec())[0]?.x).toBe(1);
     expect(document.activeElement?.tagName).toBe("BODY");
-    expect(window.tin.getSpec().windows[0]?.panes[0]?.code).toBe("const a = 1;");
+    expect(windowsIn(window.tin.getSpec())[0]?.panes[0]?.code).toBe("const a = 1;");
   });
 
   test("should take the focus from the code of a window when another window is clicked", async () => {
@@ -3130,8 +3252,8 @@ describe("layers", () => {
     await userEvent.keyboard("{ArrowRight}");
 
     // Assert
-    await expect.poll(() => window.tin.getSpec().windows[1]?.x).toBe(401);
-    expect(window.tin.getSpec().windows[0]?.panes[0]?.code).toBe("const a = 1;");
+    await expect.poll(() => windowsIn(window.tin.getSpec())[1]?.x).toBe(401);
+    expect(windowsIn(window.tin.getSpec())[0]?.panes[0]?.code).toBe("const a = 1;");
   });
 
   test("should keep the layer order when the order shortcut is pressed in the code field", async () => {
@@ -3145,8 +3267,7 @@ describe("layers", () => {
 
     // Assert
     const spec = window.tin.getSpec();
-    expect(spec.windows.map((item) => item.z)).toEqual([undefined, undefined]);
-    expect(spec.windows[0]?.panes[0]?.title).toBe("a.ts");
+    expect(windowsIn(spec)[0]?.panes[0]?.title).toBe("a.ts");
   });
 
   test("should send a text that was just added to the back with the order shortcut", async () => {
@@ -3154,7 +3275,7 @@ describe("layers", () => {
     await mountApp();
     await window.tin.setSpec(TWO_WINDOWS);
     await page.getByRole("button", { name: "Add text" }).click();
-    await expect.poll(() => window.tin.getSpec().texts?.length).toBe(1);
+    await expect.poll(() => textsIn(window.tin.getSpec())?.length).toBe(1);
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => document.activeElement?.tagName).toBe("BODY");
 
@@ -3162,15 +3283,15 @@ describe("layers", () => {
     await userEvent.keyboard("{ControlOrMeta>}{Shift>}[[{/Shift}{/ControlOrMeta}");
 
     // Assert
-    await expect.poll(() => window.tin.getSpec().texts?.[0]?.z).toBeDefined();
-    const spec = window.tin.getSpec();
-    expect(spec.texts![0]!.z! < Math.min(...spec.windows.map((item) => item.z ?? 0))).toBe(true);
+    await expect.poll(() => typesIn(window.tin.getSpec())).toEqual(["text", "window", "window"]);
   });
 
   test("should keep the image in place while a resize makes it larger", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ windows: [{ panes: [{ title: "a.ts", code: "const a = 1;" }] }] });
+    await window.tin.setSpec({
+      layers: [{ type: "window", panes: [{ title: "a.ts", code: "const a = 1;" }] }],
+    });
     await expect.poll(() => document.querySelectorAll(".resize-handle.corner").length).toBe(4);
     const canvas = document.querySelector<HTMLElement>(".canvas")!;
     const corner = document.querySelectorAll<HTMLElement>(".resize-handle.corner")[1]!;
@@ -3198,13 +3319,14 @@ describe("layers", () => {
 
   test("should snap a moved layer to the top of a popover", async () => {
     // Arrange
-    const svg = btoa('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>');
+    const svg = btoa('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="120"/>');
     await mountApp();
     await window.tin.setSpec({
       width: 900,
       height: 600,
-      windows: [
+      layers: [
         {
+          type: "window",
           x: 40,
           y: 40,
           panes: [
@@ -3214,8 +3336,8 @@ describe("layers", () => {
             },
           ],
         },
+        { type: "image", src: `data:image/svg+xml;base64,${svg}`, x: 700, y: 400 },
       ],
-      images: [{ src: `data:image/svg+xml;base64,${svg}`, x: 700, y: 450 }],
     });
     await expect.poll(() => document.querySelector(".handle-layer")).not.toBe(null);
     const element = document.querySelector<HTMLElement>(".handle-layer")!;
@@ -3232,7 +3354,7 @@ describe("layers", () => {
     );
 
     // Assert
-    await expect.poll(() => window.tin.getSpec().images![0]!.y).not.toBe(450);
+    await expect.poll(() => imagesIn(window.tin.getSpec())![0]!.y).not.toBe(400);
     await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(
       Math.round(element.getBoundingClientRect().top - popover.getBoundingClientRect().top),
@@ -3248,8 +3370,10 @@ describe("layers", () => {
     await window.tin.setSpec({
       width: 900,
       height: 600,
-      windows: [{ x: 40, y: 40, width: 300, panes: [{ code: "const a = 1;" }] }],
-      images: [{ src: `data:image/svg+xml;base64,${svg}`, x: 500, y: 450 }],
+      layers: [
+        { type: "window", x: 40, y: 40, width: 300, panes: [{ code: "const a = 1;" }] },
+        { type: "image", src: `data:image/svg+xml;base64,${svg}`, x: 500, y: 450 },
+      ],
     });
     await expect.poll(() => document.querySelector(".handle-layer")).not.toBe(null);
     const layer = document.querySelector<HTMLElement>(".handle-layer")!;
@@ -3274,7 +3398,7 @@ describe("layers", () => {
     right.dispatchEvent(new PointerEvent("pointermove", { ...at, clientX: target }));
 
     // Assert
-    await expect.poll(() => window.tin.getSpec().windows[0]!.width).toBe(460);
+    await expect.poll(() => windowsIn(window.tin.getSpec())[0]!.width).toBe(460);
     expect(document.querySelectorAll(".guide.vertical").length).toBe(1);
     right.dispatchEvent(new PointerEvent("pointerup", at));
   });
@@ -3285,8 +3409,10 @@ describe("layers", () => {
     await mountApp();
     await window.tin.setSpec({
       ...LAYERS,
-      texts: [],
-      images: [{ src: `data:image/svg+xml;base64,${svg}`, x: 100, y: 50 }],
+      layers: [
+        ...LAYERS.layers,
+        { type: "image", src: `data:image/svg+xml;base64,${svg}`, x: 100, y: 50 },
+      ],
     });
     await expect.poll(() => document.querySelector(".handle-layer")).not.toBe(null);
     const element = document.querySelector<HTMLElement>(".handle-layer")!;
@@ -3310,7 +3436,7 @@ describe("layers", () => {
     await expect.poll(() => side("left")).not.toBe("100");
     await expect.poll(() => side("left")).not.toBe(null);
     const spec = window.tin.getSpec();
-    const image = spec.images![0]!;
+    const image = imagesIn(spec)![0]!;
     expect([side("left"), side("right"), side("top"), side("bottom")]).toEqual([
       `${image.x}`,
       `${spec.width! - image.x! - 40}`,

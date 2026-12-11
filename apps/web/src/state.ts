@@ -2,8 +2,9 @@ import { DEFAULT_THEME, encodeSpec, readLink, type SpecInput } from "@tin.so/cor
 
 export const DEFAULT_SPEC: SpecInput = {
   theme: DEFAULT_THEME,
-  windows: [
+  layers: [
     {
+      type: "window",
       panes: [
         {
           title: "counter.tsx",

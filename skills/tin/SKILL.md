@@ -41,7 +41,7 @@ pbpaste | tin --title main.ts -o main.png
 git show HEAD:src/app.py | tin --title app.py -o app.png
 ```
 
-Text on stdin is plain code, also JSON such as a `package.json`. Only a spec with the tin `"$schema"` is read as a spec (see [Composed image](#composed-image)). `--code 'x = 1'` gives a short snippet as text, without stdin.
+Text on stdin and in a `.json` file is plain code, also JSON such as a `package.json`. Only a spec with the tin `"$schema"` is read as a spec (see [Composed image](#composed-image)). `--code 'x = 1'` gives a short snippet as text, without stdin.
 
 ### Terminal output with colors
 
@@ -72,15 +72,16 @@ Common options: `--theme <id>` (`tin themes` lists them), `--mode light`, `--lin
 
 Write the spec as JSON and pipe it to `tin`. Do not write the code to temporary files first: the code goes into the spec.
 
-Always start the spec with `"$schema"`, set to the URL in the `$id` field of `tin schema` (`https://tin.so/schema/v1.json`). This field tells the CLI that the JSON on stdin is a spec. Without it, the CLI renders the JSON as code. If you cannot add the field, pass `--spec`.
+Always start the spec with `"$schema"`, set to the URL in the `$id` field of `tin schema` (`https://tin.so/schema/v2.json`). This field tells the CLI that the JSON on stdin is a spec. Without it, the CLI renders the JSON as code. If you cannot add the field, pass `--spec`.
 
 ```bash
 tin -o plans.png <<'EOF'
 {
-  "$schema": "https://tin.so/schema/v1.json",
+  "$schema": "https://tin.so/schema/v2.json",
   "theme": "github",
-  "windows": [
+  "layers": [
     {
+      "type": "window",
       "tabs": true,
       "titleBar": false,
       "panes": [
@@ -103,13 +104,15 @@ EOF
 
 [references/spec.md](references/spec.md) has the fields, recipes for the common cases and the rules behind the usual errors. For a field it does not cover, run `tin schema`: it prints the full JSON Schema, and every field has a description, its default and its limits. Read only the part you need, because the schema is long.
 
-The CLI checks the spec and names every problem with its path, for example `windows.0.panes.0.annotations.0.match: "plnas" (occurrence 1) is not in line 1`. Fix the spec and run it again.
+The CLI checks the spec and names every problem with its path, for example `layers.0.panes.0.annotations.0.match: "plnas" (occurrence 1) is not in line 1`. Fix the spec and run it again.
+
+A spec of version 1 (with the lists `windows`, `texts` and `images`) still works: the CLI changes it into version 2. Write new specs in version 2.
 
 ## Defaults and choices
 
 Do not ask the user about each setting. The defaults make a good image: theme `github`, dark mode, the theme's background, padding 64, a window with a title bar, JetBrains Mono, a PNG at 2x. Follow what the user asked for, and choose the rest yourself. For example, a post for X gets `--aspect-ratio 16:9`, and two related files get tabs side by side. Then tell the user what you chose, so that they can ask for changes.
 
-When the user asks for a title, a name or a handle on the image, add a text: `--heading "Title"` for a title at the top of the image (`--heading-position` with a place such as `bottom-center` or `top-left`), or `texts` in a spec for more texts and their styles. For a logo, use `--image logo.svg --image-width 48` (`--image-position` with a place such as `bottom-right`), or add `images` with a path to the file as `src` in a spec.
+When the user asks for a title, a name or a handle on the image, add a text: `--heading "Title"` for a title at the top of the image (`--heading-position` with a place such as `bottom-center` or `top-left`), or text layers (`"type": "text"`) in a spec for more texts and their styles. For a logo, use `--image logo.svg --image-width 48` (`--image-position` with a place such as `bottom-right`), or add an image layer (`"type": "image"`) with a path to the file as `src` in a spec.
 
 Use the code exactly as the user gave it. Do not reformat it or add lines. For a long file, ask which part to show, or show the part that the user talks about: an image with more than about 40 lines is hard to read.
 

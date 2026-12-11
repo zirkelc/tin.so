@@ -56,7 +56,7 @@ Open [tin.so](https://tin.so), type or paste your code into the window, and save
 
 - Move and resize windows, panes and popovers with the mouse. A moved window, text or image and the edges of a resized window snap to the center of the image and to the edges and centers of the other windows, texts, images and popovers. While you move a window, a text or an image, lines show its distances in pixels to the four edges of the image.
 - Select several windows, texts and images with Shift-click or a box, then move them as a group, align them, or distribute three or more of them. Center one window, text or image in the image with the buttons in its toolbar.
-- Change the order of overlapping windows, texts and images, as in Figma.
+- Change the order of overlapping windows, texts and images, as in Figma. The same order sets the order of the windows in the flow, and of the texts and images in their rows.
 - Duplicate, copy and paste windows, texts and images, also between browser tabs.
 - Remove all windows, also the last one. The image keeps its size, and the "Add window" button below it adds a new window.
 - Fit a window or a popover to its code from its context menu or with a double-click on a resize handle. A window also has a toolbar button for it. Give all panes of a window the same size with its toolbar button, or fit two panes to their code with a double-click on the divider between them.
@@ -141,7 +141,7 @@ A popover points to a word in the code and looks like the hover card of an edito
 - Add a text, such as a title, and edit it directly in the image. Shift+Enter starts a new line, and Enter or Esc ends the edit. While you type, a centered text keeps its center and a right-aligned text keeps its right edge.
 - Set the font (Inter, Geist or the code font), the size, the weight, the alignment, the opacity and the color of a text, from the solid colors of the backgrounds or any color from the color picker.
 - `--heading "Title"` in the CLI puts a title at the top of the image. `--heading-position` puts it in a row higher or lower than the windows, at their left edge, center or right edge: `top-left`, `top-center`, `top-right`, `bottom-left`, `bottom-center` or `bottom-right`.
-- A spec has `texts`: without `x` and `y`, a text goes in a row higher or lower than the windows, and the image grows for it.
+- In a spec, a text is a layer with `"type": "text"`: without `x` and `y`, it goes in a row higher or lower than the windows, and the image grows for it.
 
 ### Images
 
@@ -154,18 +154,17 @@ A popover points to a word in the code and looks like the hover card of an edito
 - Replace its file with a double-click on it or in its settings, and it keeps its place and its width or height. The other side follows the new file.
 - A large PNG or JPEG gets smaller, so that the link can hold it.
 - `--image logo.svg` in the CLI adds an image file, with `--image-width` or `--image-height` for its size, and `--image-position` for its place, with the same values as `--heading-position`.
-- A spec has `images`: without `x` and `y`, an image goes in a row higher or lower than the windows, as a text does. In the CLI, the `src` of an image can be a path to a file.
+- In a spec, an image is a layer with `"type": "image"`: without `x` and `y`, it goes in a row higher or lower than the windows, as a text does. In the CLI, the `src` of an image can be a path to a file.
 
 ### Texts and images together
 
 - Add a text or an image with the buttons below the image or from the right-click menu of the background. Drag texts and images anywhere. They snap to the center and to the other windows, texts, images and popovers.
 - Duplicate texts and images with the context menu or ⌘D, remove them with the context menu, the toolbar or ⌫, and copy and paste them with ⌘C and ⌘V.
-- The `z` of a text or an image sets only what is in front where layers cover each other.
 
 ### Layers
 
-- One list of all windows, texts and images, with the front layer at the top. Drag a row, or use its arrow buttons, to put a layer in front or behind. Shift-click or ⌘-click selects several rows. The context menu of a window, a text or an image also has Bring to front, Bring forward, Send backward and Send to back, and so does the menu of a selected group when you right-click one of its windows. A spec keeps the order in the field `z`.
-- A selected window, text or image opens its settings in the list. A text has its text, font, weight, size, color, alignment and opacity there, and an image has its file, width, height and opacity. The popovers of a window are below it, and a popover is painted in front of its window. Of the windows after it, only a window that overlaps its window hides it.
+- One list of all windows, texts and images, with the front layer at the top. Drag a row, or use its arrow buttons, to put a layer in front or behind. Shift-click or ⌘-click selects several rows. The context menu of a window, a text or an image also has Bring to front, Bring forward, Send backward and Send to back, and so does the menu of a selected group when you right-click one of its windows. A spec keeps this order in its `layers` list, from the back to the front. Windows without a fixed place take their place in the flow from it, and texts and images without a fixed place stack in their row in this order.
+- A selected window, text or image opens its settings in the list. A text has its text, font, weight, size, color, alignment and opacity there, and an image has its file, width, height and opacity. The popovers of a window are below it, and a popover is painted in front of its window. Of the windows after it, only a window that overlaps its window hides it. A text or an image after it is in front of it.
 
 ### Export
 
@@ -290,13 +289,14 @@ const { dataUrl, width, height } = await window.tin.export({ format: "png", scal
 
 ## The spec
 
-A spec is JSON that describes the whole image: its windows, the panes of each window, and the code of each pane with its highlights, styles and popovers. The web editor, the CLI, the links and the image files all use the same spec. This spec makes the image at the top of this README, without the code of `schema.ts`:
+A spec is JSON that describes the whole image: its layers (windows, texts and images), the panes of each window, and the code of each pane with its highlights, styles and popovers. The web editor, the CLI, the links and the image files all use the same spec. This spec makes the image at the top of this README, with the code of the panes shortened:
 
 ```json
 {
-  "$schema": "https://tin.so/schema/v1.json",
-  "windows": [
+  "$schema": "https://tin.so/schema/v2.json",
+  "layers": [
     {
+      "type": "window",
       "tabs": true,
       "titleBar": false,
       "panes": [
@@ -314,8 +314,8 @@ A spec is JSON that describes the whole image: its windows, the panes of each wi
 }
 ```
 
-- [`packages/core/src/spec.ts`](packages/core/src/spec.ts) defines the spec. Its JSON Schema is at `https://tin.so/schema/v1.json`, and `tin schema` prints it. A spec file with `"$schema"` gets checks and completion in editors such as VS Code.
-- The spec has a version, so old links and image files keep working when the spec changes.
+- [`packages/core/src/spec.ts`](packages/core/src/spec.ts) defines the spec. Its JSON Schema is at `https://tin.so/schema/v2.json`, and `tin schema` prints it. A spec file with `"$schema"` gets checks and completion in editors such as VS Code. The schema of version 1 stays at `https://tin.so/schema/v1.json`, so old spec files keep their checks.
+- The spec has a version, so old links and image files keep working when the spec changes. The web editor and the CLI change a spec of version 1 (the lists `windows`, `texts` and `images` with a `z` order) into version 2.
 - Keys that start with `x-` hold data of other tools. The renderer ignores them.
 
 The [spec reference of the skill](skills/tin/references/spec.md) explains every field with examples.
@@ -337,9 +337,9 @@ pnpm ready   # check, build and test everything
 <!--
 TODO (not shown on GitHub)
 
-- Raycast extension: make a code image from the selected text or the clipboard, with the CLI or the core package.
-- VS Code extension: make a code image of the selected code, with the file name and the language of the editor.
-- PWA: install the web editor as an app, with offline use and the share target for code and images.
+- [Raycast extension: make a code image from the selection or the clipboard](https://github.com/zirkelc/tin.so/issues/28)
+- [VS Code extension: make a code image of the selected code](https://github.com/zirkelc/tin.so/issues/29)
+- [PWA: install the web editor as an app](https://github.com/zirkelc/tin.so/issues/30)
 - Hidden watermark: a weak pattern in the pixels of a PNG that marks it as made with tin.so (about 32 bits: a marker and a version, no user or image ID). Phase 1 survives JPEG at the same size (8×8 DCT blocks, repeated bits, a `tin detect` command and a check on drop in the editor), about 1 to 2 days. Phase 2 survives scaling, cropping and screenshots (a sync pattern or a scale search), about a week, with an open result. Risk: noise or banding in the smooth gradients and flat panels of code images. The privacy notice must mention it. A cheap alternative is an optional visible "tin.so" text in a corner.
-- Saved preferences: the web editor and the CLI keep the last theme, mode, background, font and other image settings as local state, so a user does not have to give them again. The editor keeps them in the browser storage (it keeps only the export format now). The CLI keeps them in a config file, for example `~/.config/tin/config.json`, with a command to show and reset them. A value in a spec or an option always comes first. Open question: does the CLI save the values of each run, or only the values that `tin config set` writes, so that the output of an agent does not change from one run to the next?
+- [Saved preferences in the web editor and the CLI](https://github.com/zirkelc/tin.so/issues/31)
 -->

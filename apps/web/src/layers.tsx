@@ -25,6 +25,7 @@ import {
   centerItems,
   changeTextWords,
   type ImageInput,
+  layerAt,
   type LayerRef,
   type SpecUpdate,
   type TextInput,
@@ -270,8 +271,8 @@ export function LayerEditors(props: {
   };
 
   const editor = (ref: LayerRef, box: TextBox | ImageBox) => {
-    const layer = ref.kind === "text" ? spec.texts?.[ref.index] : spec.images?.[ref.index];
-    if (!layer) return null;
+    const layer = layerAt(spec, ref);
+    if (!layer || layer.type === "window") return null;
     const isSelected = selected.some((item) => item.kind === ref.kind && item.index === ref.index);
     const label = layerLabel(ref);
 

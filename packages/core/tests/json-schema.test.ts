@@ -1,5 +1,10 @@
 import { describe, expect, test } from "vite-plus/test";
-import { isSpecSchemaUrl, SPEC_SCHEMA_URL, specJsonSchema } from "../src/json-schema.ts";
+import {
+  isSpecSchemaUrl,
+  SPEC_SCHEMA_URL,
+  specJsonSchema,
+  specSchemaUrl,
+} from "../src/json-schema.ts";
 
 describe("specJsonSchema", () => {
   test("should give the schema its URL and describe the fields of the spec", () => {
@@ -14,7 +19,7 @@ describe("specJsonSchema", () => {
     // Assert
     expect(result.$id).toBe(SPEC_SCHEMA_URL);
     expect(result.$schema).toBe("http://json-schema.org/draft-07/schema#");
-    expect(result.required).toEqual(["windows"]);
+    expect(result.required).toEqual(["layers"]);
     expect(Object.keys(result.properties).includes("$schema")).toBe(true);
   });
 
@@ -34,7 +39,17 @@ describe("specJsonSchema", () => {
 
   test("should put the schema at the versioned path of the app", () => {
     // Assert
-    expect(SPEC_SCHEMA_URL).toBe("https://tin.so/schema/v1.json");
+    expect(SPEC_SCHEMA_URL).toBe("https://tin.so/schema/v2.json");
+  });
+
+  test("should make the schema of an older version at its own path", () => {
+    // Act
+    const result = specJsonSchema(1) as { $id: string; required: Array<string> };
+
+    // Assert
+    expect(result.$id).toBe("https://tin.so/schema/v1.json");
+    expect(specSchemaUrl(1)).toBe("https://tin.so/schema/v1.json");
+    expect(result.required).toEqual(["windows"]);
   });
 });
 
