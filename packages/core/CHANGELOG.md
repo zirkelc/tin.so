@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.1](https://github.com/zirkelc/tin.so/compare/core-v1.7.0...core-v1.7.1) (2026-12-11)
+
+
+### Miscellaneous Chores
+
+* **core:** Synchronize tin.so versions
+
 ## [1.7.0](https://github.com/zirkelc/tin.so/compare/core-v1.6.1...core-v1.7.0) (2026-12-10)
 
 
