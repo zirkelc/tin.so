@@ -8,9 +8,6 @@ import {
   distributeItems,
   moveItems,
   nudgeItems,
-  copyLayer,
-  pasteLayers,
-  readCopiedLayers,
   duplicateLayer,
   moveLayerTo,
   orderLayers,
@@ -51,15 +48,15 @@ import {
   alignWindows,
   distributeWindows,
   duplicateWindow,
-  copyWindows,
-  pasteWindows,
-  readCopiedWindows,
   removeWindows,
   changeTextWords,
   resizeImage,
   snapBox,
   withAspectRatio,
   withoutMissingParts,
+  copyItems,
+  pasteItems,
+  readCopiedItems,
 } from "../src/spec-edits.ts";
 
 const CODE = "const a = 1;\n  const b = a + a;\n";
@@ -1219,7 +1216,7 @@ describe("resizeImage", () => {
   });
 });
 
-describe("copyWindows", () => {
+describe("copyItems", () => {
   test("should copy the windows as a spec that can be read again", () => {
     // Arrange
     const spec: SpecInput = {
@@ -1231,27 +1228,59 @@ describe("copyWindows", () => {
     };
 
     // Act
-    const result = readCopiedWindows(copyWindows(spec, [1]));
+    const result = readCopiedItems(copyItems(spec, [{ kind: "window", index: 1 }]));
 
     // Assert
-    expect(result).toEqual([{ panes: [{ title: "b.ts", code: "b" }] }]);
+    expect(result).toEqual({ windows: [{ panes: [{ title: "b.ts", code: "b" }] }] });
+  });
+
+  test("should copy the windows, texts and images of a group in the order of the spec", () => {
+    // Arrange
+    const LOGO = "data:image/svg+xml;base64,PHN2Zy8+";
+    const spec: SpecInput = {
+      windows: [{ panes: [{ code: "a" }] }, { panes: [{ code: "b" }] }],
+      texts: [{ text: "One" }, { text: "Two" }],
+      images: [{ src: LOGO, width: 20 }],
+    };
+
+    // Act
+    const result = readCopiedItems(
+      copyItems(spec, [
+        { kind: "text", index: 1 },
+        { kind: "image", index: 0 },
+        { kind: "window", index: 0 },
+        { kind: "text", index: 0 },
+      ]),
+    );
+
+    // Assert
+    expect(result).toEqual({
+      windows: [{ panes: [{ code: "a" }] }],
+      texts: [{ text: "One" }, { text: "Two" }],
+      images: [{ src: LOGO, width: 20 }],
+    });
   });
 });
 
-describe("readCopiedWindows", () => {
-  test.each(["const a = 1;", "{}", '{"windows":[]}', '{"windows":[{"panes":[]}]}', "[1]"])(
-    "should read no windows from %s",
-    (text) => {
-      // Act
-      const result = readCopiedWindows(text);
+describe("readCopiedItems", () => {
+  test.each([
+    "const a = 1;",
+    "{}",
+    "[1]",
+    '{"windows":[]}',
+    '{"windows":[{"panes":[]}]}',
+    '{"texts":[{"text":""}]}',
+    '{"texts":[{"text":"Hi"}],"windows":[{"panes":[]}]}',
+  ])("should read nothing from %s", (text) => {
+    // Act
+    const result = readCopiedItems(text);
 
-      // Assert
-      expect(result).toBe(undefined);
-    },
-  );
+    // Assert
+    expect(result).toBe(undefined);
+  });
 });
 
-describe("pasteWindows", () => {
+describe("pasteItems", () => {
   const pasted = [{ x: 100, y: 50, panes: [{ code: "p" }] }];
 
   test("should add the windows without places to the normal layout", () => {
@@ -1259,11 +1288,11 @@ describe("pasteWindows", () => {
     const spec: SpecInput = { windows: [{ panes: [{ code: "a" }] }] };
 
     // Act
-    const result = pasteWindows(spec, pasted);
+    const result = pasteItems(spec, { windows: pasted });
 
     // Assert
     expect(result.spec.windows[1]).toEqual({ panes: [{ code: "p" }] });
-    expect(result.indexes).toEqual([1]);
+    expect(result.refs).toEqual([{ kind: "window", index: 1 }]);
   });
 
   test("should put the windows next to their old places in the free layout", () => {
@@ -1271,7 +1300,7 @@ describe("pasteWindows", () => {
     const spec: SpecInput = { windows: [{ x: 0, y: 0, panes: [{ code: "a" }] }] };
 
     // Act
-    const result = pasteWindows(spec, [...pasted, { panes: [{ code: "q" }] }]);
+    const result = pasteItems(spec, { windows: [...pasted, { panes: [{ code: "q" }] }] });
 
     // Assert
     expect(result.spec.windows.map((window) => [window.x, window.y])).toEqual([
@@ -1279,7 +1308,54 @@ describe("pasteWindows", () => {
       [124, 74],
       [88, 88],
     ]);
-    expect(result.indexes).toEqual([1, 2]);
+    expect(result.refs).toEqual([
+      { kind: "window", index: 1 },
+      { kind: "window", index: 2 },
+    ]);
+  });
+
+  test("should paste a text with a place a little below and right of it", () => {
+    // Arrange
+    const window = { panes: [{ code: "a" }] };
+    const copied = copyItems({ texts: [{ text: "Hi", x: 10, y: 20 }], windows: [window] }, [
+      { kind: "text", index: 0 },
+    ]);
+
+    // Act
+    const result = pasteItems({ windows: [window] }, readCopiedItems(copied)!);
+
+    // Assert
+    expect(result.spec.texts).toEqual([{ text: "Hi", x: 34, y: 44 }]);
+    expect(result.refs).toEqual([{ kind: "text", index: 0 }]);
+  });
+
+  test("should paste a group of windows, texts and images after the items of the spec", () => {
+    // Arrange
+    const LOGO = "data:image/svg+xml;base64,PHN2Zy8+";
+    const spec: SpecInput = {
+      windows: [{ x: 0, y: 0, panes: [{ code: "a" }] }],
+      texts: [{ text: "Title", x: 0, y: 0 }],
+    };
+
+    // Act
+    const result = pasteItems(spec, {
+      windows: [{ x: 10, y: 10, panes: [{ code: "b" }] }],
+      texts: [{ text: "Hi", x: 50, y: 60, z: 3 }],
+      images: [{ src: LOGO, x: 5, y: 5 }],
+    });
+
+    // Assert
+    expect(result.spec.windows[1]).toEqual({ x: 34, y: 34, panes: [{ code: "b" }] });
+    expect(result.spec.texts).toEqual([
+      { text: "Title", x: 0, y: 0 },
+      { text: "Hi", x: 74, y: 84 },
+    ]);
+    expect(result.spec.images).toEqual([{ src: LOGO, x: 29, y: 29 }]);
+    expect(result.refs).toEqual([
+      { kind: "window", index: 1 },
+      { kind: "text", index: 1 },
+      { kind: "image", index: 0 },
+    ]);
   });
 });
 
@@ -1857,40 +1933,6 @@ describe("layer order", () => {
     expect(result.texts![0]!.z).toBe(2);
     expect(result.images![0]!.z).toBe(3);
   });
-});
-
-describe("copy and paste of layers", () => {
-  const window = { panes: [{ code: "a" }] };
-
-  test("should paste a copied text with a place a little below and right of it", () => {
-    // Arrange
-    const copied = copyLayer(
-      { texts: [{ text: "Hi", x: 10, y: 20 }], windows: [window] },
-      {
-        kind: "text",
-        index: 0,
-      },
-    );
-
-    // Act
-    const layers = readCopiedLayers(copied);
-    const result = pasteLayers({ windows: [window] }, layers!);
-
-    // Assert
-    expect(result.spec.texts).toEqual([{ text: "Hi", x: 34, y: 44 }]);
-    expect(result.ref).toEqual({ kind: "text", index: 0 });
-  });
-
-  test.each([["not json"], ['{"texts":[{"text":""}]}'], ['{"windows":[]}']])(
-    "should read no layers from %s",
-    (text) => {
-      // Act
-      const layers = readCopiedLayers(text);
-
-      // Assert
-      expect(layers).toBeUndefined();
-    },
-  );
 });
 
 describe("groups of windows, texts and images", () => {

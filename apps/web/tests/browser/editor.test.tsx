@@ -2860,6 +2860,47 @@ describe("image layers", () => {
       ]);
   });
 
+  test("should paste a copied group of a window, a text and an image", async () => {
+    // Arrange
+    const svg = btoa('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>');
+    const logo = `data:image/svg+xml;base64,${svg}`;
+    await mountApp();
+    await window.tin.setSpec({
+      width: 900,
+      height: 600,
+      windows: [{ x: 40, y: 40, panes: [{ title: "a.ts", code: "const a = 1;" }] }],
+      texts: [{ text: "Title", x: 400, y: 20 }],
+      images: [{ src: logo, x: 700, y: 450 }],
+    });
+    await page.getByRole("button", { name: "Text 1: Title" }).click();
+    await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
+    const clipboard = new DataTransfer();
+    document.body.dispatchEvent(
+      new ClipboardEvent("copy", { bubbles: true, clipboardData: clipboard }),
+    );
+
+    // Act
+    document.body.dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, clipboardData: clipboard }),
+    );
+
+    // Assert
+    await expect.poll(() => window.tin.getSpec().windows.length).toBe(2);
+    const spec = window.tin.getSpec();
+    expect(spec.windows.map((item) => [item.x, item.y])).toEqual([
+      [40, 40],
+      [64, 64],
+    ]);
+    expect(spec.texts!.map((item) => [item.text, item.x, item.y])).toEqual([
+      ["Title", 400, 20],
+      ["Title", 424, 44],
+    ]);
+    expect(spec.images!.map((item) => [item.x, item.y])).toEqual([
+      [700, 450],
+      [724, 474],
+    ]);
+  });
+
   test("should put a text behind the window with the layer list", async () => {
     // Arrange
     await mountApp();
@@ -3198,6 +3239,44 @@ describe("layers", () => {
     ).toBe(0);
     expect(document.querySelectorAll(".guide.horizontal").length).toBe(1);
     element.dispatchEvent(new PointerEvent("pointerup", at));
+  });
+
+  test("should snap the resized edge of a window to an image layer", async () => {
+    // Arrange
+    const svg = btoa('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>');
+    await mountApp();
+    await window.tin.setSpec({
+      width: 900,
+      height: 600,
+      windows: [{ x: 40, y: 40, width: 300, panes: [{ code: "const a = 1;" }] }],
+      images: [{ src: `data:image/svg+xml;base64,${svg}`, x: 500, y: 450 }],
+    });
+    await expect.poll(() => document.querySelector(".handle-layer")).not.toBe(null);
+    const layer = document.querySelector<HTMLElement>(".handle-layer")!;
+    await expect.poll(() => document.querySelectorAll(".resize-handle").length).toBe(8);
+    // The handle at the right edge is the edge handle that is farthest to the right
+    const right = [...document.querySelectorAll<HTMLElement>(".resize-handle:not(.corner)")].sort(
+      (a, b) => b.getBoundingClientRect().left - a.getBoundingClientRect().left,
+    )[0]!;
+    await untilStill(right);
+    const box = right.getBoundingClientRect();
+    const at = {
+      clientX: box.left + box.width / 2,
+      clientY: box.top + box.height / 2,
+      button: 0,
+      pointerId: 1,
+      bubbles: true,
+    };
+    right.dispatchEvent(new PointerEvent("pointerdown", at));
+    const target = layer.getBoundingClientRect().left - 3;
+
+    // Act
+    right.dispatchEvent(new PointerEvent("pointermove", { ...at, clientX: target }));
+
+    // Assert
+    await expect.poll(() => window.tin.getSpec().windows[0]!.width).toBe(460);
+    expect(document.querySelectorAll(".guide.vertical").length).toBe(1);
+    right.dispatchEvent(new PointerEvent("pointerup", at));
   });
 
   test("should show the distances to the edges of the image while a layer moves", async () => {

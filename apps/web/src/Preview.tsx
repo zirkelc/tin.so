@@ -82,9 +82,9 @@ import {
   type PaneInput,
   paneLanguage,
   positionWindows,
-  copyWindows,
-  pasteWindows,
-  readCopiedWindows,
+  copyItems,
+  pasteItems,
+  readCopiedItems,
   asOwnStep,
   removePopover,
   isDetached,
@@ -117,11 +117,8 @@ import {
   nudgeItems,
   removeItems,
   addText as addTextToSpec,
-  copyLayer,
   duplicateLayer,
   type LayerRef,
-  pasteLayers,
-  readCopiedLayers,
   updateLayer,
 } from "./spec-edits.ts";
 
@@ -938,7 +935,9 @@ function WindowEditors(
       height: window.height,
     };
     const others = [
-      ...scene.windows.filter((_, index) => index !== windowIndex),
+      ...allItems(scene)
+        .filter((ref) => !(ref.kind === "window" && ref.index === windowIndex))
+        .flatMap((ref) => itemBoxOf(scene, ref) ?? []),
       ...popoverBoxes(scene, (index) => index === windowIndex),
     ];
     const sides = {
@@ -951,7 +950,8 @@ function WindowEditors(
       (dx, dy) => {
         let width = start.width + (edges.left ? -dx : dx);
         let height = start.height + (edges.top ? -dy : dy);
-        // The moved edges snap to the center of the image, to the other windows and their popovers
+        // The moved edges snap to the center of the image, to the other windows, texts and images,
+        // and to the popovers
         const box = {
           x: edges.left ? window.x + window.width - width : window.x,
           y: edges.top ? window.y + window.height - height : window.y,
@@ -2209,8 +2209,8 @@ export function Preview(props: {
   ]);
 
   /**
-   * ⌘C and ⌘V copy and paste the selected windows as spec text, outside of the text fields. Text
-   * that the user selected on the page, for example in a dialog, is copied as text.
+   * ⌘C and ⌘V copy and paste the selected windows, texts and images as spec text, outside of the
+   * text fields. Text that the user selected on the page, for example in a dialog, is copied as text.
    */
   useEffect(() => {
     const inText = (event: globalThis.ClipboardEvent) => {
@@ -2221,19 +2221,12 @@ export function Preview(props: {
         target.isContentEditable
       );
     };
-    const layer =
-      items.length === 1 && items[0]!.kind !== "window" ? (items[0] as LayerRef) : undefined;
     const onCopy = (event: globalThis.ClipboardEvent) => {
       const selectedText = document.getSelection()?.toString() ?? "";
       if (inText(event) || selectedText !== "" || !event.clipboardData) return;
-      if (layer) {
-        event.preventDefault();
-        event.clipboardData.setData("text/plain", copyLayer(spec, layer));
-        return;
-      }
-      if (windows.length === 0) return;
+      if (items.length === 0) return;
       event.preventDefault();
-      event.clipboardData.setData("text/plain", copyWindows(spec, windows));
+      event.clipboardData.setData("text/plain", copyItems(spec, items));
     };
     const onPaste = (event: globalThis.ClipboardEvent) => {
       if (inText(event)) return;
@@ -2244,21 +2237,12 @@ export function Preview(props: {
         void addImageFile(file);
         return;
       }
-      const text = event.clipboardData?.getData("text/plain") ?? "";
-      const layers = readCopiedLayers(text);
-      if (layers) {
-        event.preventDefault();
-        const pasted = pasteLayers(spec, layers);
-        onChange((current) => pasteLayers(current, layers).spec);
-        selectLayer(pasted.ref);
-        return;
-      }
-      const pasted = readCopiedWindows(text);
-      if (!pasted) return;
+      const copied = readCopiedItems(event.clipboardData?.getData("text/plain") ?? "");
+      if (!copied) return;
       event.preventDefault();
-      const { indexes } = pasteWindows(spec, pasted);
-      onChange((current) => pasteWindows(current, pasted).spec);
-      selectWindows(indexes);
+      const { refs } = pasteItems(spec, copied);
+      onChange((current) => pasteItems(current, copied).spec);
+      selectItems(refs);
     };
     document.addEventListener("copy", onCopy);
     document.addEventListener("paste", onPaste);
@@ -2266,7 +2250,7 @@ export function Preview(props: {
       document.removeEventListener("copy", onCopy);
       document.removeEventListener("paste", onPaste);
     };
-  }, [spec, windows, props.selected, onChange, selectWindows, selectLayer]);
+  }, [spec, items, onChange, selectItems]);
 
   /**
    * Shift+click adds a window, a text or an image to the selection or removes it. A press on an
@@ -2366,7 +2350,8 @@ export function Preview(props: {
   const onMoveStart = (event: PointerEvent<HTMLElement>, windowIndex: number) =>
     onItemMove(event, { kind: "window", index: windowIndex });
 
-  // A drag on the background selects the windows that its box touches. Shift adds them to the selection.
+  // A drag on the background selects the windows, texts and images that its box touches. Shift adds
+  // them to the selection.
   const onBackgroundDown = (event: PointerEvent<HTMLDivElement>) => {
     const target = event.target as Element;
     if (target !== event.currentTarget && !target.closest(".canvas-image")) return;

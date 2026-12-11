@@ -1281,39 +1281,12 @@ export function duplicateWindow(
   return { spec: { ...spec, windows }, index: index + 1 };
 }
 
-/** The text that the clipboard gets for windows: a spec with only these windows */
-export function copyWindows(spec: SpecInput, indexes: Array<number>): string {
-  const windows = indexes.flatMap((index) => spec.windows[index] ?? []);
-  return JSON.stringify({ windows }, null, 2);
-}
-
-/** The windows of a spec in a text from the clipboard, or undefined for other text */
-export function readCopiedWindows(text: string): Array<WindowInput> | undefined {
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-  if (typeof value !== "object" || value === null || !("windows" in value)) return undefined;
-  const windows = (value as { windows: unknown }).windows;
-  // A paste without windows adds nothing
-  if (!Array.isArray(windows) || windows.length === 0) return undefined;
-  try {
-    // The schema checks the windows, and the other fields of the copied spec do not matter
-    parseSpec({ windows });
-  } catch {
-    return undefined;
-  }
-  return windows as Array<WindowInput>;
-}
-
 /**
  * Adds windows at the end. In the free layout, each window goes a little to the right and down
  * from its old place, so that a copy does not hide the window it came from. The normal layout
  * places the windows itself.
  */
-export function pasteWindows(
+function pasteWindows(
   spec: SpecInput,
   windows: Array<WindowInput>,
 ): { spec: SpecInput; indexes: Array<number> } {
@@ -1516,42 +1489,68 @@ export function withLanguage(
   };
 }
 
-/** A text or an image as text for the clipboard */
-export function copyLayer(spec: SpecInput, ref: LayerRef): string {
-  const layer = spec[LIST[ref.kind]]?.[ref.index];
-  return JSON.stringify({ [LIST[ref.kind]]: layer ? [layer] : [] }, null, 2);
+export type CopiedItems = {
+  windows?: Array<WindowInput>;
+  texts?: Array<TextInput>;
+  images?: Array<ImageInput>;
+};
+
+/**
+ * The text that the clipboard gets for windows, texts and images: a spec with only these items, in
+ * the order of the spec
+ */
+export function copyItems(spec: SpecInput, refs: ReadonlyArray<AnyLayerRef>): string {
+  const indexes = (kind: AnyLayerRef["kind"]) =>
+    refs
+      .filter((ref) => ref.kind === kind)
+      .map((ref) => ref.index)
+      .sort((a, b) => a - b);
+  const windows = indexes("window").flatMap((index) => spec.windows[index] ?? []);
+  const texts = indexes("text").flatMap((index) => spec.texts?.[index] ?? []);
+  const images = indexes("image").flatMap((index) => spec.images?.[index] ?? []);
+  const copied: CopiedItems = {
+    ...(windows.length > 0 && { windows }),
+    ...(texts.length > 0 && { texts }),
+    ...(images.length > 0 && { images }),
+  };
+  return JSON.stringify(copied, null, 2);
 }
 
-type CopiedLayers = { texts?: Array<TextInput>; images?: Array<ImageInput> };
-
-/** The texts or images in a text from the clipboard, or undefined for other text */
-export function readCopiedLayers(text: string): CopiedLayers | undefined {
+/** The windows, texts and images in a text from the clipboard, or undefined for other text */
+export function readCopiedItems(text: string): CopiedItems | undefined {
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch {
     return undefined;
   }
-  if (typeof value !== "object" || value === null || "windows" in value) return undefined;
-  const { texts, images } = value as CopiedLayers;
-  if (!texts?.length && !images?.length) return undefined;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const { windows, texts, images } = value as CopiedItems;
+  // A paste without items adds nothing
+  if (!windows?.length && !texts?.length && !images?.length) return undefined;
   try {
-    // The schema checks the layers, with a window that the spec needs
-    parseSpec({ texts, images, windows: [{ panes: [{ code: "" }] }] });
+    // The schema checks the items, and the other fields of the copied spec do not matter
+    parseSpec({ windows: windows ?? [], texts, images });
   } catch {
     return undefined;
   }
-  return { ...(texts && { texts }), ...(images && { images }) };
+  return {
+    ...(windows?.length && { windows }),
+    ...(texts?.length && { texts }),
+    ...(images?.length && { images }),
+  };
 }
 
 /**
- * Adds copied texts and images at the end. A layer with a place goes a little to the right and
- * down from it, so that the copy does not hide the layer it came from.
+ * Adds copied windows, texts and images after the items of the spec, and gives the references of
+ * the new items. A text or an image with a place goes a little to the right and down from it, so
+ * that the copy does not hide the item it came from. Windows go as in pasteWindows.
  */
-export function pasteLayers(
+export function pasteItems(
   spec: SpecInput,
-  copied: CopiedLayers,
-): { spec: SpecInput; ref: LayerRef } {
+  copied: CopiedItems,
+): { spec: SpecInput; refs: Array<AnyLayerRef> } {
+  const pasted = pasteWindows(spec, copied.windows ?? []);
   const shift = <LAYER extends LayerInput>({ z: _z, ...layer }: LAYER): LAYER =>
     (layer.x !== undefined || layer.y !== undefined
       ? {
@@ -1560,18 +1559,26 @@ export function pasteLayers(
           y: (layer.y ?? 0) + DUPLICATE_OFFSET,
         }
       : layer) as LAYER;
-  const texts = [...(spec.texts ?? []), ...(copied.texts ?? []).map(shift)];
-  const images = [...(spec.images ?? []), ...(copied.images ?? []).map(shift)];
-  const ref: LayerRef = copied.texts?.length
-    ? { kind: "text", index: texts.length - 1 }
-    : { kind: "image", index: images.length - 1 };
+  const oldTexts = spec.texts ?? [];
+  const oldImages = spec.images ?? [];
+  const texts = [...oldTexts, ...(copied.texts ?? []).map(shift)];
+  const images = [...oldImages, ...(copied.images ?? []).map(shift)];
+  const refs: Array<AnyLayerRef> = [
+    ...pasted.indexes.map((index) => ({ kind: "window" as const, index })),
+    ...texts
+      .slice(oldTexts.length)
+      .map((_, i) => ({ kind: "text" as const, index: oldTexts.length + i })),
+    ...images
+      .slice(oldImages.length)
+      .map((_, i) => ({ kind: "image" as const, index: oldImages.length + i })),
+  ];
   return {
     spec: {
-      ...spec,
+      ...pasted.spec,
       ...(texts.length > 0 && { texts }),
       ...(images.length > 0 && { images }),
     },
-    ref,
+    refs,
   };
 }
 
