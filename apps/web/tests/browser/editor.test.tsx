@@ -3127,6 +3127,8 @@ describe("layers", () => {
     await window.tin.setSpec(LAYERS);
     await expect.poll(() => document.querySelector(".window-hit")).not.toBe(null);
     const hit = document.querySelector<HTMLElement>(".window-hit")!;
+    // A zoom after the new image scrolls the stage, and a scroll closes the menu
+    await untilStill(hit);
     const { left, top } = hit.getBoundingClientRect();
     hit.dispatchEvent(
       new MouseEvent("contextmenu", { bubbles: true, clientX: left + 20, clientY: top + 20 }),
@@ -3158,6 +3160,8 @@ describe("layers", () => {
     await page.getByRole("button", { name: "a.ts", exact: true }).click({ modifiers: ["Shift"] });
     await expect.element(page.getByRole("toolbar", { name: "2 layers" })).toBeVisible();
     const hit = document.querySelector<HTMLElement>(".window-hit")!;
+    // A zoom after the new image scrolls the stage, and a scroll closes the menu
+    await untilStill(hit);
     const { left, top } = hit.getBoundingClientRect();
     hit.dispatchEvent(
       new MouseEvent("contextmenu", { bubbles: true, clientX: left + 20, clientY: top + 20 }),
