@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.1.0](https://github.com/zirkelc/tin.so/compare/web-v2.0.0...web-v2.1.0) (2026-12-11)
+
+
+### Features
+
+* **web:** install the editor as an app that works offline, with a share target for code ([227e91e](https://github.com/zirkelc/tin.so/commit/227e91e8f1d6ca59bd5512eaf99c5e02e7513e64)), closes [#30](https://github.com/zirkelc/tin.so/issues/30)
+
+
+### Tests
+
+* **web:** wait for the zoom before a right-click in the browser tests ([c741809](https://github.com/zirkelc/tin.so/commit/c741809c0fd5de7b65ebd2f59b3813a5249a37e6))
+
 ## [2.0.0](https://github.com/zirkelc/tin.so/compare/web-v1.13.1...web-v2.0.0) (2026-12-11)
 
 
