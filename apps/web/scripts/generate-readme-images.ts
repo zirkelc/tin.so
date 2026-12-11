@@ -5,6 +5,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import {
+  AMBIENT_BACKGROUNDS,
   BACKGROUNDS,
   initPng,
   layout,
@@ -55,6 +56,21 @@ export async function GET(req: Request) {
   return Response.json(User.parse(user));
 }`;
 
+const retry = `export async function retry<T>(run: () => Promise<T>, tries = 3) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await run();
+    } catch (error) {
+      if (attempt === tries) throw error;
+      await sleep(2 ** attempt * 100);
+    }
+  }
+}`;
+const svgFile = async (name: string) =>
+  `data:image/svg+xml;base64,${(await readFile(new URL(`../public/${name}`, import.meta.url))).toString("base64")}`;
+const wordmark = await svgFile("logo-dark.svg");
+const icon = await svgFile("logo.svg");
+
 const SPECS: Record<string, object> = {
   // Two files in one window, a popover with the type of a word, and a highlighted line
   hero: {
@@ -81,41 +97,48 @@ const SPECS: Record<string, object> = {
       },
     ],
   },
-  // Windows in a free layout that overlap, each with its own panes
-  layout: {
+  // A title and a subtitle above the window, and a name below it, in other fonts, sizes and colors
+  texts: {
     theme: "tokyo-night",
+    background: BACKGROUNDS.find((preset) => preset.id === "obsidian")!.css,
+    windows: [{ controls: "color", panes: [{ title: "retry.ts", code: retry }] }],
+    texts: [
+      { text: "Retry with backoff", size: 44, weight: 700, offset: 12 },
+      {
+        text: "Three tries, and the wait doubles each time",
+        size: 22,
+        weight: 400,
+        color: "#a9b1d6",
+      },
+      {
+        text: "@zirkelc",
+        position: "bottom",
+        align: "right",
+        font: "code",
+        size: 18,
+        weight: 500,
+        color: "#7aa2f7",
+      },
+    ],
+  },
+  // A logo above the window, and a large faded copy of the icon behind it
+  images: {
+    theme: "nord",
+    background: "linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%)",
     windows: [
       {
-        x: 64,
-        y: 64,
-        title: "Editor",
-        controls: "color",
-        tabs: true,
-        titleBar: false,
-        split: "column",
-        panes: [
-          {
-            title: "index.html",
-            code: `<html>\n  <body>\n    <div id="root"></div>\n    <script src="main.tsx"></script>\n  </body>\n</html>`,
-          },
-          {
-            title: "main.tsx",
-            code: `import { createRoot } from "react-dom/client";\nimport { App } from "./App";\n\nconst root = document.getElementById("root")!;\ncreateRoot(root).render(<App />);`,
-          },
-        ],
-      },
-      {
-        x: 360,
-        y: 330,
-        title: "Terminal",
         controls: "color",
         panes: [
           {
-            language: "shellsession",
-            code: `$ npm run dev\n\n  VITE v7.1.0  ready in 212 ms\n\n  Local:   http://localhost:5173/`,
+            title: "main.go",
+            code: `package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println("Hello, tin.so")\n}`,
           },
         ],
       },
+    ],
+    images: [
+      { src: wordmark, height: 40, align: "left" },
+      { src: icon, width: 200, x: 300, y: 180, opacity: 0.25, z: -1 },
     ],
   },
   // Line highlights, text styles, text colors and highlighter fills
@@ -164,14 +187,21 @@ const SPECS: Record<string, object> = {
       },
     ],
   },
-  // Four window styles side by side: a title bar, a title bar with tabs, only tabs, and no title bar
+  // Four window styles side by side, for a small to-do app, on glows of the theme colors: a title bar
+  // with a title, a title bar with a tab, only a tab, and no title bar
   windows: {
     theme: "dracula",
+    background: "ambient-theme",
     direction: "row",
     windows: [
       {
-        title: "Terminal",
-        panes: [{ language: "shellsession", code: `$ npx tin.so main.rs\nSaved main.png` }],
+        title: "db/schema.sql",
+        panes: [
+          {
+            title: "schema.sql",
+            code: `CREATE TABLE todos (\n  id    SERIAL PRIMARY KEY,\n  title TEXT NOT NULL,\n  done  BOOLEAN DEFAULT false\n);`,
+          },
+        ],
       },
       {
         title: "api",
@@ -179,20 +209,28 @@ const SPECS: Record<string, object> = {
         tabs: true,
         panes: [
           {
-            title: "health.go",
-            code: `func health(w http.ResponseWriter) {\n\tw.WriteHeader(200)\n}`,
+            title: "todos.ts",
+            code: `app.get("/todos", async (c) => {\n  const todos = await db.todos.findMany();\n  return c.json(todos);\n});`,
           },
         ],
       },
       {
         tabs: true,
         titleBar: false,
-        panes: [{ title: "config.yaml", code: `port: 8080\nlog: debug` }],
+        panes: [
+          {
+            title: "TodoList.tsx",
+            code: `export function TodoList({ todos }: Props) {\n  return (\n    <ul>\n      {todos.map((todo) => (\n        <li key={todo.id}>{todo.title}</li>\n      ))}\n    </ul>\n  );\n}`,
+          },
+        ],
       },
       {
         titleBar: false,
         panes: [
-          { title: "Dockerfile", code: `FROM node:22-alpine\nCOPY . .\nCMD ["node", "main.js"]` },
+          {
+            title: "todo.css",
+            code: `.todo {\n  display: flex;\n  gap: 8px;\n  color: #f8f8f2;\n}\n\n.todo.done {\n  opacity: 0.5;\n}`,
+          },
         ],
       },
     ],
@@ -282,30 +320,70 @@ const grid = cells
 const themes = `<svg xmlns="http://www.w3.org/2000/svg" width="${gridWidth}" height="${gridHeight}" viewBox="0 0 ${gridWidth} ${gridHeight}">${grid}</svg>`;
 await writeFile(new URL("themes.png", OUT), await svgToPng(themes, fonts.values(), { scale: 1 }));
 
-// The background presets as small tiles, in the order of the editor. A tile shows only the
-// background: the scene of a tile has no window.
-const TILE = 96;
+// The backgrounds in groups, each with its name above it: the presets of each kind, in the order of
+// the tabs of the editor, then the ambient backgrounds. A preset tile shows only the background, so
+// its image has no window. An ambient background gets its colors from the code and the theme, so
+// its tile shows a window with code. A thin border shows the light tiles on a light page.
 const TILE_GAP = 8;
 const PER_ROW = 16;
-const tileRows = Math.ceil(BACKGROUNDS.length / PER_ROW);
-const tilesWidth = PER_ROW * TILE + (PER_ROW - 1) * TILE_GAP;
-const tilesHeight = tileRows * (TILE * 0.625) + (tileRows - 1) * TILE_GAP;
-const tiles = await Promise.all(
-  BACKGROUNDS.map(async (preset, index) => {
-    const scene = await layout({
-      $schema: SCHEMA,
-      background: preset.css,
-      width: 160,
-      height: 100,
-      padding: 0,
-      windows: [{ panes: [{ code: " " }] }],
-    });
-    const x = (index % PER_ROW) * (TILE + TILE_GAP);
-    const y = Math.floor(index / PER_ROW) * (TILE * 0.625 + TILE_GAP);
-    return `<clipPath id="tile-${index}"><rect x="${x}" y="${y}" width="${TILE}" height="${TILE * 0.625}" rx="8"/></clipPath><g clip-path="url(#tile-${index})">${nested(toSvg({ ...scene, windows: [] }), x, y, TILE, TILE * 0.625)}</g>`;
-  }),
-);
-const backgrounds = `<svg xmlns="http://www.w3.org/2000/svg" width="${tilesWidth}" height="${tilesHeight}" viewBox="0 0 ${tilesWidth} ${tilesHeight}">${tiles.join("")}</svg>`;
+const TILE = 96;
+const TILE_RATIO = 0.625;
+const TILES_WIDTH = PER_ROW * TILE + (PER_ROW - 1) * TILE_GAP;
+const GROUP_LABEL = 40;
+const GROUP_GAP = 32;
+const ambientSnippet = `export function greet(name: string) {\n  // Say hello\n  return \`Hello, \${name}!\`;\n}`;
+const PRESET_GROUPS = [
+  { name: "Gradient", kind: "gradient" },
+  { name: "Mesh", kind: "mesh" },
+  { name: "Solid", kind: "color" },
+];
+const GROUPS: Array<{ name: string; tiles: Array<{ spec: object }>; perRow: number }> = [
+  ...PRESET_GROUPS.map(({ name, kind }) => ({
+    name,
+    perRow: PER_ROW,
+    tiles: BACKGROUNDS.filter((preset) => preset.kind === kind).map((preset) => ({
+      spec: { background: preset.css, width: 160, height: 100, padding: 0, windows: [] },
+    })),
+  })),
+  {
+    name: "Ambient",
+    perRow: AMBIENT_BACKGROUNDS.length,
+    tiles: AMBIENT_BACKGROUNDS.map((background) => ({
+      spec: {
+        theme: "dracula",
+        background,
+        width: 480,
+        height: 300,
+        windows: [{ panes: [{ title: "greet.ts", code: ambientSnippet }] }],
+      },
+    })),
+  },
+];
+const parts: Array<string> = [];
+let groupY = 0;
+for (const [groupIndex, group] of GROUPS.entries()) {
+  const width = (TILES_WIDTH - (group.perRow - 1) * TILE_GAP) / group.perRow;
+  const height = width * TILE_RATIO;
+  parts.push(
+    `<text x="0" y="${groupY + 26}" font-family="${UI_FONT.name}" font-size="22" font-weight="500" fill="#8b949e">${group.name}</text>`,
+  );
+  const top = groupY + GROUP_LABEL;
+  for (const [index, tile] of group.tiles.entries()) {
+    const scene = await layout({ $schema: SCHEMA, ...tile.spec });
+    for (const [file, buffer] of await loadSceneFonts(scene, loadFont)) fonts.set(file, buffer);
+    const x = (index % group.perRow) * (width + TILE_GAP);
+    const y = top + Math.floor(index / group.perRow) * (height + TILE_GAP);
+    const id = `tile-${groupIndex}-${index}`;
+    const svg = toSvg(scene);
+    parts.push(
+      `<clipPath id="${id}"><rect x="${x}" y="${y}" width="${width}" height="${height}" rx="8"/></clipPath><g clip-path="url(#${id})">${nested(svg, x, y, width, height)}</g><rect x="${x + 0.5}" y="${y + 0.5}" width="${width - 1}" height="${height - 1}" rx="7.5" fill="none" stroke="#8b949e" stroke-opacity="0.3"/>`,
+    );
+  }
+  const rows = Math.ceil(group.tiles.length / group.perRow);
+  groupY = top + rows * height + (rows - 1) * TILE_GAP + GROUP_GAP;
+}
+const tilesHeight = groupY - GROUP_GAP;
+const backgrounds = `<svg xmlns="http://www.w3.org/2000/svg" width="${TILES_WIDTH}" height="${tilesHeight}" viewBox="0 0 ${TILES_WIDTH} ${tilesHeight}">${parts.join("")}</svg>`;
 await writeFile(
   new URL("backgrounds.png", OUT),
   await svgToPng(backgrounds, fonts.values(), { scale: 1 }),

@@ -47,7 +47,7 @@ tin auth.png --theme dracula -o auth-dark.png
 tin link main.ts --open
 ```
 
-Each run prints the file and an `Edit:` link. The image file also contains the spec and the link, so you can drop it into the editor later and change it, or give it to `tin` again with other options. `--no-metadata` turns this off.
+Each run prints the file and an `Edit:` link. With `--copy` and no `-o`, it copies the image and writes no file. The image file also contains the spec and the link, so you can drop it into the editor later and change it, or give it to `tin` again with other options. `--no-metadata` turns this off.
 
 ## Commands
 
@@ -94,10 +94,11 @@ A file with the name of a command needs a path, such as `./themes`.
 | `--windows`                                 | Each file in its own window                                                                                                                                                                                                                                                                                                                        |
 | `--direction <column\|row>`                 | Windows below each other or side by side (default: column)                                                                                                                                                                                                                                                                                         |
 | `--title <name>`, `-l, --language <id>`     | The file name and the language of code from stdin or `--code`                                                                                                                                                                                                                                                                                      |
-| `--code <text>`                             | Code as text, without stdin                                                                                                                                                                                                                                                                                                                        |
+| `--code <text>`                             | Code as text, or `-` for code from stdin. It is never read as a spec                                                                                                                                                                                                                                                                               |
 | `--spec`, `--no-spec`                       | Reads the input as a spec, or as plain code (default: detect)                                                                                                                                                                                                                                                                                      |
 | `--no-metadata`                             | Writes no spec and no link into the image                                                                                                                                                                                                                                                                                                          |
-| `--json`                                    | Prints the result as JSON                                                                                                                                                                                                                                                                                                                          |
+| `--open`                                    | Opens the link in the browser. Only for `tin link`                                                                                                                                                                                                                                                                                                 |
+| `--json`                                    | Prints the result as JSON. `tin link --json` prints `{ link, copied, opened }`                                                                                                                                                                                                                                                                     |
 
 `tin --help` has the full list. An unknown option is an error that names the closest option.
 
@@ -134,7 +135,8 @@ In a spec, the `src` of an image can be a path to an SVG, PNG or JPEG file, rela
 ## Environment
 
 - `TIN_APP_URL` changes the web editor of the links (default: `https://tin.so/`).
-- `--copy` uses `osascript` on macOS, `wl-copy` or `xclip` on Linux, and PowerShell on Windows.
+- `--copy` uses `osascript` on macOS, `wl-copy` or `xclip` on Linux, and PowerShell on Windows. `tin link --copy` uses `pbcopy` on macOS, `wl-copy` or `xclip` on Linux, and `clip` or PowerShell on Windows.
+- `tin link --open` uses `open` on macOS, `xdg-open` on Linux, and `start` on Windows.
 
 ## License
 

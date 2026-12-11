@@ -9,7 +9,7 @@
     {
       "name": "tin",
       "source": "./",
-      "description": "Make beautiful code images with the tin.so CLI: several files in one image, popovers, highlights, 14 editor themes and gradient backgrounds."
+      "description": "Make beautiful code images with the tin.so CLI: several files in one image, popovers, highlights, 12 themes and gradient backgrounds."
     }
   ]
 }

@@ -11,7 +11,8 @@
     "test": "vp test",
     "generate-theme-previews": "node scripts/generate-theme-previews.ts",
     "generate-og-image": "node scripts/generate-og-image.ts",
-    "generate-readme-images": "node scripts/generate-readme-images.ts"
+    "generate-readme-images": "node scripts/generate-readme-images.ts",
+    "capture-readme-screenshots": "node scripts/capture-readme-screenshots.ts"
   },
   "dependencies": {
     "@resvg/resvg-wasm": "catalog:",
