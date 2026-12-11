@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.0.0](https://github.com/zirkelc/tin.so/compare/cli-v1.7.1...cli-v2.0.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* parseSpec and the Spec and SpecInput types of @tin.so/core use `layers` in place of `windows`, `texts` and `images`, and `z` is gone. Links and images from this version have a spec of version 2, which older versions of the CLI and the editor cannot read. The CLI reads a .json file without the tin `$schema` as code.
+
+### Features
+
+* spec version 2 with one list of layers ([97a3faf](https://github.com/zirkelc/tin.so/commit/97a3faf15f8dbae5bef4ce33573aa0d1fa68dc5e))
+
 ## [1.7.1](https://github.com/zirkelc/tin.so/compare/cli-v1.7.0...cli-v1.7.1) (2026-12-11)
 
 
