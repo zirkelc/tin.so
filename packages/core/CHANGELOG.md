@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.0](https://github.com/zirkelc/tin.so/compare/core-v2.0.0...core-v2.1.0) (2026-12-15)
+
+
+### Features
+
+* a background image in the spec ([90ee933](https://github.com/zirkelc/tin.so/commit/90ee933c1475c34d63a34cb11c010c204566ec2e))
+
 ## [2.0.0](https://github.com/zirkelc/tin.so/compare/core-v1.7.1...core-v2.0.0) (2026-12-11)
 
 

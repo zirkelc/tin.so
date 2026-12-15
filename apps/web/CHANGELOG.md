@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.2.0](https://github.com/zirkelc/tin.so/compare/web-v2.1.0...web-v2.2.0) (2026-12-15)
+
+
+### Features
+
+* **web:** background image upload, Open With for code files, a layer menu and a drop anywhere ([8e2a732](https://github.com/zirkelc/tin.so/commit/8e2a732ecf48597b555408e3b4430cec02df836f)), refs [#30](https://github.com/zirkelc/tin.so/issues/30)
+
+
+### Tests
+
+* **web:** wait for the launch consumer before a launched file arrives ([722fa73](https://github.com/zirkelc/tin.so/commit/722fa73998d3ec2b742490fe65be966f107e41ba))
+
 ## [2.1.0](https://github.com/zirkelc/tin.so/compare/web-v2.0.0...web-v2.1.0) (2026-12-11)
 
 
