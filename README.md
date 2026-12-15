@@ -109,6 +109,7 @@ A popover points to a word in the code and looks like the hover card of an edito
 - Gradients, meshes and solid colors, from near black to white, a color picker, and your own CSS gradients.
 - Ambient backgrounds from the image: glows of the colors of the theme or of the code, a blurred copy of the code, and a halo, a spotlight or a stage in the main color of the theme.
 - An opacity slider, down to a transparent image.
+- A picture as the background: upload an SVG, PNG or JPEG in the Custom tab of the background panel, or right-click an image layer and choose "Use as background", which moves the picture from the layer to the background. The picture fills the image and keeps its aspect ratio, so its edges can be cut off. In a spec, it is `backgroundImage`, and in a spec file for the CLI it can be a path to a file.
 
 ### Sizes for social media
 
@@ -149,7 +150,7 @@ A popover points to a word in the code and looks like the hover card of an edito
   <img alt="The tin.so logo above a Go window, and a large faded copy of the icon behind the window" src="docs/images/images.png" width="460">
 </p>
 
-- Add an SVG, PNG or JPEG image, such as a logo, with the button, a drop or a paste.
+- Add an SVG, PNG or JPEG image, such as a logo, with the button, a drop anywhere in the editor or a paste.
 - Resize an image at its corner and set its opacity.
 - Replace its file with a double-click on it or in its settings, and it keeps its place and its width or height. The other side follows the new file.
 - A large PNG or JPEG gets smaller, so that the link can hold it.
@@ -158,7 +159,7 @@ A popover points to a word in the code and looks like the hover card of an edito
 
 ### Texts and images together
 
-- Add a text or an image with the buttons below the image or from the right-click menu of the background. Drag texts and images anywhere. They snap to the center and to the other windows, texts, images and popovers.
+- Add a window, a text or an image with the buttons below the image, the + menu of the layer list, or the right-click menu of the background. Drag texts and images anywhere. They snap to the center and to the other windows, texts, images and popovers.
 - Duplicate texts and images with the context menu or ⌘D, remove them with the context menu, the toolbar or ⌫, and copy and paste them with ⌘C and ⌘V.
 
 ### Layers
@@ -181,6 +182,7 @@ A popover points to a word in the code and looks like the hover card of an edito
 
 - Install the web editor as an app from your browser, for example with the install button in the address bar of Chrome or with File > Add to Dock in Safari.
 - After the first visit, the editor opens, renders and exports without a network. A language, a theme or a font loads from the network the first time you use it, and then also works offline. An update of tin.so removes these files from the cache, so each one loads again the next time you use it.
+- Open a code file with the app that you installed from Chrome or Edge, for example with Open With in the Finder. The code replaces the image in the editor, and the file name becomes the file name in the window and sets the language.
 - On Android and ChromeOS, share code from another app to the installed app. The code replaces the image in the editor. If the shared title is a file name, such as `main.py`, it becomes the file name in the window and sets the language.
 
 ### Keyboard shortcuts
@@ -345,7 +347,7 @@ TODO (not shown on GitHub)
 
 - [Raycast extension: make a code image from the selection or the clipboard](https://github.com/zirkelc/tin.so/issues/28)
 - [VS Code extension: make a code image of the selected code](https://github.com/zirkelc/tin.so/issues/29)
-- [PWA: share images to the installed app, and open code files with it](https://github.com/zirkelc/tin.so/issues/30)
+- [PWA: share images to the installed app](https://github.com/zirkelc/tin.so/issues/30)
 - Hidden watermark: a weak pattern in the pixels of a PNG that marks it as made with tin.so (about 32 bits: a marker and a version, no user or image ID). Phase 1 survives JPEG at the same size (8×8 DCT blocks, repeated bits, a `tin detect` command and a check on drop in the editor), about 1 to 2 days. Phase 2 survives scaling, cropping and screenshots (a sync pattern or a scale search), about a week, with an open result. Risk: noise or banding in the smooth gradients and flat panels of code images. The privacy notice must mention it. A cheap alternative is an optional visible "tin.so" text in a corner.
 - [Saved preferences in the web editor and the CLI](https://github.com/zirkelc/tin.so/issues/31)
 -->

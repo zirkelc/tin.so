@@ -19,8 +19,10 @@ import {
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
+  type Ref,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
@@ -115,6 +117,7 @@ import {
   stackLayers,
   titleBarTarget,
   toggleHighlight,
+  imageToBackground,
   updateLayer,
   updatePane,
   updateWindow,
@@ -633,6 +636,13 @@ type Annotation = NonNullable<PaneInput["annotations"]>[number];
  * is in the only selected window.
  */
 /** A popover by the indexes of its window, its pane and the popover in the pane */
+/** The actions of the canvas that the sidebar and the page also use */
+export type PreviewCommands = {
+  add: (kind: "window" | "text" | "image") => void;
+  /** Adds an image file as a new image layer in the middle of the image */
+  addImageFile: (file: File) => void;
+};
+
 export type HoveredPopover = { window: number; pane: number; annotation: number };
 
 export type Selection = {
@@ -1425,6 +1435,17 @@ function layerItems(actions: Actions, ref: LayerRef): Array<MenuItem> {
   const { onChange, onSelect } = actions;
   return [
     { label: "Duplicate", shortcut: "⌘D", onSelect: () => actions.onDuplicateLayer(ref) },
+    ...(ref.kind === "image"
+      ? [
+          {
+            label: "Use as background",
+            onSelect: () => {
+              onChange((current) => imageToBackground(current, ref.index));
+              onSelect(undefined);
+            },
+          },
+        ]
+      : []),
     "separator",
     ...orderItems(actions, [ref]),
     "separator",
@@ -1840,6 +1861,7 @@ export function Preview(props: {
   canRedo?: boolean;
   onUndo?: () => void;
   onRedo?: () => void;
+  commands?: Ref<PreviewCommands>;
 }) {
   const [stageRef, stage] = useSize<HTMLDivElement>();
   const contentRef = useRef<HTMLDivElement>(null);
@@ -2103,6 +2125,15 @@ export function Preview(props: {
     });
     selectWindow(windowsOf(spec).length);
   };
+
+  useImperativeHandle(props.commands, () => ({
+    add: (kind) => {
+      if (kind === "window") addWindow();
+      else if (kind === "text") addText();
+      else imageInput.current?.click();
+    },
+    addImageFile: (file) => void addImageFile(file),
+  }));
 
   const actions: Actions | undefined = rendered && {
     spec,

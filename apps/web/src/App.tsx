@@ -27,7 +27,8 @@ import {
 } from "./icons.tsx";
 import { Dropdown } from "./menu.tsx";
 import { HelpTerm } from "./controls.tsx";
-import { type HoveredPopover, Preview, type Selection } from "./Preview.tsx";
+import { firstImageFile } from "./image-file.ts";
+import { type HoveredPopover, Preview, type PreviewCommands, type Selection } from "./Preview.tsx";
 import {
   type ImageFormat,
   preloadPngRenderer,
@@ -36,7 +37,6 @@ import {
   renderPreview,
 } from "./renderer.ts";
 import {
-  addLayers,
   alignScene,
   canFitWindow,
   fitWindowToCode,
@@ -50,7 +50,7 @@ import {
   withoutMissingParts,
 } from "./spec-edits.ts";
 import { DEFAULT_SPEC, readSpecFromUrl, writeSpecToUrl } from "./state.ts";
-import { readSharedSpec } from "./share.ts";
+import { readSharedSpec, receiveLaunchedFiles } from "./share.ts";
 import { LayerList } from "./layer-list.tsx";
 import { LayerSettings } from "./layer-settings.tsx";
 
@@ -174,6 +174,7 @@ export function App() {
   const [hoveredPopover, setHoveredPopover] = useState<HoveredPopover>();
   const [about, setAbout] = useState(false);
   const specRef = useRef<SpecInput>(DEFAULT_SPEC);
+  const canvas = useRef<PreviewCommands>(null);
   const renderId = useRef(0);
   // The last rendered spec and its scene
   const sceneRef = useRef<{ spec: SpecInput; scene: Scene }>(undefined);
@@ -281,12 +282,13 @@ export function App() {
     installApi({ getSpec: () => specRef.current, setSpec: openSpec });
     // Code that another app shared opens in place of the spec of the link, and the query goes away
     const shared = readSharedSpec(window.location.href);
+    let opened: Promise<void>;
     if (shared) {
       window.history.replaceState(null, "", window.location.pathname);
-      void openSpec(shared).catch(() => {});
+      opened = openSpec(shared).catch(() => {});
     } else {
       // A link with an invalid spec opens the default spec
-      void readSpecFromUrl().then((fromUrl) =>
+      opened = readSpecFromUrl().then((fromUrl) =>
         openSpec(fromUrl ?? DEFAULT_SPEC).catch(() => {
           if (!fromUrl) return;
           void openSpec(DEFAULT_SPEC).catch(() => {});
@@ -298,6 +300,11 @@ export function App() {
         }),
       );
     }
+    // A code file that the system opens with the installed app comes after the first spec, so
+    // that the first spec does not replace it. The browser keeps the file until then.
+    void opened.then(() =>
+      receiveLaunchedFiles((launched) => void openSpec(launched).catch(() => {})),
+    );
     const onHashChange = () =>
       void readSpecFromUrl().then(
         (fromUrl) => fromUrl && update(latestVersion(fromUrl), { follow: false }),
@@ -353,13 +360,15 @@ export function App() {
     const onDragOver = (event: DragEvent) => {
       if (hasFiles(event)) event.preventDefault();
     };
+    // An image that tin.so made opens its spec, and another image becomes an image layer
     const onDrop = (event: DragEvent) => {
       const file = event.dataTransfer?.files[0];
       if (!file) return;
       event.preventDefault();
       void readImageSpec(file).then((fromImage) => {
-        if (!fromImage) return flash(`${file.name} has no tin.so spec`, "error");
-        void openImageSpec(fromImage, file.name);
+        if (fromImage) return void openImageSpec(fromImage, file.name);
+        if (firstImageFile([file])) return canvas.current?.addImageFile(file);
+        flash(`${file.name} is not an image`, "error");
       });
     };
     window.addEventListener("dragover", onDragOver);
@@ -476,7 +485,13 @@ export function App() {
             <JsonEditor spec={spec} onChange={update} />
           ) : (
             <>
-              <Settings spec={spec} scene={rendered?.scene} onChange={update} onPreview={preview} />
+              <Settings
+                spec={spec}
+                scene={rendered?.scene}
+                onChange={update}
+                onPreview={preview}
+                onError={(message) => flash(message, "error", LINK_ERROR_TIME)}
+              />
               <LayerList
                 spec={spec}
                 scene={rendered?.scene}
@@ -509,15 +524,7 @@ export function App() {
                     />
                   )
                 }
-                onAddWindow={() => {
-                  update(
-                    (current) =>
-                      addLayers(current, [
-                        { type: "window", panes: [{ title: "untitled.ts", code: "" }] },
-                      ]).spec,
-                  );
-                  setSelected({ windows: [windows.length] });
-                }}
+                onAdd={(kind) => canvas.current?.add(kind)}
               >
                 {selectedIndex !== undefined && !selection?.added && selectedWindow && (
                   <WindowEditor
@@ -673,6 +680,7 @@ export function App() {
           canRedo={steps.canRedo}
           onUndo={undo}
           onRedo={redo}
+          commands={canvas}
         />
       </main>
     </div>

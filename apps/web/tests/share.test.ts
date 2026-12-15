@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { isKnownLanguage } from "@tin.so/core";
 import { describe, expect, test } from "vite-plus/test";
 import { readSharedSpec } from "../src/share.ts";
 
@@ -43,5 +45,24 @@ describe("readSharedSpec", () => {
 
     // Assert
     expect(spec).toBe(undefined);
+  });
+});
+
+describe("file handlers of the manifest", () => {
+  test("should let the installed app open code files of the known languages", () => {
+    // Arrange
+    const manifest = JSON.parse(
+      readFileSync(new URL("../public/site.webmanifest", import.meta.url), "utf8"),
+    );
+
+    // Act
+    const extensions: Array<string> = manifest.file_handlers[0].accept["text/plain"];
+
+    // Assert
+    expect(manifest.file_handlers[0].action).toBe("/");
+    expect([".ts", ".py", ".rs", ".go", ".json"].every((name) => extensions.includes(name))).toBe(
+      true,
+    );
+    expect(extensions.filter((name) => !isKnownLanguage(name.slice(1)))).toEqual([]);
   });
 });

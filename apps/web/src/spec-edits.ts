@@ -509,6 +509,14 @@ export function updateLayer<LAYER extends PlacedInput>(
   );
 }
 
+/** Makes the picture of an image layer the background image, and removes the layer */
+export function imageToBackground(spec: SpecInput, index: number): SpecInput {
+  const image = layersOf(spec, "image")[index];
+  if (!image) return spec;
+  const without = updateLayer(spec, { kind: "image", index }, () => undefined);
+  return { ...without, backgroundImage: image.src };
+}
+
 /** Changes a text, or removes it when the change gives undefined */
 export function updateText(
   spec: SpecInput,

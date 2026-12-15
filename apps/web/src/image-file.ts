@@ -2,6 +2,8 @@ import { imageSize, SPEC_LIMITS } from "@tin.so/core";
 
 // The longest side of a PNG or JPEG in the spec, in px: twice the size that a layer usually has
 const MAX_SIDE = 512;
+// The longest side of a background picture, which covers the whole image
+const BACKGROUND_MAX_SIDE = 2_048;
 // The smallest longest side, below which the image would be too blurry
 const MIN_SIDE = 48;
 const JPEG_QUALITY = 0.85;
@@ -33,7 +35,16 @@ async function measureSvg(src: string): Promise<{ width: number; height: number 
  * Reads an SVG, PNG or JPEG file as a data URL for an image layer. A PNG or JPEG gets smaller
  * until its data URL fits into the limit of the spec, so that a link can hold it.
  */
-export async function readImageFile(file: Blob): Promise<ImageFile> {
+export function readImageFile(file: Blob): Promise<ImageFile> {
+  return readImage({ file, maxSide: MAX_SIDE });
+}
+
+/** Reads an SVG, PNG or JPEG file as a data URL for the background picture of the image */
+export function readBackgroundFile(file: Blob): Promise<ImageFile> {
+  return readImage({ file, maxSide: BACKGROUND_MAX_SIDE });
+}
+
+async function readImage({ file, maxSide }: { file: Blob; maxSide: number }): Promise<ImageFile> {
   const limit = SPEC_LIMITS.imageSource;
   if (file.type === "image/svg+xml") {
     const src = await readAsDataUrl(file);
@@ -48,7 +59,7 @@ export async function readImageFile(file: Blob): Promise<ImageFile> {
 
   const bitmap = await createImageBitmap(file);
   const natural = { width: bitmap.width, height: bitmap.height };
-  let scale = Math.min(1, MAX_SIDE / Math.max(natural.width, natural.height));
+  let scale = Math.min(1, maxSide / Math.max(natural.width, natural.height));
   const canvas = document.createElement("canvas");
   for (;;) {
     canvas.width = Math.max(1, Math.round(natural.width * scale));

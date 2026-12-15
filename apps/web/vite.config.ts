@@ -101,6 +101,11 @@ export default defineConfig(({ mode }) => {
       },
     },
     test: {
+      // Each test starts with the real functions and globals, without the spies of the tests before it
+      clearMocks: true,
+      restoreMocks: true,
+      unstubEnvs: true,
+      unstubGlobals: true,
       projects: [
         {
           extends: true,

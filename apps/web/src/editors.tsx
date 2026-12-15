@@ -122,6 +122,8 @@ export function Settings(props: {
   onChange: (spec: SpecInput) => void;
   /** Shows a spec for a preview, which is no step in the undo history */
   onPreview: (spec: SpecInput) => void;
+  /** Shows a message, for example about an image file that does not fit */
+  onError: (message: string) => void;
 }) {
   const { spec, onChange, onPreview } = props;
   const theme = THEMES.find((theme) => theme.id === (spec.theme ?? DEFAULT_THEME));
@@ -184,6 +186,12 @@ export function Settings(props: {
           const { backgroundOpacity: _opacity, ...rest } = spec;
           onChange(opacity === 1 ? rest : { ...rest, backgroundOpacity: opacity });
         }}
+        image={spec.backgroundImage}
+        onImageChange={(image) => {
+          const { backgroundImage: _image, ...rest } = spec;
+          onChange(image === undefined ? rest : { ...rest, backgroundImage: image });
+        }}
+        onError={props.onError}
       />
       <div className="grid">
         <Segmented

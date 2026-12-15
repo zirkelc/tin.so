@@ -2,6 +2,7 @@ import { getSansFont, measureText, parseSpec, type SpecInput } from "@tin.so/cor
 import { describe, expect, test } from "vite-plus/test";
 import {
   addImage,
+  imageToBackground,
   replaceImage,
   alignItems,
   centerItems,
@@ -2132,5 +2133,26 @@ describe("groups of windows, texts and images", () => {
     expect([windowsIn(result)[0]!.x, windowsIn(result)[0]!.y]).toEqual([110, 95]);
     expect([textsIn(result)![0]!.x, textsIn(result)![0]!.y]).toEqual([60, 15]);
     expect([imagesIn(result)![0]!.x, imagesIn(result)![0]!.y]).toEqual([460, 325]);
+  });
+});
+
+describe("imageToBackground", () => {
+  test("should make the image of a layer the background image and remove the layer", () => {
+    // Arrange
+    const src = "data:image/png;base64,iVBORw0KGgo=";
+    const spec: SpecInput = {
+      layers: [
+        { type: "window", panes: [{ code: "a" }] },
+        { type: "image", src: "data:image/png;base64,AAAA", x: 0, y: 0 },
+        { type: "image", src, x: 10, y: 20 },
+      ],
+    };
+
+    // Act
+    const result = imageToBackground(spec, 1);
+
+    // Assert
+    expect(result.backgroundImage).toBe(src);
+    expect(result.layers).toEqual(spec.layers.slice(0, 2));
   });
 });

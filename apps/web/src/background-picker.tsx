@@ -17,6 +17,7 @@ import {
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { HelpTerm } from "./controls.tsx";
 import { CloseIcon } from "./icons.tsx";
+import { ImageFileError, readBackgroundFile } from "./image-file.ts";
 import THEME_PREVIEWS from "./theme-previews.json";
 
 export type Background = SpecInput["background"];
@@ -137,8 +138,22 @@ export function BackgroundPicker(props: {
   mode: Mode;
   onChange: (background: Background) => void;
   onOpacityChange: (opacity: number) => void;
+  /** A data URL of the picture over the background */
+  image: string | undefined;
+  onImageChange: (image: string | undefined) => void;
+  onError: (message: string) => void;
 }) {
-  const { value, opacity, theme, mode, onChange } = props;
+  const { value, opacity, theme, mode, onChange, image } = props;
+  const imageInput = useRef<HTMLInputElement>(null);
+  const uploadImage = async (file: File) => {
+    try {
+      props.onImageChange((await readBackgroundFile(file)).src);
+    } catch (error) {
+      props.onError(
+        error instanceof ImageFileError ? error.message : "Could not read the image file",
+      );
+    }
+  };
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<Tab>(() => initialTab(value));
   const ref = useRef<HTMLDivElement>(null);
@@ -180,8 +195,9 @@ export function BackgroundPicker(props: {
     };
   }, [open]);
 
-  const name = backgroundName(value, opacity);
+  const name = image && opacity > 0 ? "Image" : backgroundName(value, opacity);
   const css = backgroundCss(value, theme, mode);
+  const barCss = image ? `center / cover no-repeat url("${image}"), ${css}` : css;
 
   return (
     <div ref={ref} className="field background-field">
@@ -195,12 +211,12 @@ export function BackgroundPicker(props: {
         title={name}
         onClick={() => {
           if (open) return closePanel();
-          setTab(initialTab(value));
+          setTab(image ? "custom" : initialTab(value));
           setOpen(true);
         }}
       >
         <span className="background-bar">
-          <span style={{ background: css, opacity }} />
+          <span style={{ background: barCss, opacity }} />
         </span>
       </button>
       <label className="background-opacity">
@@ -228,7 +244,7 @@ export function BackgroundPicker(props: {
               type="button"
               className="background-custom"
               aria-pressed={tab === "custom"}
-              title="A color of your own"
+              title="A color or an image of your own"
               onClick={() => setTab("custom")}
             >
               Custom
@@ -304,14 +320,55 @@ export function BackgroundPicker(props: {
             </div>
           )}
           {tab === "custom" && (
-            <ColorPicker
-              color={
-                value !== undefined && HEX.test(value)
-                  ? value
-                  : (theme?.background.from.slice(0, 7) ?? "#000000")
-              }
-              onChange={onChange}
-            />
+            <>
+              <ColorPicker
+                color={
+                  value !== undefined && HEX.test(value)
+                    ? value
+                    : (theme?.background.from.slice(0, 7) ?? "#000000")
+                }
+                onChange={onChange}
+              />
+              <div className="background-image">
+                <span className="field-label">Image</span>
+                {image && (
+                  <span
+                    className="background-image-preview"
+                    style={{ backgroundImage: `url("${image}")` }}
+                  />
+                )}
+                <button
+                  type="button"
+                  className="background-image-upload"
+                  onClick={() => imageInput.current?.click()}
+                >
+                  {image ? "Replace image" : "Upload image"}
+                </button>
+                {image && (
+                  <button
+                    type="button"
+                    className="tool"
+                    aria-label="Remove background image"
+                    title="Remove background image"
+                    onClick={() => props.onImageChange(undefined)}
+                  >
+                    <CloseIcon />
+                  </button>
+                )}
+                <input
+                  ref={imageInput}
+                  type="file"
+                  accept="image/svg+xml,image/png,image/jpeg"
+                  aria-label="Background image file"
+                  hidden
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) void uploadImage(file);
+                  }}
+                />
+              </div>
+            </>
           )}
         </div>
       )}

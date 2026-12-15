@@ -1,6 +1,7 @@
 import type { Scene, SpecInput } from "@tin.so/core";
 import { type ReactNode, useState } from "react";
 import { PopoverList, type PopoverRef } from "./editors.tsx";
+import { ContextMenu } from "./menu.tsx";
 import { ChevronIcon, ImageIcon, PlusIcon, TextIcon } from "./icons.tsx";
 import type { Selection } from "./Preview.tsx";
 import {
@@ -74,7 +75,7 @@ export function LayerList(props: {
   onHoverPopover: (
     popover: { window: number; pane: number; annotation: number } | undefined,
   ) => void;
-  onAddWindow: () => void;
+  onAdd: (kind: "window" | "text" | "image") => void;
   onChange: (update: SpecUpdate) => void;
   /** The settings of the open window */
   children?: ReactNode;
@@ -84,6 +85,8 @@ export function LayerList(props: {
   const { spec, scene, selection, onChange } = props;
   const [dragged, setDragged] = useState<number>();
   const [target, setTarget] = useState<number>();
+  // The place of the menu of the add button, below the button
+  const [addMenu, setAddMenu] = useState<{ x: number; y: number }>();
   // The rows from the front to the back. Before the first render, the windows in their order.
   const rows: Array<AnyLayerRef> = scene
     ? [...scene.layers].reverse()
@@ -131,12 +134,29 @@ export function LayerList(props: {
         <button
           type="button"
           className="tool"
-          aria-label="Add window"
-          title="Add window"
-          onClick={props.onAddWindow}
+          aria-label="Add layer"
+          title="Add layer"
+          aria-haspopup="menu"
+          aria-expanded={!!addMenu}
+          onClick={(event) => {
+            const box = event.currentTarget.getBoundingClientRect();
+            setAddMenu(addMenu ? undefined : { x: box.left, y: box.bottom + 4 });
+          }}
         >
           <PlusIcon />
         </button>
+        {addMenu && (
+          <ContextMenu
+            x={addMenu.x}
+            y={addMenu.y}
+            onClose={() => setAddMenu(undefined)}
+            items={[
+              { label: "Window", onSelect: () => props.onAdd("window") },
+              { label: "Text", onSelect: () => props.onAdd("text") },
+              { label: "Image", onSelect: () => props.onAdd("image") },
+            ]}
+          />
+        )}
       </div>
       <ul className="window-list layer-list" onPointerLeave={() => props.onHover(undefined)}>
         {rows.map((ref, row) => {

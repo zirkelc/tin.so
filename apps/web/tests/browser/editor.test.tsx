@@ -217,6 +217,24 @@ describe("links", () => {
       .toBeVisible();
     await expect.element(codeField(1)).toHaveValue(windowsIn(DEFAULT_SPEC)[0]!.panes[0]!.code);
   });
+
+  test("should open a code file that the installed app gets from the system", async () => {
+    // Arrange
+    let consumer:
+      | ((params: { files: Array<{ getFile: () => Promise<File> }> }) => void)
+      | undefined;
+    vi.stubGlobal("launchQueue", { setConsumer: (next: typeof consumer) => (consumer = next) });
+    await mountApp();
+    const file = new File(["print('hi')"], "main.py", { type: "text/plain" });
+
+    // Act
+    consumer?.({ files: [{ getFile: async () => file }] });
+
+    // Assert
+    await expect
+      .poll(async () => windowsIn(await specInUrl()))
+      .toEqual([{ panes: [{ title: "main.py", code: "print('hi')" }] }]);
+  });
 });
 
 describe("new images in the free layout", () => {
@@ -2934,6 +2952,73 @@ describe("image layers", () => {
       .poll(async () => imagesIn(await specInUrl())?.map((image) => [image.src, image.height]))
       .toEqual([[SVG_URL, 20]]);
     await expect.element(page.getByRole("toolbar", { name: "Tools of image 1" })).toBeVisible();
+  });
+
+  test("should add an image file that is dropped outside the canvas", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(ONE_WINDOW);
+    const files = new DataTransfer();
+    files.items.add(new File([SVG], "logo.svg", { type: "image/svg+xml" }));
+
+    // Act
+    page
+      .getByRole("heading", { name: "Layers" })
+      .element()
+      .dispatchEvent(
+        new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: files }),
+      );
+
+    // Assert
+    await expect
+      .poll(async () => imagesIn(await specInUrl())?.map((image) => [image.src, image.height]))
+      .toEqual([[SVG_URL, 20]]);
+  });
+
+  test("should add a text and an image from the add menu of the layer list", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(ONE_WINDOW);
+
+    // Act
+    await page.getByRole("button", { name: "Add layer" }).click();
+    await page.getByRole("menuitem", { name: "Text" }).click();
+    await page.getByRole("button", { name: "Add layer" }).click();
+    // The file input can mount again while the text renders, so the document catches its click
+    const opened = new Promise<void>((resolve) => {
+      const onClick = (event: MouseEvent) => {
+        if (!(event.target as Element).matches('input[aria-label="Image file"]')) return;
+        event.preventDefault();
+        document.removeEventListener("click", onClick, true);
+        resolve();
+      };
+      document.addEventListener("click", onClick, true);
+    });
+    await page.getByRole("menuitem", { name: "Image" }).click();
+
+    // Assert
+    await expect.poll(async () => textsIn(await specInUrl())?.length).toBe(1);
+    await opened;
+  });
+
+  test("should upload an image as the background in the custom tab of the background panel", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(ONE_WINDOW);
+    await page.getByRole("button", { name: /^Background:/ }).click();
+    await page
+      .getByRole("dialog", { name: "Background" })
+      .getByRole("button", { name: "Custom" })
+      .click();
+
+    // Act
+    await page
+      .getByLabelText("Background image file")
+      .upload(new File([SVG], "photo.svg", { type: "image/svg+xml" }));
+
+    // Assert
+    await expect.poll(async () => (await specInUrl())?.backgroundImage).toBe(SVG_URL);
+    await expect.element(page.getByRole("button", { name: "Background: Image" })).toBeVisible();
   });
 
   test("should add a pasted image file", async () => {
