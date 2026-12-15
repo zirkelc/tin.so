@@ -226,6 +226,8 @@ describe("links", () => {
     vi.stubGlobal("launchQueue", { setConsumer: (next: typeof consumer) => (consumer = next) });
     await mountApp();
     const file = new File(["print('hi')"], "main.py", { type: "text/plain" });
+    // The editor takes launched files after its first spec opens
+    await expect.poll(() => typeof consumer).toBe("function");
 
     // Act
     consumer?.({ files: [{ getFile: async () => file }] });
