@@ -6,7 +6,7 @@ import { implicitSpecVersion, schemaVersion, withoutExtensions } from "./migrate
 import { v1ToV2 } from "./migrate-v2.ts";
 import { AMBIENT_ENABLED, isAmbientBackground } from "./ambient.ts";
 import { isCssBackground } from "./gradient.ts";
-import { isImageSource } from "./image.ts";
+import { isImageSource, isImageUrl } from "./image.ts";
 import { DEFAULT_THEME, RETIRED_THEMES, THEME_IDS } from "./themes/index.ts";
 
 const LINE_RANGE = /^\d+(-\d+)?$/;
@@ -37,8 +37,6 @@ export const SPEC_LIMITS = {
   // Characters of a text of the image
   textLength: 1_000,
   images: 20,
-  // Characters of the data URL of an image, so that a link with the image stays short enough
-  imageSource: 200_000,
   // The largest layer order of version 1, and the smallest as a negative number
   z: 10_000,
 } as const;
@@ -342,21 +340,16 @@ const POSITION_DESCRIPTION =
 const imageSource = () =>
   v.pipe(
     v.string(),
-    v.maxLength(
-      SPEC_LIMITS.imageSource,
-      (issue) =>
-        `The image has ${issue.received} characters, at most ${SPEC_LIMITS.imageSource.toLocaleString("en-US")}. Use a smaller image, or an SVG`,
-    ),
     v.check(
-      isImageSource,
-      'Use a data URL of an SVG, PNG or JPEG image in base64, such as "data:image/svg+xml;base64,PHN2Zy..."',
+      (src) => isImageSource(src) || isImageUrl(src),
+      'Use an https URL of an image, or a data URL of an SVG, PNG or JPEG image in base64, such as "data:image/svg+xml;base64,PHN2Zy..."',
     ),
   );
 
 const imageFields = {
   src: describe(
-    imageSource(),
-    `The image as a data URL in base64: "data:image/svg+xml;base64,...", "data:image/png;base64,..." or "data:image/jpeg;base64,...". At most ${SPEC_LIMITS.imageSource} characters. The CLI also takes a path to a local file`,
+    v.optional(imageSource()),
+    'The image: an https URL of an SVG, PNG or JPEG image, or a data URL in base64 ("data:image/svg+xml;base64,...", "data:image/png;base64,..." or "data:image/jpeg;base64,..."). The renderer loads a URL before it draws the image. An image without a source, or with a URL that does not load, shows a placeholder of its size. A link holds only URLs, so an image from a data URL shows a placeholder when the link opens. The CLI also takes a path to a local file',
   ),
   width: describe(
     size(1),
@@ -481,7 +474,7 @@ const imageSettings = {
   ),
   backgroundImage: describe(
     v.optional(imageSource()),
-    `A picture over the background, as a data URL in base64 ("data:image/jpeg;base64,...", "data:image/png;base64,..." or "data:image/svg+xml;base64,..."). It fills the whole image and keeps its aspect ratio, so its edges can be cut off. backgroundOpacity also applies to it. At most ${SPEC_LIMITS.imageSource} characters. The CLI also takes a path to a local file`,
+    'A picture over the background: an https URL of an SVG, PNG or JPEG image, or a data URL in base64 ("data:image/jpeg;base64,...", "data:image/png;base64,..." or "data:image/svg+xml;base64,..."). It fills the whole image and keeps its aspect ratio, so its edges can be cut off. backgroundOpacity also applies to it. A URL that does not load and a data URL in a link show only the background. The CLI also takes a path to a local file',
   ),
   padding: describe(
     v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(256)), 64),

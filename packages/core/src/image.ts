@@ -77,3 +77,88 @@ export function imageSize(src: string): ImageSize | undefined {
   if (match[1] === "image/jpeg") return jpegSize(bytes);
   return svgSize(bytes);
 }
+
+/** True for the URL of an image on the web, which a renderer loads before it draws the image */
+export function isImageUrl(src: string): boolean {
+  return src.startsWith("https://");
+}
+
+type Json = Record<string, unknown>;
+
+const isJson = (value: unknown): value is Json =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * Applies a change to each image layer of a spec (the images of version 1 or the layers of type
+ * image of version 2) and to its background image. A background change that gives undefined
+ * removes the background image.
+ */
+async function mapImages(
+  spec: unknown,
+  change: {
+    layer: (layer: Json) => Json | Promise<Json>;
+    background: (src: unknown) => unknown;
+  },
+): Promise<unknown> {
+  if (!isJson(spec)) return spec;
+  const out: Json = { ...spec };
+  for (const key of ["images", "layers"] as const) {
+    const list = spec[key];
+    if (!Array.isArray(list)) continue;
+    out[key] = await Promise.all(
+      list.map((layer: unknown) =>
+        isJson(layer) && (key === "images" || layer.type === "image") ? change.layer(layer) : layer,
+      ),
+    );
+  }
+  if (spec.backgroundImage !== undefined) {
+    const src = await change.background(spec.backgroundImage);
+    if (src === undefined) delete out.backgroundImage;
+    else out.backgroundImage = src;
+  }
+  return out;
+}
+
+const round = (value: number) => Math.round(value * 100) / 100;
+
+/**
+ * The spec without the data of its images, for a link: a link holds only the URLs of images. An
+ * image layer with data keeps the size that it shows, so that its placeholder has the same box.
+ */
+export function withoutImageData(spec: unknown): Promise<unknown> {
+  const isData = (src: unknown): src is string =>
+    typeof src === "string" && src.startsWith("data:");
+  return mapImages(spec, {
+    layer: (layer) => {
+      if (!isData(layer.src)) return layer;
+      const { src, ...rest } = layer;
+      const set = { width: rest.width, height: rest.height };
+      const natural = imageSize(src);
+      if ((set.width !== undefined && set.height !== undefined) || !natural || !natural.height)
+        return rest;
+      const ratio = natural.width / natural.height;
+      if (typeof set.width === "number") return { ...rest, height: round(set.width / ratio) };
+      if (typeof set.height === "number") return { ...rest, width: round(set.height * ratio) };
+      return { ...rest, width: natural.width, height: natural.height };
+    },
+    background: (src) => (isData(src) ? undefined : src),
+  });
+}
+
+/**
+ * The spec with the data of each image from a URL, in place of the URL. `load` gives the data URL
+ * of an image, or undefined when the image does not load; that image keeps its URL and shows a
+ * placeholder.
+ */
+export function loadImageUrls(
+  spec: unknown,
+  load: (url: string) => Promise<string | undefined>,
+): Promise<unknown> {
+  const loaded = async (src: unknown) =>
+    typeof src === "string" && isImageUrl(src) ? ((await load(src)) ?? src) : src;
+  return mapImages(spec, {
+    layer: async (layer) =>
+      layer.src === undefined ? layer : { ...layer, src: await loaded(layer.src) },
+    background: loaded,
+  });
+}

@@ -12,7 +12,7 @@ import {
   nearestFace,
 } from "./fonts/index.ts";
 import { type Icon, resolveIcon } from "./icons/index.ts";
-import { imageSize } from "./image.ts";
+import { imageSize, isImageSource } from "./image.ts";
 import { type Frame, getFrame } from "./frames/index.ts";
 import { MAC_HEADER, WINDOW_RADIUS } from "./sizes.ts";
 import {
@@ -189,8 +189,8 @@ export type TextBox = Rect & {
   align: TextSpec["align"];
 };
 
-/** An image layer, such as a logo */
-export type ImageBox = Rect & { src: string; opacity: number };
+/** An image layer, such as a logo. An image without data (src) shows a placeholder. */
+export type ImageBox = Rect & { src: string | undefined; opacity: number };
 
 export type Scene = {
   width: number;
@@ -999,14 +999,29 @@ function textBox(
   };
 }
 
-/** The size of an image layer from its width or height and the aspect ratio of the image */
+// The side of the placeholder of an image that has neither data nor a size
+const PLACEHOLDER_SIZE = 64;
+
+/** The data of an image that the renderer can draw: a data URL, not the URL of an image on the web */
+function imageData(src: string | undefined): string | undefined {
+  return src !== undefined && isImageSource(src) ? src : undefined;
+}
+
+/**
+ * The size of an image layer from its width or height and the aspect ratio of the image. A
+ * placeholder is square, unless the spec sets both sides.
+ */
 function imageBoxSize(
-  src: string,
+  src: string | undefined,
   set: { width?: number; height?: number },
   path: string,
 ): { width: number; height: number } {
   if (set.width !== undefined && set.height !== undefined)
     return { width: set.width, height: set.height };
+  if (src === undefined) {
+    const side = set.width ?? set.height ?? PLACEHOLDER_SIZE;
+    return { width: side, height: side };
+  }
   const natural = imageSize(src);
   if (!natural || natural.width <= 0 || natural.height <= 0)
     throw new SpecError([
@@ -1172,7 +1187,7 @@ export async function layout(input: unknown, options: LayoutOptions = {}): Promi
     background: spec.backgroundOpacity > 0,
     backgroundOpacity: spec.backgroundOpacity,
     customBackground: custom,
-    backgroundImage: spec.backgroundImage,
+    backgroundImage: imageData(spec.backgroundImage),
     ambientBlur: ambient === "ambient-blur",
     font,
     text: textMetrics(font, FONT_SIZE, LINE_HEIGHT),
@@ -1238,8 +1253,8 @@ export async function layout(input: unknown, options: LayoutOptions = {}): Promi
           box: {
             x: image.x ?? 0,
             y: image.y ?? 0,
-            ...imageBoxSize(image.src, image, pathOf("image", index)),
-            src: image.src,
+            ...imageBoxSize(imageData(image.src), image, pathOf("image", index)),
+            src: imageData(image.src),
             opacity: image.opacity,
           },
         },

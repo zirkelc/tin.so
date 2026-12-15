@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 import { bytesToBase64 } from "../src/base64.ts";
-import { imageSize, isImageSource } from "../src/image.ts";
+import { imageSize, isImageSource, loadImageUrls } from "../src/image.ts";
 
 // The start of a PNG file: the signature and the header chunk with the width and the height
 function png(width: number, height: number): string {
@@ -93,5 +93,44 @@ describe("isImageSource", () => {
 
     // Assert
     expect(result).toBe(valid);
+  });
+});
+
+describe("loadImageUrls", () => {
+  const URL_SRC = "https://example.com/logo.png";
+
+  test("should put the loaded data in place of the URLs of the images and the background", async () => {
+    // Arrange
+    const data = png(4, 2);
+    const spec = {
+      backgroundImage: URL_SRC,
+      layers: [
+        { type: "window", panes: [{ code: "x" }] },
+        { type: "image", src: URL_SRC, x: 1 },
+      ],
+    };
+
+    // Act
+    const loaded = await loadImageUrls(spec, async () => data);
+
+    // Assert
+    expect(loaded).toEqual({
+      backgroundImage: data,
+      layers: [
+        { type: "window", panes: [{ code: "x" }] },
+        { type: "image", src: data, x: 1 },
+      ],
+    });
+  });
+
+  test("should keep the URL of an image that does not load", async () => {
+    // Arrange
+    const spec = { images: [{ src: URL_SRC }], windows: [] };
+
+    // Act
+    const loaded = await loadImageUrls(spec, async () => undefined);
+
+    // Assert
+    expect(loaded).toEqual(spec);
   });
 });

@@ -47,6 +47,70 @@ describe("createLink", () => {
   });
 });
 
+describe("image data in links", () => {
+  // A PNG of 40 x 20 px: the signature and the header chunk with the size
+  const PNG = `data:image/png;base64,${btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 40, 0, 0, 0, 20, 8, 6, 0, 0, 0, 0, 0, 0, 0))}`;
+  const URL_SRC = "https://example.com/logo.png";
+
+  test("should leave out the data of an image layer and keep its size", async () => {
+    // Arrange
+    const spec = {
+      layers: [
+        { type: "window", panes: [{ code: "x" }] },
+        { type: "image", src: PNG, height: 10, x: 5 },
+      ],
+    };
+
+    // Act
+    const decoded = await decodeSpec(await encodeSpec(spec));
+
+    // Assert
+    expect(decoded).toEqual({
+      v: 2,
+      layers: [
+        { type: "window", panes: [{ code: "x" }] },
+        { type: "image", width: 20, height: 10, x: 5 },
+      ],
+    });
+  });
+
+  test("should keep an image from an https URL", async () => {
+    // Arrange
+    const spec = {
+      backgroundImage: URL_SRC,
+      layers: [
+        { type: "window", panes: [{ code: "x" }] },
+        { type: "image", src: URL_SRC },
+      ],
+    };
+
+    // Act
+    const decoded = await decodeSpec(await encodeSpec(spec));
+
+    // Assert
+    expect(decoded).toEqual({ v: 2, ...spec });
+  });
+
+  test("should leave out the data of a background image and of the images of version 1", async () => {
+    // Arrange
+    const spec = {
+      backgroundImage: PNG,
+      images: [{ src: PNG }],
+      windows: [{ panes: [{ code: "x" }] }],
+    };
+
+    // Act
+    const decoded = await decodeSpec(await encodeSpec(spec));
+
+    // Assert
+    expect(decoded).toEqual({
+      v: 1,
+      images: [{ width: 40, height: 20 }],
+      windows: [{ panes: [{ code: "x" }] }],
+    });
+  });
+});
+
 describe("decodeSpec limit", () => {
   test("should refuse a spec that inflates past the limit", async () => {
     // Arrange

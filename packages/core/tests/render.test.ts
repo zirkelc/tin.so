@@ -515,6 +515,20 @@ describe("background image", () => {
     );
     expect(svg.indexOf(src) < svg.indexOf("const")).toBe(true);
   });
+
+  test("should draw only the fill for a background image from a URL", async () => {
+    // Arrange
+    const scene = await layout({
+      backgroundImage: "https://example.com/photo.jpg",
+      windows: [{ panes: [{ code: "const a = 1;" }] }],
+    });
+
+    // Act
+    const svg = toSvg(scene);
+
+    // Assert
+    expect(svg).not.toContain("<image");
+  });
 });
 
 describe("background colors", () => {
@@ -1219,6 +1233,38 @@ describe("image layers and order", () => {
     expect(svg).toContain(
       `<image x="10" y="12" width="20" height="10" opacity="0.5" preserveAspectRatio="none" href="${LOGO}"/>`,
     );
+  });
+
+  test("should draw a placeholder for an image without data", async () => {
+    // Arrange
+    const scene = await layout({
+      images: [
+        { x: 10, y: 12, width: 40, height: 20 },
+        { src: "https://example.com/logo.png", x: 60, y: 12, width: 40, height: 20 },
+      ],
+      windows: [{ panes: [{ code: "x" }] }],
+    });
+
+    // Act
+    const svg = toSvg(scene);
+
+    // Assert
+    expect(svg).not.toContain("<image");
+    expect(svg).toContain(
+      `<rect x="10" y="12" width="40" height="20" rx="4" fill="#80808026" stroke="#808080" stroke-opacity="0.6" stroke-dasharray="4 3"/>`,
+    );
+    expect(svg).toContain(`<rect x="60" y="12" width="40" height="20" rx="4"`);
+  });
+
+  test("should draw a square placeholder for an image without data and without a size", async () => {
+    // Arrange
+    const scene = await layout({
+      images: [{ x: 0, y: 0, width: 30 }],
+      windows: [{ panes: [{ code: "x" }] }],
+    });
+
+    // Assert
+    expect(scene.images[0]).toMatchObject({ width: 30, height: 30 });
   });
 
   test("should draw a text with a lower z behind the windows", async () => {

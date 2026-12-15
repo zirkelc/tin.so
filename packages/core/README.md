@@ -73,7 +73,7 @@ A spec is JSON with the image settings, its layers (windows, texts and images), 
 | Image  | `theme`, `mode`, `background`, `backgroundOpacity`, `backgroundImage`, `padding`, `font`, `lineNumbers`, `direction`, `gap`, `aspectRatio`, `width`, `height`, `layers`                   |
 | Window | `type: "window"`, `panes`, `split`, `titleBar`, `tabs`, `frame`, `controls`, `background`, `title`, `width`, `height`, `x`, `y`                                                           |
 | Text   | `type: "text"`, `text`, `position`, `align`, `offset`, `x`, `y`, `font`, `size`, `weight`, `color`, `opacity`                                                                             |
-| Image  | `type: "image"`, `src` (a data URL of an SVG, PNG or JPEG), `width`, `height`, `position`, `align`, `offset`, `x`, `y`, `opacity`                                                         |
+| Image  | `type: "image"`, `src` (a data URL or an https URL of an SVG, PNG or JPEG; without it, a placeholder), `width`, `height`, `position`, `align`, `offset`, `x`, `y`, `opacity`              |
 | Pane   | `code`, `title`, `language`, `highlight`, `marks` (bold, italic, colors, highlighter fills), `annotations` (popovers, with an optional `background` and `padding`), `icon`, `lineNumbers` |
 
 The full spec, with a description, a default and the limits of each field, is the JSON Schema at [`https://tin.so/schema/v2.json`](https://tin.so/schema/v2.json). `specJsonSchema()` gives the same schema.

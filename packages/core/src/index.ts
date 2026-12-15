@@ -8,7 +8,15 @@ export {
 export { BACKGROUNDS, type BackgroundPreset, themeBackground } from "./backgrounds.ts";
 export * from "./fonts/index.ts";
 export { isCssBackground } from "./gradient.ts";
-export { IMAGE_TYPES, imageSize, isImageSource, type ImageSize } from "./image.ts";
+export {
+  IMAGE_TYPES,
+  imageSize,
+  isImageSource,
+  isImageUrl,
+  loadImageUrls,
+  withoutImageData,
+  type ImageSize,
+} from "./image.ts";
 export {
   AUTO_ICON,
   FILE_ICON,

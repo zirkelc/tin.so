@@ -357,7 +357,40 @@ function renderPopover(
   if (annotation.clipped) out.push("</g>");
 }
 
+// The gray of a placeholder, which shows on dark and on light backgrounds
+const PLACEHOLDER_COLOR = "#808080";
+
+/** A dashed box with a picture sign in its middle, for an image without data */
+function placeholder(image: ImageBox): string {
+  const { x, y, width, height } = image;
+  const box = `<rect ${attrs({
+    x: round(x),
+    y: round(y),
+    width: round(width),
+    height: round(height),
+    rx: 4,
+    fill: `${PLACEHOLDER_COLOR}26`,
+    stroke: PLACEHOLDER_COLOR,
+    "stroke-opacity": 0.6,
+    "stroke-dasharray": "4 3",
+  })}/>`;
+  // The sign: a sun and two mountains, in a square of 40% of the shorter side
+  const side = Math.min(width, height) * 0.4;
+  if (side < 8) return box;
+  const cx = x + width / 2;
+  const cy = y + height / 2;
+  const at = (dx: number, dy: number) => `${round(cx + dx * side)} ${round(cy + dy * side)}`;
+  const mountains = `M${at(-0.5, 0.35)}L${at(-0.15, -0.05)}L${at(0.08, 0.18)}L${at(0.22, 0.02)}L${at(0.5, 0.35)}Z`;
+  const sign = `<circle ${attrs({ cx: round(cx + 0.25 * side), cy: round(cy - 0.25 * side), r: round(side * 0.1) })} fill="${PLACEHOLDER_COLOR}" fill-opacity="0.6"/><path d="${mountains}" fill="${PLACEHOLDER_COLOR}" fill-opacity="0.6"/>`;
+  return box + sign;
+}
+
 function renderImage(image: ImageBox, out: Array<string>) {
+  if (!image.src) {
+    const shape = placeholder(image);
+    out.push(image.opacity < 1 ? `<g opacity="${round(image.opacity)}">${shape}</g>` : shape);
+    return;
+  }
   out.push(
     `<image ${attrs({
       x: round(image.x),

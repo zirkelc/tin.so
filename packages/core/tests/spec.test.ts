@@ -728,6 +728,17 @@ describe("background image", () => {
     // Assert
     expect(spec.backgroundImage).toBe(PNG);
   });
+
+  test("should accept an image from an https URL", () => {
+    // Act
+    const spec = parseSpec({
+      backgroundImage: "https://example.com/photo.jpg",
+      windows: [{ panes: [PANE] }],
+    });
+
+    // Assert
+    expect(spec.backgroundImage).toBe("https://example.com/photo.jpg");
+  });
 });
 
 describe("removed themes", () => {
@@ -857,7 +868,7 @@ describe("images", () => {
   });
 
   test.each([
-    [{ src: "https://example.com/a.png" }, "images.0.src"],
+    [{ src: "http://example.com/a.png" }, "images.0.src"],
     [{ src: LOGO, height: 0 }, "images.0.height"],
     [{ src: LOGO, position: "middle" }, "images.0.position"],
   ])("should reject the image %j", (image, path) => {
@@ -866,6 +877,46 @@ describe("images", () => {
 
     // Assert
     expect(parse).toThrow(path);
+  });
+
+  test("should accept an image from an https URL", () => {
+    // Act
+    const spec = parseSpec({
+      images: [{ src: "https://example.com/logo.png" }],
+      windows: [{ panes: [PANE] }],
+    });
+
+    // Assert
+    expect(spec.layers.find((layer) => layer.type === "image")).toMatchObject({
+      src: "https://example.com/logo.png",
+    });
+  });
+
+  test("should accept an image without a source, which shows a placeholder", () => {
+    // Act
+    const spec = parseSpec({ images: [{ width: 40, height: 20 }], windows: [{ panes: [PANE] }] });
+
+    // Assert
+    expect(spec.layers.find((layer) => layer.type === "image")).toEqual({
+      type: "image",
+      width: 40,
+      height: 20,
+      position: "top",
+      align: "center",
+      offset: 24,
+      opacity: 1,
+    });
+  });
+
+  test("should accept a data URL of any length", () => {
+    // Arrange
+    const src = `data:image/png;base64,${"A".repeat(400_000)}`;
+
+    // Act
+    const spec = parseSpec({ images: [{ src, width: 1 }], windows: [{ panes: [PANE] }] });
+
+    // Assert
+    expect(spec.layers.find((layer) => layer.type === "image")).toMatchObject({ src });
   });
 
   test("should accept a layer order on a window of version 1", () => {

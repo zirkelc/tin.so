@@ -8,6 +8,9 @@ import {
   CODE_FONT_IDS,
   CODE_FONTS,
   createLink,
+  IMAGE_TYPES,
+  isImageUrl,
+  loadImageUrls,
   DEFAULT_APP_URL,
   DEFAULT_THEME,
   isAmbientBackground,
@@ -468,7 +471,7 @@ const IMAGE_FILE_TYPES: Record<string, string> = {
 
 /** A data URL from an image path, or the value as it is when it is not a path */
 async function imageSource(value: unknown, dir: string | null, path: string): Promise<unknown> {
-  if (typeof value !== "string" || value.startsWith("data:")) return value;
+  if (typeof value !== "string" || value.startsWith("data:") || isImageUrl(value)) return value;
   if (dir === null)
     throw new UsageError(
       `${path}: ${value} is a file path in the spec of an image. A spec from an image reads no files. Give the image as a data URL.`,
@@ -484,6 +487,24 @@ async function imageSource(value: unknown, dir: string | null, path: string): Pr
   } catch {
     throw new UsageError(`${path}: cannot read the image file ${resolve(dir, value)}`);
   }
+  return `data:${type};base64,${bytes.toString("base64")}`;
+}
+
+/** The data URL of an image on the web. The CLI is no browser, so every server can give it. */
+async function fetchImage(url: string): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetch(url);
+  } catch (error) {
+    throw new UsageError(`Cannot load the image ${url}: ${(error as Error).message}`);
+  }
+  if (!response.ok) throw new UsageError(`Cannot load the image ${url} (HTTP ${response.status})`);
+  const type = (response.headers.get("content-type") ?? "").split(";")[0]!.trim();
+  if (!(IMAGE_TYPES as ReadonlyArray<string>).includes(type))
+    throw new UsageError(
+      `The image ${url} is not an SVG, PNG or JPEG image (${type || "no content type"}).`,
+    );
+  const bytes = Buffer.from(await response.arrayBuffer());
   return `data:${type};base64,${bytes.toString("base64")}`;
 }
 
@@ -738,7 +759,8 @@ async function renderCommand(values: RenderValues, io: Io) {
       `The image would replace its input file ${output}. Use -o to give another output file.`,
     );
 
-  const scene = await layout(spec);
+  // The image gets the data of the images from URLs, and the link keeps the URLs
+  const scene = await layout(await loadImageUrls(spec, fetchImage));
   warn(scene, io);
   const image = await renderScene(scene, {
     format,

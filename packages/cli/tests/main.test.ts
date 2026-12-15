@@ -1586,12 +1586,12 @@ describe("images", () => {
     const io = createIo();
 
     // Act
-    const code = await main(["specs/spec.json", "--json"], io);
+    const code = await main(["specs/spec.json", "-o", "out.svg"], io);
 
     // Assert
     expect(code).toBe(0);
-    const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(layersOf(spec, "image")).toEqual([{ src: LOGO_URL }]);
+    const svg = await readFile(join(cwd, "out.svg"), "utf8");
+    expect(svg).toContain(`width="40" height="20" preserveAspectRatio="none" href="${LOGO_URL}"`);
   });
 
   test("should read the background image of a spec from a path next to the spec", async () => {
@@ -1600,12 +1600,52 @@ describe("images", () => {
     const io = createIo();
 
     // Act
-    const code = await main(["specs/spec.json", "--json"], io);
+    const code = await main(["specs/spec.json", "-o", "out.svg"], io);
 
     // Assert
     expect(code).toBe(0);
+    const svg = await readFile(join(cwd, "out.svg"), "utf8");
+    expect(svg).toContain(`preserveAspectRatio="xMidYMid slice" href="${LOGO_URL}"`);
+  });
+
+  test("should load an image from an https URL to render it, and keep the URL in the link", async () => {
+    // Arrange
+    const url = "https://example.com/logo.svg";
+    const fetch = vi.fn(
+      async (_url: string) =>
+        new Response(LOGO_SVG, { headers: { "content-type": "image/svg+xml" } }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    await writeSpec({ images: [{ src: url }] });
+    const io = createIo();
+
+    // Act
+    const code = await main(["specs/spec.json", "-o", "out.svg", "--json"], io);
+
+    // Assert
+    expect(code).toBe(0);
+    expect(fetch.mock.calls[0]?.[0]).toBe(url);
+    const svg = await readFile(join(cwd, "out.svg"), "utf8");
+    expect(svg).toContain(`href="${LOGO_URL}"`);
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(spec.backgroundImage).toBe(LOGO_URL);
+    expect(layersOf(spec, "image")).toEqual([{ src: url }]);
+  });
+
+  test("should fail for an image URL that does not load", async () => {
+    // Arrange
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("Not found", { status: 404 })),
+    );
+    await writeSpec({ backgroundImage: "https://example.com/photo.jpg" });
+    const io = createIo();
+
+    // Act
+    const code = await main(["specs/spec.json", "-o", "out.svg"], io);
+
+    // Assert
+    expect(code).toBe(1);
+    expect(io.errors()).toContain("Cannot load the image https://example.com/photo.jpg (HTTP 404)");
   });
 
   test("should not read an image path from the spec of a shared image", async () => {
@@ -1642,7 +1682,7 @@ describe("images", () => {
     // Assert
     expect(code).toBe(0);
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(layersOf(spec, "image")).toEqual([{ src: LOGO_URL }]);
+    expect(layersOf(spec, "image")).toEqual([{ width: 40, height: 20 }]);
   });
 
   test("should add an image file below the windows after the images of a spec", async () => {
@@ -1667,8 +1707,8 @@ describe("images", () => {
     expect(code).toBe(0);
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
     expect(layersOf(spec, "image")).toEqual([
-      { src: LOGO_URL, width: 80 },
-      { src: LOGO_URL, position: "bottom" },
+      { width: 80, height: 40 },
+      { position: "bottom", width: 40, height: 20 },
     ]);
   });
 
@@ -1686,7 +1726,7 @@ describe("images", () => {
     // Assert
     expect(code).toBe(0);
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(layersOf(spec, "image")).toEqual([{ src: LOGO_URL, align: "left" }]);
+    expect(layersOf(spec, "image")).toEqual([{ align: "left", width: 40, height: 20 }]);
   });
 
   test("should give an image file a width", async () => {
@@ -1703,7 +1743,7 @@ describe("images", () => {
     // Assert
     expect(code).toBe(0);
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(layersOf(spec, "image")).toEqual([{ src: LOGO_URL, width: 120 }]);
+    expect(layersOf(spec, "image")).toEqual([{ width: 120, height: 60 }]);
   });
 
   test("should give an image file a width and a height", async () => {
@@ -1729,7 +1769,7 @@ describe("images", () => {
     // Assert
     expect(code).toBe(0);
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(layersOf(spec, "image")).toEqual([{ src: LOGO_URL, width: 120, height: 40 }]);
+    expect(layersOf(spec, "image")).toEqual([{ width: 120, height: 40 }]);
   });
 
   test("should reject an image size without an image", async () => {
@@ -1774,7 +1814,7 @@ describe("images", () => {
     // Assert
     expect(code).toBe(0);
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(layersOf(spec, "image")).toEqual([{ src: LOGO_URL }]);
+    expect(layersOf(spec, "image")).toEqual([{ width: 40, height: 20 }]);
   });
 
   test("should reject a place without a side", async () => {

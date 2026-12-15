@@ -1,4 +1,5 @@
 import { base64UrlToBytes, bytesToBase64Url } from "./base64.ts";
+import { withoutImageData } from "./image.ts";
 import { stampSpecVersion } from "./migrate.ts";
 
 /**
@@ -58,10 +59,13 @@ export async function inflate(
 
 /**
  * Compresses a spec into a URL-safe string. A spec without a version gets version 1, so that the
- * link keeps its meaning when a later version changes the format.
+ * link keeps its meaning when a later version changes the format. The string holds no image data,
+ * only the URLs of images, so that a link stays short.
  */
 export async function encodeSpec(spec: unknown): Promise<string> {
-  const json = new TextEncoder().encode(JSON.stringify(stampSpecVersion(spec)));
+  const json = new TextEncoder().encode(
+    JSON.stringify(stampSpecVersion(await withoutImageData(spec))),
+  );
   return bytesToBase64Url(await compress(json));
 }
 
