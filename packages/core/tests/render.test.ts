@@ -495,6 +495,28 @@ describe("theme frames", () => {
   );
 });
 
+describe("background image", () => {
+  test("should cover the whole image with the background image, behind the windows", async () => {
+    // Arrange
+    const src = "data:image/png;base64,iVBORw0KGgo=";
+    const scene = await layout({
+      width: 800,
+      height: 400,
+      backgroundImage: src,
+      windows: [{ panes: [{ code: "const a = 1;" }] }],
+    });
+
+    // Act
+    const svg = toSvg(scene);
+
+    // Assert
+    expect(svg).toContain(
+      `<image x="0" y="0" width="800" height="400" preserveAspectRatio="xMidYMid slice" href="${src}"/>`,
+    );
+    expect(svg.indexOf(src) < svg.indexOf("const")).toBe(true);
+  });
+});
+
 describe("background colors", () => {
   const popover = { line: 1, match: "a", code: "const a: number" };
 

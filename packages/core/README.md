@@ -70,7 +70,7 @@ A spec is JSON with the image settings, its layers (windows, texts and images), 
 
 | Level  | Fields                                                                                                                                                                                    |
 | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Image  | `theme`, `mode`, `background`, `backgroundOpacity`, `padding`, `font`, `lineNumbers`, `direction`, `gap`, `aspectRatio`, `width`, `height`, `layers`                                      |
+| Image  | `theme`, `mode`, `background`, `backgroundOpacity`, `backgroundImage`, `padding`, `font`, `lineNumbers`, `direction`, `gap`, `aspectRatio`, `width`, `height`, `layers`                   |
 | Window | `type: "window"`, `panes`, `split`, `titleBar`, `tabs`, `frame`, `controls`, `background`, `title`, `width`, `height`, `x`, `y`                                                           |
 | Text   | `type: "text"`, `text`, `position`, `align`, `offset`, `x`, `y`, `font`, `size`, `weight`, `color`, `opacity`                                                                             |
 | Image  | `type: "image"`, `src` (a data URL of an SVG, PNG or JPEG), `width`, `height`, `position`, `align`, `offset`, `x`, `y`, `opacity`                                                         |

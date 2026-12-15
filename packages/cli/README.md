@@ -133,7 +133,7 @@ The order of `layers` is the paint order: a later layer is in front of an earlie
 
 ## Images
 
-In a spec, the `src` of an image can be a path to an SVG, PNG or JPEG file, relative to the spec file (or to the current directory for a spec from stdin). A spec from the metadata of an image reads no files: give its images as data URLs. The CLI puts the file into the spec as a data URL, so the editor link shows the same image.
+In a spec, the `src` of an image and the `backgroundImage` can be a path to an SVG, PNG or JPEG file, relative to the spec file (or to the current directory for a spec from stdin). A spec from the metadata of an image reads no files: give its images as data URLs. The CLI puts the file into the spec as a data URL, so the editor link shows the same image.
 
 ## Environment
 

@@ -509,12 +509,17 @@ async function mapImageLayers(
   };
 }
 
-/** The spec with the image paths of its image layers as data URLs */
-function withImageFiles(spec: unknown, dir: string | null): Promise<unknown> {
-  return mapImageLayers(spec, async (image, path) => ({
+/** The spec with the image paths of its image layers and of its background image as data URLs */
+async function withImageFiles(spec: unknown, dir: string | null): Promise<unknown> {
+  const layers = await mapImageLayers(spec, async (image, path) => ({
     ...image,
     src: await imageSource(image.src, dir, `${path}.src`),
   }));
+  if (!isRecord(layers) || layers.backgroundImage === undefined) return layers;
+  return {
+    ...layers,
+    backgroundImage: await imageSource(layers.backgroundImage, dir, "backgroundImage"),
+  };
 }
 
 async function specFromFiles(files: Array<string>, values: SourceValues, io: Io): Promise<Source> {

@@ -718,6 +718,18 @@ describe("image background", () => {
   );
 });
 
+describe("background image", () => {
+  const PNG = "data:image/png;base64,iVBORw0KGgo=";
+
+  test("should accept an image as a data URL", () => {
+    // Act
+    const spec = parseSpec({ backgroundImage: PNG, windows: [{ panes: [PANE] }] });
+
+    // Assert
+    expect(spec.backgroundImage).toBe(PNG);
+  });
+});
+
 describe("removed themes", () => {
   test("should reject a theme that was removed", () => {
     // Act

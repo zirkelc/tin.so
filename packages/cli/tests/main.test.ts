@@ -1594,6 +1594,20 @@ describe("images", () => {
     expect(layersOf(spec, "image")).toEqual([{ src: LOGO_URL }]);
   });
 
+  test("should read the background image of a spec from a path next to the spec", async () => {
+    // Arrange
+    await writeSpec({ backgroundImage: "assets/logo.svg" });
+    const io = createIo();
+
+    // Act
+    const code = await main(["specs/spec.json", "--json"], io);
+
+    // Assert
+    expect(code).toBe(0);
+    const spec = (await readLink(JSON.parse(io.output()).link)) as any;
+    expect(spec.backgroundImage).toBe(LOGO_URL);
+  });
+
   test("should not read an image path from the spec of a shared image", async () => {
     // Arrange
     await writeSpec({});

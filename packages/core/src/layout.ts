@@ -207,6 +207,8 @@ export type Scene = {
   backgroundOpacity: number;
   /** The color or gradient of the image: the one of the spec, or the background preset of the theme */
   customBackground: CssBackground | undefined;
+  /** A data URL of a picture that covers the background */
+  backgroundImage: string | undefined;
   /** Draw a blurred copy of the code of each window behind it, over the background color */
   ambientBlur: boolean;
   font: CodeFont;
@@ -1170,6 +1172,7 @@ export async function layout(input: unknown, options: LayoutOptions = {}): Promi
     background: spec.backgroundOpacity > 0,
     backgroundOpacity: spec.backgroundOpacity,
     customBackground: custom,
+    backgroundImage: spec.backgroundImage,
     ambientBlur: ambient === "ambient-blur",
     font,
     text: textMetrics(font, FONT_SIZE, LINE_HEIGHT),

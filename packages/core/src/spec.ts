@@ -479,6 +479,10 @@ const imageSettings = {
     v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(1)), 1),
     "Opacity of the image background, from 0 (transparent) to 1",
   ),
+  backgroundImage: describe(
+    v.optional(imageSource()),
+    `A picture over the background, as a data URL in base64 ("data:image/jpeg;base64,...", "data:image/png;base64,..." or "data:image/svg+xml;base64,..."). It fills the whole image and keeps its aspect ratio, so its edges can be cut off. backgroundOpacity also applies to it. At most ${SPEC_LIMITS.imageSource} characters. The CLI also takes a path to a local file`,
+  ),
   padding: describe(
     v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(256)), 64),
     "Space around the windows in px. Popovers can reach into it, up to the edge of the image",

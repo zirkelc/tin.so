@@ -478,9 +478,14 @@ export function toSvg(scene: Scene, options: SvgOptions = {}): string {
   });
 
   if (scene.background) {
-    const background = scene.customBackground
+    const fill = scene.customBackground
       ? backgroundSvg(scene.customBackground, { x: 0, y: 0, width, height }, context.id)
       : frame.background(context);
+    // The picture covers the image as CSS "cover" does: it keeps its aspect ratio and its middle
+    const picture = scene.backgroundImage
+      ? `<image ${attrs({ x: 0, y: 0, width, height, preserveAspectRatio: "xMidYMid slice" })} href="${scene.backgroundImage}"/>`
+      : "";
+    const background = fill + picture;
     body.push(
       scene.backgroundOpacity < 1
         ? `<g opacity="${round(scene.backgroundOpacity)}">${background}</g>`
