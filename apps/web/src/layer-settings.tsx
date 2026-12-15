@@ -12,6 +12,7 @@ import { ColorPicker, Swatches } from "./background-picker.tsx";
 import { TextAlignCenterIcon, TextAlignLeftIcon, TextAlignRightIcon } from "./icons.tsx";
 import { Field, NumberField, Segmented } from "./controls.tsx";
 import { ImageFileError, readImageFile } from "./image-file.ts";
+import { ImageUrlField } from "./image-url-field.tsx";
 import { Select } from "./select.tsx";
 import {
   changeTextWords,
@@ -350,9 +351,15 @@ export function LayerSettings(props: {
     return (
       <div className="layer-settings" role="group" aria-label={`Settings of ${layerLabel(ref)}`}>
         <button type="button" className="secondary" onClick={() => replacer.open(ref.index)}>
-          Replace image
+          {props.image.src ? "Replace image" : "Upload image"}
         </button>
         {replacer.input}
+        <ImageUrlField
+          label="Image URL"
+          value={props.image.src}
+          onChange={(url) => onChange((current) => replaceImage(current, scene, ref.index, url))}
+          onError={(message) => props.onError?.(message)}
+        />
         {box && (
           <div className="layer-settings-row">
             {/* One side sets the size, and the other side follows the ratio of the image */}

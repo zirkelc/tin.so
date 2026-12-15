@@ -2155,4 +2155,20 @@ describe("imageToBackground", () => {
     expect(result.backgroundImage).toBe(src);
     expect(result.layers).toEqual(spec.layers.slice(0, 2));
   });
+
+  test("should keep a placeholder, which has no image, as a layer", () => {
+    // Arrange
+    const spec: SpecInput = {
+      layers: [
+        { type: "window", panes: [{ code: "a" }] },
+        { type: "image", x: 0, y: 0, width: 40, height: 20 },
+      ],
+    };
+
+    // Act
+    const result = imageToBackground(spec, 0);
+
+    // Assert
+    expect(result).toBe(spec);
+  });
 });

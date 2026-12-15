@@ -509,10 +509,13 @@ export function updateLayer<LAYER extends PlacedInput>(
   );
 }
 
-/** Makes the picture of an image layer the background image, and removes the layer */
+/**
+ * Makes the picture of an image layer the background image, and removes the layer. A placeholder
+ * has no picture, so it stays.
+ */
 export function imageToBackground(spec: SpecInput, index: number): SpecInput {
   const image = layersOf(spec, "image")[index];
-  if (!image) return spec;
+  if (!image?.src) return spec;
   const without = updateLayer(spec, { kind: "image", index }, () => undefined);
   return { ...without, backgroundImage: image.src };
 }

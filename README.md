@@ -109,7 +109,7 @@ A popover points to a word in the code and looks like the hover card of an edito
 - Gradients, meshes and solid colors, from near black to white, a color picker, and your own CSS gradients.
 - Ambient backgrounds from the image: glows of the colors of the theme or of the code, a blurred copy of the code, and a halo, a spotlight or a stage in the main color of the theme.
 - An opacity slider, down to a transparent image.
-- A picture as the background: upload an SVG, PNG or JPEG in the Custom tab of the background panel, or right-click an image layer and choose "Use as background", which moves the picture from the layer to the background. The picture fills the image and keeps its aspect ratio, so its edges can be cut off. In a spec, it is `backgroundImage`, and in a spec file for the CLI it can be a path to a file.
+- A picture as the background: upload an SVG, PNG or JPEG or enter its https URL in the Custom tab of the background panel, or right-click an image layer and choose "Use as background", which moves the picture from the layer to the background. The picture fills the image and keeps its aspect ratio, so its edges can be cut off. In a spec, it is `backgroundImage`, and in a spec file for the CLI it can be a path to a file.
 
 ### Sizes for social media
 
@@ -150,12 +150,12 @@ A popover points to a word in the code and looks like the hover card of an edito
   <img alt="The tin.so logo above a Go window, and a large faded copy of the icon behind the window" src="docs/images/images.png" width="460">
 </p>
 
-- Add an SVG, PNG or JPEG image, such as a logo, with the button, a drop anywhere in the editor or a paste.
+- Add an SVG, PNG or JPEG image, such as a logo, with the button, a drop anywhere in the editor or a paste. The image keeps the full resolution of its file.
+- Load an image from an https URL with the Image URL field in the settings of the image. The browser can load it only when its server allows other sites to load it. If it does not, the editor asks you to download the image and upload the file.
 - Resize an image at its corner and set its opacity.
 - Replace its file with a double-click on it or in its settings, and it keeps its place and its width or height. The other side follows the new file.
-- A large PNG or JPEG gets smaller, so that the link can hold it.
 - `--image logo.svg` in the CLI adds an image file, with `--image-width` or `--image-height` for its size, and `--image-position` for its place, with the same values as `--heading-position`.
-- In a spec, an image is a layer with `"type": "image"`: without `x` and `y`, it goes in a row higher or lower than the windows, as a text does. In the CLI, the `src` of an image can be a path to a file.
+- In a spec, an image is a layer with `"type": "image"`: without `x` and `y`, it goes in a row higher or lower than the windows, as a text does. Its `src` is a data URL or an https URL, and in the CLI also a path to a file. An image without `src` shows a placeholder, which is square unless the spec sets its width and its height.
 
 ### Texts and images together
 
@@ -165,7 +165,7 @@ A popover points to a word in the code and looks like the hover card of an edito
 ### Layers
 
 - One list of all windows, texts and images, with the front layer at the top. Drag a row, or use its arrow buttons, to put a layer in front or behind. Shift-click or ⌘-click selects several rows. The context menu of a window, a text or an image also has Bring to front, Bring forward, Send backward and Send to back, and so does the menu of a selected group when you right-click one of its windows. A spec keeps this order in its `layers` list, from the back to the front. Windows without a fixed place take their place in the flow from it, and texts and images without a fixed place stack in their row in this order.
-- A selected window, text or image opens its settings in the list. A text has its text, font, weight, size, color, alignment and opacity there, and an image has its file, width, height and opacity. The popovers of a window are below it, and a popover is painted in front of its window. Of the windows after it, only a window that overlaps its window hides it. A text or an image after it is in front of it.
+- A selected window, text or image opens its settings in the list. A text has its text, font, weight, size, color, alignment and opacity there, and an image has its file or URL, width, height and opacity. The popovers of a window are below it, and a popover is painted in front of its window. Of the windows after it, only a window that overlaps its window hides it. A text or an image after it is in front of it.
 
 ### Export
 
@@ -176,6 +176,7 @@ A popover points to a word in the code and looks like the hover card of an edito
 ### Share
 
 - Copy a link that opens the same image in the editor. The image is in the URL fragment, so it never goes to a server.
+- A link holds the URLs of images, but not the files that you uploaded, so that it stays short. An uploaded image shows a placeholder of the same size when the link opens, and a double-click on the placeholder uploads the file again. An uploaded background picture is not in the link either, so the link shows only the background behind it. The same applies to the link in an exported image.
 - Undo and redo the last 100 changes.
 
 ### Install as an app

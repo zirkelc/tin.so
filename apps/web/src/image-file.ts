@@ -1,12 +1,4 @@
-import { imageSize, SPEC_LIMITS } from "@tin.so/core";
-
-// The longest side of a PNG or JPEG in the spec, in px: twice the size that a layer usually has
-const MAX_SIDE = 512;
-// The longest side of a background picture, which covers the whole image
-const BACKGROUND_MAX_SIDE = 2_048;
-// The smallest longest side, below which the image would be too blurry
-const MIN_SIDE = 48;
-const JPEG_QUALITY = 0.85;
+import { IMAGE_TYPES, imageSize } from "@tin.so/core";
 
 export class ImageFileError extends Error {}
 
@@ -21,8 +13,6 @@ function readAsDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-const kb = (length: number) => `${Math.round((length * 3) / 4 / 1024)} KB`;
-
 /** The size that a browser gives an SVG without a size of its own */
 async function measureSvg(src: string): Promise<{ width: number; height: number }> {
   const image = new Image();
@@ -32,53 +22,17 @@ async function measureSvg(src: string): Promise<{ width: number; height: number 
 }
 
 /**
- * Reads an SVG, PNG or JPEG file as a data URL for an image layer. A PNG or JPEG gets smaller
- * until its data URL fits into the limit of the spec, so that a link can hold it.
+ * Reads an SVG, PNG or JPEG file as a data URL, at its full size. A link does not hold the data,
+ * so the size of the file has no limit.
  */
-export function readImageFile(file: Blob): Promise<ImageFile> {
-  return readImage({ file, maxSide: MAX_SIDE });
-}
-
-/** Reads an SVG, PNG or JPEG file as a data URL for the background picture of the image */
-export function readBackgroundFile(file: Blob): Promise<ImageFile> {
-  return readImage({ file, maxSide: BACKGROUND_MAX_SIDE });
-}
-
-async function readImage({ file, maxSide }: { file: Blob; maxSide: number }): Promise<ImageFile> {
-  const limit = SPEC_LIMITS.imageSource;
-  if (file.type === "image/svg+xml") {
-    const src = await readAsDataUrl(file);
-    if (src.length > limit)
-      throw new ImageFileError(
-        `The SVG is ${kb(src.length)}, at most ${kb(limit)}. Use a smaller SVG.`,
-      );
-    return { src, ...(imageSize(src) ?? (await measureSvg(src))) };
-  }
-  if (file.type !== "image/png" && file.type !== "image/jpeg")
+export async function readImageFile(file: Blob): Promise<ImageFile> {
+  if (!(IMAGE_TYPES as ReadonlyArray<string>).includes(file.type))
     throw new ImageFileError("Use an SVG, PNG or JPEG image.");
-
-  const bitmap = await createImageBitmap(file);
-  const natural = { width: bitmap.width, height: bitmap.height };
-  let scale = Math.min(1, maxSide / Math.max(natural.width, natural.height));
-  const canvas = document.createElement("canvas");
-  for (;;) {
-    canvas.width = Math.max(1, Math.round(natural.width * scale));
-    canvas.height = Math.max(1, Math.round(natural.height * scale));
-    const context = canvas.getContext("2d")!;
-    context.clearRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const src = canvas.toDataURL(file.type, JPEG_QUALITY);
-    if (src.length <= limit) {
-      bitmap.close();
-      return { src, ...natural };
-    }
-    if (Math.max(canvas.width, canvas.height) <= MIN_SIDE) break;
-    scale *= 0.75;
-  }
-  bitmap.close();
-  throw new ImageFileError(
-    `The image does not fit into ${kb(limit)}, also when it is small. Use an SVG or a simpler image.`,
-  );
+  // A blob of a response can have no type in its data URL, so the type of the file goes in
+  const data = await readAsDataUrl(file);
+  const src = `data:${file.type};base64,${data.slice(data.indexOf(",") + 1)}`;
+  const size = imageSize(src) ?? (await measureSvg(src));
+  return { src, ...size };
 }
 
 /** The first image file of a list of files, such as a drop or a paste */

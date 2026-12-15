@@ -17,7 +17,8 @@ import {
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { HelpTerm } from "./controls.tsx";
 import { CloseIcon } from "./icons.tsx";
-import { ImageFileError, readBackgroundFile } from "./image-file.ts";
+import { ImageFileError, readImageFile } from "./image-file.ts";
+import { ImageUrlField } from "./image-url-field.tsx";
 import THEME_PREVIEWS from "./theme-previews.json";
 
 export type Background = SpecInput["background"];
@@ -138,7 +139,7 @@ export function BackgroundPicker(props: {
   mode: Mode;
   onChange: (background: Background) => void;
   onOpacityChange: (opacity: number) => void;
-  /** A data URL of the picture over the background */
+  /** The picture over the background: a data URL or an https URL */
   image: string | undefined;
   onImageChange: (image: string | undefined) => void;
   onError: (message: string) => void;
@@ -147,7 +148,7 @@ export function BackgroundPicker(props: {
   const imageInput = useRef<HTMLInputElement>(null);
   const uploadImage = async (file: File) => {
     try {
-      props.onImageChange((await readBackgroundFile(file)).src);
+      props.onImageChange((await readImageFile(file)).src);
     } catch (error) {
       props.onError(
         error instanceof ImageFileError ? error.message : "Could not read the image file",
@@ -368,6 +369,12 @@ export function BackgroundPicker(props: {
                   }}
                 />
               </div>
+              <ImageUrlField
+                label="Background image URL"
+                value={image}
+                onChange={props.onImageChange}
+                onError={props.onError}
+              />
             </>
           )}
         </div>

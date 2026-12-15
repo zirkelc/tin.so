@@ -28,6 +28,7 @@ import {
 import { Dropdown } from "./menu.tsx";
 import { HelpTerm } from "./controls.tsx";
 import { firstImageFile } from "./image-file.ts";
+import { onImageUrlError } from "./image-url.ts";
 import { type HoveredPopover, Preview, type PreviewCommands, type Selection } from "./Preview.tsx";
 import {
   type ImageFormat,
@@ -278,6 +279,21 @@ export function App() {
     if (next) void showSpec(next, { follow: true }).catch(() => {});
   }, [showSpec, syncSteps]);
 
+  useEffect(() => onImageUrlError((message) => flash(message, "error", LINK_ERROR_TIME)), [flash]);
+
+  // A link holds no image data, so an uploaded image of the link shows a placeholder
+  const noteMissingImages = useCallback(() => {
+    const missing = layersOf(specRef.current, "image").filter((image) => !image.src).length;
+    if (missing === 0) return;
+    flash(
+      missing === 1
+        ? "The link does not hold 1 image. Double-click its placeholder to upload the file again."
+        : `The link does not hold ${missing} images. Double-click a placeholder to upload its file again.`,
+      "done",
+      LINK_ERROR_TIME,
+    );
+  }, [flash]);
+
   useEffect(() => {
     installApi({ getSpec: () => specRef.current, setSpec: openSpec });
     // Code that another app shared opens in place of the spec of the link, and the query goes away
@@ -289,7 +305,7 @@ export function App() {
     } else {
       // A link with an invalid spec opens the default spec
       opened = readSpecFromUrl().then((fromUrl) =>
-        openSpec(fromUrl ?? DEFAULT_SPEC).catch(() => {
+        openSpec(fromUrl ?? DEFAULT_SPEC).then(noteMissingImages, () => {
           if (!fromUrl) return;
           void openSpec(DEFAULT_SPEC).catch(() => {});
           flash(
@@ -311,7 +327,7 @@ export function App() {
       );
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
-  }, [openSpec, update, flash]);
+  }, [openSpec, update, flash, noteMissingImages]);
 
   // The PNG renderer loads when the browser is idle, so that it does not slow down the first preview
   useEffect(() => {
@@ -349,10 +365,11 @@ export function App() {
         () => {
           setSelected({ windows: [0] });
           flash(`Opened ${name}`);
+          noteMissingImages();
         },
         () => flash(`${name} has an invalid spec`, "error"),
       ),
-    [openSpec, flash],
+    [openSpec, flash, noteMissingImages],
   );
 
   useEffect(() => {

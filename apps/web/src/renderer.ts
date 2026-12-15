@@ -12,6 +12,7 @@ import {
 } from "@tin.so/core";
 import wasmUrl from "@resvg/resvg-wasm/index_bg.wasm?url";
 import { cached } from "./cache.ts";
+import { withLoadedImages } from "./image-url.ts";
 import type { PngRequest, PngResponse, PreloadRequest } from "./png-worker.ts";
 
 export type ImageFormat = "png" | "svg";
@@ -87,7 +88,7 @@ const LAYOUT_OPTIONS = { keepTrailingLines: true };
 
 /** Lays out a spec and writes the preview SVG, after the fonts that it uses are loaded */
 export async function renderPreview(spec: unknown): Promise<Rendered> {
-  const scene = await layout(spec, LAYOUT_OPTIONS);
+  const scene = await layout(await withLoadedImages(spec), LAYOUT_OPTIONS);
   await Promise.all(sceneFonts(scene).map(registerFont));
   return { scene, svg: toSvg(scene) };
 }
@@ -99,7 +100,8 @@ export async function renderImage(
   scale: number,
   embedSpec: boolean,
 ): Promise<{ blob: Blob; width: number; height: number }> {
-  const scene = await layout(spec, LAYOUT_OPTIONS);
+  // The image draws the loaded images, and its metadata keeps their URLs
+  const scene = await layout(await withLoadedImages(spec), LAYOUT_OPTIONS);
   const fonts = await loadSceneFonts(scene, loadFont);
   // The link in the metadata opens this editor, at the address it runs on
   const metadata =

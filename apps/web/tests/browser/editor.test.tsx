@@ -4,6 +4,7 @@ import {
   DEFAULT_THEME,
   encodeSpec,
   getFrameColors,
+  imageSize,
   getSansFont,
   measureText,
   type SpecInput,
@@ -48,6 +49,22 @@ const POPOVER_SPEC: SpecInput = {
     },
   ],
 };
+
+/**
+ * Answers the requests to example.com, which the tests use as the server of images. Other
+ * requests, such as the fonts of the editor, go to the real network.
+ */
+function stubImageServer(answer: () => Response | Promise<Response>) {
+  const real = window.fetch.bind(window);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input instanceof Request ? input.url : input).startsWith("https://example.com/")
+        ? answer()
+        : real(input, init),
+    ),
+  );
+}
 
 function windowRow(name: string) {
   return page.getByRole("button", { name, exact: true });
@@ -2925,6 +2942,55 @@ describe("layer settings", () => {
     // Assert
     expect(opened).toEqual(["Replacement image file"]);
   });
+
+  test("should load an image from the URL in the settings of an image", async () => {
+    // Arrange
+    const url = "https://example.com/wide.svg";
+    stubImageServer(() => new Response(WIDE, { headers: { "content-type": "image/svg+xml" } }));
+    await mountApp();
+    await window.tin.setSpec(SETTINGS);
+    await expect.poll(() => document.querySelectorAll(".layer-row").length).toBe(2);
+    row("Image 1").click();
+    const settings = page.getByRole("group", { name: "Settings of image 1" });
+
+    // Act
+    await userEvent.fill(settings.getByRole("textbox", { name: "Image URL" }), url);
+    await userEvent.keyboard("{Enter}");
+
+    // Assert
+    await expect.poll(() => imagesIn(window.tin.getSpec())?.[0]?.src).toBe(url);
+    await expect
+      .poll(() => document.querySelector(`image[href="data:image/svg+xml;base64,${btoa(WIDE)}"]`))
+      .not.toBe(null);
+  });
+
+  test("should ask for a download when the server of an image URL does not allow the load", async () => {
+    // Arrange
+    stubImageServer(() => {
+      throw new TypeError("Failed to fetch");
+    });
+    await mountApp();
+    await window.tin.setSpec(SETTINGS);
+    await expect.poll(() => document.querySelectorAll(".layer-row").length).toBe(2);
+    row("Image 1").click();
+    const settings = page.getByRole("group", { name: "Settings of image 1" });
+
+    // Act
+    await userEvent.fill(
+      settings.getByRole("textbox", { name: "Image URL" }),
+      "https://example.com/logo.png",
+    );
+    await userEvent.keyboard("{Enter}");
+
+    // Assert
+    await expect
+      .element(
+        page.getByText(
+          "Could not load the image from example.com. Download the image, then upload the file.",
+        ),
+      )
+      .toBeVisible();
+  });
 });
 
 describe("image layers", () => {
@@ -2951,7 +3017,7 @@ describe("image layers", () => {
       .poll(async () => imagesIn(await specInUrl())?.map((image) => [image.x, image.y]))
       .toEqual([[Math.round(width / 2 - 20), Math.round(height / 2 - 10)]]);
     await expect
-      .poll(async () => imagesIn(await specInUrl())?.map((image) => [image.src, image.height]))
+      .poll(async () => imagesIn(window.tin.getSpec())?.map((image) => [image.src, image.height]))
       .toEqual([[SVG_URL, 20]]);
     await expect.element(page.getByRole("toolbar", { name: "Tools of image 1" })).toBeVisible();
   });
@@ -2973,7 +3039,7 @@ describe("image layers", () => {
 
     // Assert
     await expect
-      .poll(async () => imagesIn(await specInUrl())?.map((image) => [image.src, image.height]))
+      .poll(async () => imagesIn(window.tin.getSpec())?.map((image) => [image.src, image.height]))
       .toEqual([[SVG_URL, 20]]);
   });
 
@@ -3019,7 +3085,7 @@ describe("image layers", () => {
       .upload(new File([SVG], "photo.svg", { type: "image/svg+xml" }));
 
     // Assert
-    await expect.poll(async () => (await specInUrl())?.backgroundImage).toBe(SVG_URL);
+    await expect.poll(async () => window.tin.getSpec().backgroundImage).toBe(SVG_URL);
     await expect.element(page.getByRole("button", { name: "Background: Image" })).toBeVisible();
   });
 
@@ -3037,7 +3103,7 @@ describe("image layers", () => {
 
     // Assert
     await expect
-      .poll(async () => imagesIn(await specInUrl())?.map((image) => [image.src, image.height]))
+      .poll(async () => imagesIn(window.tin.getSpec())?.map((image) => [image.src, image.height]))
       .toEqual([[SVG_URL, 20]]);
   });
 
@@ -3121,6 +3187,71 @@ describe("image layers", () => {
 
     // Assert
     await expect.poll(async () => typesIn(await specInUrl())).toEqual(["text", "window"]);
+  });
+
+  test("should show a hint for the images that a link does not hold", async () => {
+    // Arrange
+    const spec = {
+      layers: [...ONE_WINDOW.layers, { type: "image", x: 10, y: 10, width: 40, height: 20 }],
+    };
+    window.history.replaceState(null, "", `#spec=${await encodeSpec(spec)}`);
+
+    // Act
+    await mountApp();
+
+    // Assert
+    await expect
+      .element(
+        page.getByText(
+          "The link does not hold 1 image. Double-click its placeholder to upload the file again.",
+        ),
+      )
+      .toBeVisible();
+  });
+
+  test("should keep an uploaded image at its full size", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(ONE_WINDOW);
+    const canvas = new OffscreenCanvas(1_000, 10);
+    canvas.getContext("2d")!.fillRect(0, 0, 1_000, 10);
+    const file = new File([await canvas.convertToBlob({ type: "image/png" })], "wide.png", {
+      type: "image/png",
+    });
+    const clipboard = new DataTransfer();
+    clipboard.items.add(file);
+
+    // Act
+    document.body.dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, clipboardData: clipboard }),
+    );
+
+    // Assert
+    await expect
+      .poll(() => {
+        const src = imagesIn(window.tin.getSpec())?.[0]?.src;
+        return src && imageSize(src)?.width;
+      })
+      .toBe(1_000);
+  });
+
+  test("should use an image URL as the background in the custom tab of the background panel", async () => {
+    // Arrange
+    const url = "https://example.com/photo.svg";
+    stubImageServer(() => new Response(SVG, { headers: { "content-type": "image/svg+xml" } }));
+    await mountApp();
+    await window.tin.setSpec(ONE_WINDOW);
+    await page.getByRole("button", { name: /^Background:/ }).click();
+    const panel = page.getByRole("dialog", { name: "Background" });
+    await panel.getByRole("button", { name: "Custom" }).click();
+
+    // Act
+    await userEvent.fill(panel.getByRole("textbox", { name: "Background image URL" }), url);
+    await userEvent.keyboard("{Enter}");
+
+    // Assert
+    await expect.poll(() => window.tin.getSpec().backgroundImage).toBe(url);
+    await expect.poll(() => document.querySelector(`image[href="${SVG_URL}"]`)).not.toBe(null);
   });
 });
 
