@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.0](https://github.com/zirkelc/tin.so/compare/core-v2.1.0...core-v2.2.0) (2026-12-15)
+
+
+### Features
+
+* image URLs and placeholders, and links without image data ([96caaae](https://github.com/zirkelc/tin.so/commit/96caaae366cacc698f56106fb61cf53bbad5de06))
+
 ## [2.1.0](https://github.com/zirkelc/tin.so/compare/core-v2.0.0...core-v2.1.0) (2026-12-15)
 
 

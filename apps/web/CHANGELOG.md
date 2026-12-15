@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.0](https://github.com/zirkelc/tin.so/compare/web-v2.2.0...web-v2.3.0) (2026-12-15)
+
+
+### Features
+
+* **web:** image URLs, uploads at full size, and placeholders for images that a link does not hold ([b23abf8](https://github.com/zirkelc/tin.so/commit/b23abf8d50a753ac6bdd9480125701aab08a6c89))
+
 ## [2.2.0](https://github.com/zirkelc/tin.so/compare/web-v2.1.0...web-v2.2.0) (2026-12-15)
 
 
