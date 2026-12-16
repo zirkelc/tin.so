@@ -460,8 +460,12 @@ function renderAmbientBlur(scene: Scene, defs: Array<string>, body: Array<string
     scene.mode === "light"
       ? `<feComponentTransfer>${["R", "G", "B"].map((c) => `<feFunc${c} type="linear" slope="0.5" intercept="0.5"/>`).join("")}</feComponentTransfer>`
       : "";
+  /**
+   * The filter region is the whole image: a region relative to the code would be only a few lines
+   * high for short code, and would cut the glow off at straight edges.
+   */
   defs.push(
-    `<filter id="ambient-blur" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB">` +
+    `<filter id="ambient-blur" filterUnits="userSpaceOnUse" x="0" y="0" width="${scene.width}" height="${scene.height}" color-interpolation-filters="sRGB">` +
       `<feGaussianBlur stdDeviation="${blur}"/>` +
       `<feColorMatrix type="saturate" values="1.8"/>` +
       pastel +
@@ -470,7 +474,21 @@ function renderAmbientBlur(scene: Scene, defs: Array<string>, body: Array<string
   );
   scene.windows.forEach((window, index) => {
     const cx = round(window.x + window.width / 2);
-    const cy = round(window.y + window.height / 2);
+    /**
+     * The copy grows around the middle of the code lines. The middle of the window is higher than
+     * the code because of the title bar, so the copy of short code would glow only below the window.
+     */
+    const rows = window.panes.map((pane) => {
+      const top = pane.code.y + pane.codeTop;
+      const bottom = Math.min(
+        top + pane.lines.length * scene.text.lineHeight,
+        pane.code.y + pane.code.height,
+      );
+      return { top, bottom };
+    });
+    const top = Math.min(...rows.map((row) => row.top));
+    const bottom = Math.max(...rows.map((row) => row.bottom));
+    const cy = round(rows.length > 0 ? (top + bottom) / 2 : window.y + window.height / 2);
     const out: Array<string> = [];
     window.panes.forEach((pane, i) => renderPane(scene, pane, `ambient-${index}-${i}`, out));
     body.push(

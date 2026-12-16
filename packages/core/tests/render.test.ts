@@ -981,6 +981,39 @@ describe("ambient backgrounds", () => {
     expect(svg).not.toContain("feMorphology");
   });
 
+  test("should let the blur of a window with one line spread over the whole image", async () => {
+    // Arrange
+    const oneLine = [{ panes: [{ code: "const sizes = [12, 16, 24];", language: "typescript" }] }];
+
+    // Act
+    const scene = await layout({ theme: "github", background: "ambient-blur", windows: oneLine });
+    const svg = toSvg(scene);
+
+    // Assert
+    const filter = svg.match(/<filter id="ambient-blur"[^>]*>/)![0];
+    expect(filter).toContain(
+      `filterUnits="userSpaceOnUse" x="0" y="0" width="${scene.width}" height="${scene.height}"`,
+    );
+  });
+
+  test("should make the blurred copy larger around the middle of the code lines, not of the window with its title bar", async () => {
+    // Arrange
+    const oneLine = [{ panes: [{ code: "const sizes = [12, 16, 24];", language: "typescript" }] }];
+
+    // Act
+    const scene = await layout({ theme: "github", background: "ambient-blur", windows: oneLine });
+    const svg = toSvg(scene);
+
+    // Assert
+    const [window] = scene.windows;
+    const [pane] = window!.panes;
+    const middle = pane!.code.y + pane!.codeTop + scene.text.lineHeight / 2;
+    const [, y] = svg
+      .match(/<g filter="url\(#ambient-blur\)"><g transform="translate\(([\d.]+) ([\d.]+)\)/)!
+      .slice(1);
+    expect(Number(y)).toBe(Math.round(middle * 100) / 100);
+  });
+
   test("should draw no blurred copy for the other backgrounds", async () => {
     // Act
     const scene = await layout({ theme: "github", windows });
