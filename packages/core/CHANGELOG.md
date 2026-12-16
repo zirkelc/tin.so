@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.1](https://github.com/zirkelc/tin.so/compare/core-v2.2.0...core-v2.2.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **core:** soft blur ambient around the middle of the code ([ae4ab0e](https://github.com/zirkelc/tin.so/commit/ae4ab0e006ca7bc633b7d563b849feeac218d201))
+
 ## [2.2.0](https://github.com/zirkelc/tin.so/compare/core-v2.1.0...core-v2.2.0) (2026-12-15)
 
 
