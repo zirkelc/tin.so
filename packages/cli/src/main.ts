@@ -1,10 +1,13 @@
 import { existsSync } from "node:fs";
-import { readdir, readFile, writeFile } from "node:fs/promises";
-import { basename, dirname, extname, resolve } from "node:path";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   AMBIENT_BACKGROUNDS,
   AMBIENT_ENABLED,
+  applyPreset,
+  checkPreset,
   CODE_FONT_IDS,
   CODE_FONTS,
   createLink,
@@ -19,11 +22,17 @@ import {
   LANGUAGE_IDS,
   layout,
   migrateSpec,
+  pickPreset,
+  type Preset,
+  PRESET_GROUPS,
+  type PresetGroup,
+  presetGroups,
   readImageSpec,
   renderScene,
   type Scene,
   SPEC_SCHEMA_URL,
   SpecError,
+  type SpecInput,
   specJsonSchema,
   THEME_IDS,
   THEMES,
@@ -264,6 +273,16 @@ const WINDOW_ARGS = defineArgs({
   },
 });
 
+const PRESET_ARG = defineArgs({
+  preset: {
+    type: "string",
+    valueHint: "name",
+    description:
+      "Apply a saved preset before the other options (default: the default preset). Run tin preset list for the list.",
+    negativeDescription: "Use no preset, also not the default preset",
+  },
+});
+
 const INPUT_ARG = defineArgs({
   input: {
     type: "positional",
@@ -274,13 +293,41 @@ const INPUT_ARG = defineArgs({
   },
 });
 
-const SOURCE_ARGS = { ...INPUT_ARG, ...CODE_ARGS, ...IMAGE_ARGS, ...WINDOW_ARGS };
+const SOURCE_ARGS = { ...INPUT_ARG, ...CODE_ARGS, ...IMAGE_ARGS, ...WINDOW_ARGS, ...PRESET_ARG };
 const RENDER_ARGS = { ...SOURCE_ARGS, ...OUTPUT_ARGS };
 const LINK_ARGS = { ...SOURCE_ARGS, ...LINK_OUTPUT_ARGS };
 
 type SourceValues = Partial<ParsedArgs<typeof SOURCE_ARGS>>;
 type RenderValues = Partial<ParsedArgs<typeof RENDER_ARGS>>;
 type LinkValues = Partial<ParsedArgs<typeof LINK_ARGS>>;
+
+const PRESET_COMMAND_ARGS = defineArgs({
+  action: {
+    type: "positional",
+    required: false,
+    valueHint: "save | list | show | default | remove",
+    description: "What to do with the presets",
+  },
+  name: { type: "positional", required: false, valueHint: "name", description: "The preset name" },
+  input: {
+    type: "positional",
+    required: false,
+    valueHint: "file",
+    description:
+      'For save: a spec file, an image that tin made, or "-" for a spec on stdin, with the settings of the preset. Without it, the options give the settings.',
+  },
+  spec: CODE_ARGS.spec,
+  ...IMAGE_ARGS,
+  ...WINDOW_ARGS,
+  only: {
+    type: "string",
+    valueHint: "groups",
+    description: `For save: keep only these groups, separated by commas: ${PRESET_GROUPS.join(", ")}`,
+  },
+  clear: { type: "boolean", description: "For default: use no default preset" },
+});
+
+type PresetValues = Partial<ParsedArgs<typeof PRESET_COMMAND_ARGS>> & SourceValues;
 
 const EXAMPLE_SPEC = JSON.stringify({
   $schema: SPEC_SCHEMA_URL,
@@ -438,7 +485,8 @@ async function readStdin(io: Io): Promise<string> {
   return text.replace(/^(?:[ \t]*\r?\n)+/, "");
 }
 
-function windowFromOptions(values: SourceValues, panes: Array<unknown>): Record<string, unknown> {
+/** The window fields from the options. Options that are not given are not in it. */
+function windowOptions(values: SourceValues): Record<string, unknown> {
   const window: Record<string, unknown> = {
     tabs: values.tabs,
     titleBar: values["title-bar"],
@@ -446,11 +494,11 @@ function windowFromOptions(values: SourceValues, panes: Array<unknown>): Record<
     controls: values.controls,
     split: values.split,
   };
-  return {
-    type: "window",
-    ...Object.fromEntries(Object.entries(window).filter(([, value]) => value !== undefined)),
-    panes,
-  };
+  return Object.fromEntries(Object.entries(window).filter(([, value]) => value !== undefined));
+}
+
+function windowFromOptions(values: SourceValues, panes: Array<unknown>): Record<string, unknown> {
+  return { type: "window", ...windowOptions(values), panes };
 }
 
 /** A spec, the name of its output file, and the directory that its image paths start from */
@@ -706,6 +754,16 @@ function withImage(layers: Array<unknown>, image: Record<string, unknown>): Arra
   return insertAt(layers, index, { type: "image", ...image });
 }
 
+/** The spec with the image settings of the options. A null option removes the setting. */
+function withOverrides(
+  spec: Record<string, unknown>,
+  values: SourceValues,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries({ ...spec, ...specOverrides(values) }).filter(([, value]) => value !== null),
+  );
+}
+
 async function buildSpec(values: SourceValues, io: Io) {
   const source = await readSource(values, io);
   const { name } = source;
@@ -718,12 +776,24 @@ async function buildSpec(values: SourceValues, io: Io) {
   // The options replace the image settings before the check, so that an option fixes an invalid
   // value of the spec. A null option removes the setting. Then a spec of an older version changes
   // into the latest version, so the link and the image get it.
-  const overridden = Object.fromEntries(
-    Object.entries({ ...(spec as Record<string, unknown>), ...specOverrides(values) }).filter(
-      ([, value]) => value !== null,
-    ),
-  );
-  const merged = migrateSpec(overridden) as Record<string, unknown>;
+  const overridden = withOverrides(spec as Record<string, unknown>, values);
+  let merged = migrateSpec(overridden) as Record<string, unknown>;
+  // The preset comes after the spec, and the options come after the preset
+  const selected = await selectedPreset(values, io);
+  if (selected) {
+    const { name: presetName, preset } = selected;
+    const applied = applyPreset({ spec: merged as SpecInput, preset, name: presetName });
+    const window = windowOptions(values);
+    merged = withOverrides(
+      {
+        ...applied,
+        layers: applied.layers.map((layer) =>
+          layer.type === "window" ? { ...layer, ...window } : layer,
+        ),
+      },
+      values,
+    );
+  }
   const layers = merged.layers as Array<unknown>;
   if (values.heading !== undefined)
     merged.layers = withHeading(layers, values.heading, values["heading-position"]);
@@ -821,6 +891,239 @@ async function linkCommand(values: LinkValues, io: Io) {
   }
 }
 
+// A preset name is also the name of its folder
+const PRESET_NAME = /^[a-z0-9][a-z0-9-]*$/;
+
+/** The config folder of tin: $XDG_CONFIG_HOME/tin, else ~/.config/tin */
+function configDir(io: Io): string {
+  return join(io.env.XDG_CONFIG_HOME ?? join(io.env.HOME ?? homedir(), ".config"), "tin");
+}
+
+function presetsDir(io: Io): string {
+  return join(configDir(io), "presets");
+}
+
+type Config = { preset?: string };
+
+async function readConfig(io: Io): Promise<Config> {
+  try {
+    const config = JSON.parse(await readFile(join(configDir(io), "config.json"), "utf8"));
+    return isRecord(config) ? config : {};
+  } catch {
+    return {};
+  }
+}
+
+async function writeConfig(config: Config, io: Io) {
+  await mkdir(configDir(io), { recursive: true });
+  await writeFile(join(configDir(io), "config.json"), `${JSON.stringify(config, null, 2)}\n`);
+}
+
+/** The names of the saved presets, in alphabetical order */
+async function presetNames(io: Io): Promise<Array<string>> {
+  try {
+    const entries = await readdir(presetsDir(io), { withFileTypes: true });
+    const names = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+    return names.filter((name) => existsSync(join(presetsDir(io), name, "preset.json"))).sort();
+  } catch {
+    return [];
+  }
+}
+
+async function checkPresetName(name: string | undefined, io: Io): Promise<string> {
+  if (name === undefined) throw new UsageError("Give the name of the preset, such as brand");
+  const names = await presetNames(io);
+  if (!names.includes(name))
+    throw new UsageError(
+      `Unknown preset "${name}"${didYouMean(name, names)}\nRun tin preset list for the list.`,
+    );
+  return name;
+}
+
+/** Reads a saved preset. Its picture paths are relative to its folder and become data URLs. */
+async function readPreset(name: string, io: Io): Promise<Preset> {
+  const dir = join(presetsDir(io), await checkPresetName(name, io));
+  const text = await readFile(join(dir, "preset.json"), "utf8");
+  const json = parseJson(text);
+  if (json === undefined) throw new UsageError(`The preset ${name} is not valid JSON: ${dir}`);
+  return checkPreset(await withImageFiles(json, dir));
+}
+
+// The value of --no-preset. A new preset must not get the settings of the default preset.
+const NO_PRESET = false as unknown as string;
+
+/** The preset of --preset, else the default preset. --no-preset gives none. */
+async function selectedPreset(
+  values: SourceValues,
+  io: Io,
+): Promise<{ name: string; preset: Preset } | undefined> {
+  if (values.preset === NO_PRESET) return undefined;
+  const name = values.preset ?? (await readConfig(io)).preset;
+  if (name === undefined) return undefined;
+  return { name, preset: await readPreset(name, io) };
+}
+
+// The file extensions of the media types of pictures
+const IMAGE_EXTENSIONS: Record<string, string> = {
+  "image/svg+xml": "svg",
+  "image/png": "png",
+  "image/jpeg": "jpg",
+};
+
+/**
+ * Writes a picture of a data URL into the preset folder and returns its file name. A picture from
+ * a URL stays a URL.
+ */
+async function writePicture(src: unknown, dir: string, name: string): Promise<unknown> {
+  const match = typeof src === "string" ? /^data:([^;,]+);base64,(.*)$/.exec(src) : null;
+  const extension = match ? IMAGE_EXTENSIONS[match[1]!] : undefined;
+  if (!match || !extension) return src;
+  const file = `${name}.${extension}`;
+  await writeFile(join(dir, file), Buffer.from(match[2]!, "base64"));
+  return file;
+}
+
+function readGroups(only: string | undefined): ReadonlyArray<PresetGroup> {
+  if (only === undefined) return PRESET_GROUPS;
+  const groups = only.split(",").map((group) => group.trim());
+  for (const group of groups)
+    if (!(PRESET_GROUPS as ReadonlyArray<string>).includes(group))
+      throw new UsageError(
+        `Unknown group "${group}" in --only${didYouMean(group, [...PRESET_GROUPS])}\nThe groups are ${PRESET_GROUPS.join(", ")}.`,
+      );
+  return groups as Array<PresetGroup>;
+}
+
+/**
+ * Saves a preset from an input and the options, or from the options alone. A preset with the same
+ * name is replaced. The pictures go into the preset folder as files.
+ */
+async function savePreset(
+  name: string | undefined,
+  inputs: Array<string>,
+  values: PresetValues,
+  io: Io,
+) {
+  if (name === undefined || !PRESET_NAME.test(name))
+    throw new UsageError(
+      `Give a preset name of lowercase letters, digits and dashes, such as brand${name === undefined ? "" : `, received "${name}"`}`,
+    );
+  // Without an input, the spec has only the options, with an empty window for the window options.
+  // Stdin is an input only as "-", because agents and scripts run without a terminal.
+  const source: SourceValues =
+    inputs.length > 0
+      ? { ...values, _: inputs, preset: NO_PRESET }
+      : { ...values, _: [], code: "", preset: NO_PRESET };
+  const { spec } = await buildSpec(source, io);
+  // Without --only, the theme and the mode go into the preset only when they are given, because
+  // each spec has the default theme and mode
+  const groups = values.only
+    ? readGroups(values.only)
+    : PRESET_GROUPS.filter(
+        (group) =>
+          (group !== "theme" && group !== "mode") || (isRecord(spec) && spec[group] !== undefined),
+      );
+  const preset = pickPreset({ spec: spec as SpecInput, groups });
+  if (Object.keys(preset).length === 0)
+    throw new UsageError(
+      `The preset ${name} has no settings. Give options such as --theme or --background, or an input with settings for the groups ${groups.join(", ")}.`,
+    );
+  const dir = join(presetsDir(io), name);
+  await rm(dir, { recursive: true, force: true });
+  await mkdir(dir, { recursive: true });
+  if (preset.backgroundImage !== undefined)
+    preset.backgroundImage = (await writePicture(
+      preset.backgroundImage,
+      dir,
+      "background",
+    )) as string;
+  if (preset.layers) {
+    let count = 0;
+    preset.layers = await Promise.all(
+      preset.layers.map(async (layer) =>
+        layer.type === "image"
+          ? { ...layer, src: (await writePicture(layer.src, dir, `image-${++count}`)) as string }
+          : layer,
+      ),
+    );
+  }
+  await writeFile(join(dir, "preset.json"), `${JSON.stringify(preset, null, 2)}\n`);
+  io.stdout(`Saved the preset ${name} (${presetGroups(preset).join(", ")}) in ${dir}\n`);
+}
+
+async function listPresets(io: Io) {
+  const names = await presetNames(io);
+  if (names.length === 0) {
+    io.stdout("No presets. Save one with tin preset save <name> and options such as --theme.\n");
+    return;
+  }
+  const { preset: fallback } = await readConfig(io);
+  const width = Math.max(...names.map((name) => name.length)) + 2;
+  for (const name of names) {
+    const groups = presetGroups(await readPreset(name, io)).join(", ");
+    io.stdout(`${name.padEnd(width)}${groups}${name === fallback ? "  (default)" : ""}\n`);
+  }
+}
+
+async function defaultPreset(name: string | undefined, values: PresetValues, io: Io) {
+  const config = await readConfig(io);
+  if (values.clear) {
+    const { preset: _preset, ...rest } = config;
+    await writeConfig(rest, io);
+    io.stdout("No default preset\n");
+    return;
+  }
+  if (name === undefined) {
+    io.stdout(config.preset ? `${config.preset}\n` : "No default preset\n");
+    return;
+  }
+  await writeConfig({ ...config, preset: await checkPresetName(name, io) }, io);
+  io.stdout(`The default preset is ${name}. Use --no-preset to render without it.\n`);
+}
+
+async function removePreset(name: string | undefined, io: Io) {
+  const checked = await checkPresetName(name, io);
+  await rm(join(presetsDir(io), checked), { recursive: true, force: true });
+  const config = await readConfig(io);
+  if (config.preset === checked) {
+    const { preset: _preset, ...rest } = config;
+    await writeConfig(rest, io);
+  }
+  io.stdout(`Removed the preset ${checked}\n`);
+}
+
+const PRESET_ACTIONS = ["save", "list", "show", "default", "remove"];
+
+async function presetCommand(values: PresetValues, io: Io) {
+  const [action, name, ...inputs] = values._ ?? [];
+  if (action === "save") return savePreset(name, inputs, values, io);
+  if (action === "list") return listPresets(io);
+  if (action === "show")
+    return io.stdout(
+      await readFile(join(presetsDir(io), await checkPresetName(name, io), "preset.json"), "utf8"),
+    );
+  if (action === "default") return defaultPreset(name, values, io);
+  if (action === "remove") return removePreset(name, io);
+  throw new UsageError(
+    action === undefined
+      ? `Give an action: ${PRESET_ACTIONS.join(", ")}\nRun tin preset --help for the options.`
+      : `Unknown action "${action}"${didYouMean(action, PRESET_ACTIONS)}\nThe actions are ${PRESET_ACTIONS.join(", ")}.`,
+  );
+}
+
+const PRESET_EXAMPLES = `Examples:
+  tin preset save brand --theme dracula --background "#2e1065,#a78bfa" --heading @me --heading-position bottom-right
+  tin preset save launch launch.png --only theme,background,layers
+  tin main.ts --preset brand
+  tin preset default brand
+  tin preset list
+
+Groups for --only: ${PRESET_GROUPS.join(", ")}. Without --only, a preset keeps every group that has a
+value. The pictures of a preset are files in its folder: ${"$"}XDG_CONFIG_HOME/tin/presets/<name>, else
+~/.config/tin/presets/<name>. Texts and images that a preset adds to an image are replaced when a
+preset applies again, so a second apply adds no second logo.
+`;
+
 const SKILL_URL = "https://github.com/zirkelc/tin.so/tree/main/skills/tin";
 
 /**
@@ -878,6 +1181,15 @@ const COMMANDS = {
     },
     args: LINK_ARGS,
     run: ({ args, data }) => linkCommand(args, data),
+  }),
+  preset: defineCommand({
+    meta: {
+      name: "preset",
+      description:
+        "Save, list, show, remove and set the default of presets: image settings for --preset",
+    },
+    args: PRESET_COMMAND_ARGS,
+    run: ({ args, data }) => presetCommand(args as PresetValues, data),
   }),
   themes: defineCommand({
     meta: { name: "themes", description: "List the themes" },
@@ -946,6 +1258,7 @@ async function help(name: CommandName | undefined): Promise<string> {
   const usage = await renderUsage(COMMANDS[name], ROOT);
   if (name === "render") return `${usage}\n${EXAMPLES}\n${DETECTION_NOTE}\n${APP_URL_NOTE}`;
   if (name === "link") return `${usage}\n${LINK_EXAMPLES}\n${DETECTION_NOTE}\n${APP_URL_NOTE}`;
+  if (name === "preset") return `${usage}\n${PRESET_EXAMPLES}`;
   return `${usage}\n`;
 }
 

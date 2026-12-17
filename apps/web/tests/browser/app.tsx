@@ -32,6 +32,8 @@ export function unmountApp(): void {
   mounted?.container.remove();
   mounted = undefined;
   localStorage.clear();
+  // The presets of the editor. A delete waits for open connections, and a later open waits for it.
+  indexedDB.deleteDatabase("tin");
   window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
 }
 

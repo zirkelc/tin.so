@@ -41,7 +41,11 @@ function createIo(
   let stderr = "";
   return {
     cwd,
-    env: { TIN_APP_URL: "https://example.com/", ...system.env },
+    env: {
+      TIN_APP_URL: "https://example.com/",
+      XDG_CONFIG_HOME: join(cwd, "config"),
+      ...system.env,
+    },
     platform: system.platform ?? "darwin",
     color: system.color ?? false,
     stdinIsTTY: stdin === undefined,
@@ -1960,5 +1964,200 @@ describe("spec versions", () => {
     // Assert
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
     expect(names(spec)).toEqual(["image:7", "text:T", "window:w"]);
+  });
+});
+
+describe("presets", () => {
+  const LOGO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>';
+  const LOGO_URL = `data:image/svg+xml;base64,${Buffer.from(LOGO_SVG).toString("base64")}`;
+  const presetDir = (name: string) => join(cwd, "config", "tin", "presets", name);
+
+  // Runs the CLI and returns the spec of the link in its JSON output
+  async function renderSpec(args: Array<string>): Promise<any> {
+    const io = createIo();
+    const code = await main([...args, "--json"], io);
+    expect(io.errors()).toBe("");
+    expect(code).toBe(0);
+    return readLink(JSON.parse(io.output()).link);
+  }
+
+  async function savePreset(args: Array<string>) {
+    const io = createIo();
+    const code = await main(["preset", "save", ...args], io);
+    expect(io.errors()).toBe("");
+    expect(code).toBe(0);
+  }
+
+  test("should save a preset from options and apply it with --preset", async () => {
+    // Arrange
+    await savePreset([
+      "brand",
+      "--theme",
+      "nord",
+      "--heading",
+      "@me",
+      "--heading-position",
+      "bottom-right",
+    ]);
+
+    // Act
+    const spec = await renderSpec(["main.ts", "--preset", "brand"]);
+
+    // Assert
+    expect(spec.theme).toBe("nord");
+    expect(layersOf(spec, "text")).toEqual([
+      { text: "@me", position: "bottom", align: "right", "x-preset": "brand" },
+    ]);
+  });
+
+  test("should save a preset from options when stdin is not a terminal", async () => {
+    // Arrange
+    const io = createIo("");
+
+    // Act
+    const code = await main(["preset", "save", "brand", "--theme", "nord"], io);
+
+    // Assert
+    expect(io.errors()).toBe("");
+    expect(code).toBe(0);
+    expect(JSON.parse(await readFile(join(presetDir("brand"), "preset.json"), "utf8"))).toEqual({
+      theme: "nord",
+    });
+  });
+
+  test("should save the mode without the theme", async () => {
+    // Arrange
+    const io = createIo();
+
+    // Act
+    const code = await main(["preset", "save", "light", "--mode", "light"], io);
+
+    // Assert
+    expect(code).toBe(0);
+    expect(JSON.parse(await readFile(join(presetDir("light"), "preset.json"), "utf8"))).toEqual({
+      mode: "light",
+    });
+  });
+
+  test("should save only the groups of the given options", async () => {
+    // Arrange
+    const io = createIo();
+
+    // Act
+    const code = await main(["preset", "save", "brand", "--heading", "@me"], io);
+
+    // Assert
+    expect(code).toBe(0);
+    expect(JSON.parse(await readFile(join(presetDir("brand"), "preset.json"), "utf8"))).toEqual({
+      layers: [{ type: "text", text: "@me" }],
+    });
+  });
+
+  test("should copy the pictures of a preset into its folder", async () => {
+    // Arrange
+    await mkdir(join(cwd, "specs"), { recursive: true });
+    await writeFile(join(cwd, "specs", "logo.svg"), LOGO_SVG);
+    await writeFile(
+      join(cwd, "specs", "spec.json"),
+      JSON.stringify({
+        $schema: SPEC_SCHEMA_URL,
+        theme: "nord",
+        backgroundImage: "logo.svg",
+        layers: [{ type: "window", panes: [{ code: "x" }] }],
+      }),
+    );
+
+    // Act
+    await savePreset(["photo", "specs/spec.json", "--only", "background"]);
+    const io = createIo();
+    const code = await main(["main.ts", "--preset", "photo", "-o", "out.svg"], io);
+
+    // Assert
+    expect(code).toBe(0);
+    expect(JSON.parse(await readFile(join(presetDir("photo"), "preset.json"), "utf8"))).toEqual({
+      backgroundImage: "background.svg",
+    });
+    expect(await readFile(join(presetDir("photo"), "background.svg"), "utf8")).toBe(LOGO_SVG);
+    expect(await readFile(join(cwd, "out.svg"), "utf8")).toContain(`href="${LOGO_URL}"`);
+  });
+
+  test("should let the options win over the preset", async () => {
+    // Arrange
+    await savePreset(["brand", "--theme", "nord", "--controls", "color"]);
+
+    // Act
+    const spec = await renderSpec([
+      "main.ts",
+      "--preset",
+      "brand",
+      "--mode",
+      "light",
+      "--controls",
+      "gray",
+    ]);
+
+    // Assert
+    expect(spec.theme).toBe("nord");
+    expect(spec.mode).toBe("light");
+    expect(layersOf(spec, "window")[0].controls).toBe("gray");
+  });
+
+  test("should apply the default preset, and no preset with --no-preset", async () => {
+    // Arrange
+    await savePreset(["brand", "--theme", "nord"]);
+    await main(["preset", "default", "brand"], createIo());
+
+    // Act
+    const withDefault = await renderSpec(["main.ts"]);
+    const without = await renderSpec(["main.ts", "--no-preset"]);
+
+    // Assert
+    expect(withDefault.theme).toBe("nord");
+    expect(without.theme).toBe(undefined);
+  });
+
+  test("should not add the texts of a preset again to an image that was made with it", async () => {
+    // Arrange
+    await savePreset(["brand", "--heading", "@me"]);
+    await main(["main.ts", "--preset", "brand", "-o", "first.png"], createIo());
+
+    // Act
+    const spec = await renderSpec(["first.png", "--preset", "brand", "-o", "second.png"]);
+
+    // Assert
+    expect(layersOf(spec, "text").map((text) => text.text)).toEqual(["@me"]);
+  });
+
+  test("should list the presets with their groups and the default, and remove a preset", async () => {
+    // Arrange
+    await savePreset(["brand", "--theme", "nord", "--heading", "@me"]);
+    await savePreset(["docs", "--mode", "light", "--padding", "32"]);
+    await main(["preset", "default", "brand"], createIo());
+    const list = createIo();
+    const removed = createIo();
+
+    // Act
+    await main(["preset", "list"], list);
+    await main(["preset", "remove", "brand"], createIo());
+    await main(["preset", "list"], removed);
+
+    // Assert
+    expect(list.output()).toBe("brand  theme, layers  (default)\ndocs   mode, spacing\n");
+    expect(removed.output()).toBe("docs  mode, spacing\n");
+  });
+
+  test("should fail for an unknown preset and name the closest preset", async () => {
+    // Arrange
+    await savePreset(["brand", "--theme", "nord"]);
+    const io = createIo();
+
+    // Act
+    const code = await main(["main.ts", "--preset", "brnd"], io);
+
+    // Assert
+    expect(code).toBe(1);
+    expect(io.errors()).toBe(
+      'Unknown preset "brnd", did you mean brand?\nRun tin preset list for the list.\n',
+    );
   });
 });

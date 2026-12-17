@@ -300,3 +300,9 @@ export const WindowIcon = () => (
     <path d="M2 6h12" />
   </Glyph>
 );
+
+export const PresetIcon = () => (
+  <Glyph>
+    <path d="M4.5 2.5h7v11L8 11l-3.5 2.5z" />
+  </Glyph>
+);

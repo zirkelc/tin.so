@@ -26,6 +26,17 @@ export {
   resolveIcon,
   type Icon,
 } from "./icons/index.ts";
+export {
+  applyPreset,
+  checkPreset,
+  pickPreset,
+  type Preset,
+  PRESET_GROUPS,
+  PRESET_MARK,
+  type PresetGroup,
+  presetGroups,
+  WINDOW_STYLE_FIELDS,
+} from "./preset.ts";
 export { isSpecSchemaUrl, SPEC_SCHEMA_URL, specJsonSchema, specSchemaUrl } from "./json-schema.ts";
 export {
   createLink,

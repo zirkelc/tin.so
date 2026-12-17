@@ -45,6 +45,10 @@ tin auth.png --theme dracula -o auth-dark.png
 
 # Only the editor link, opened in the browser
 tin link main.ts --open
+
+# Save your settings as a preset, and use it for the next images
+tin preset save brand --theme dracula --background "#2e1065,#a78bfa" --heading @me --heading-position bottom-right
+tin main.ts --preset brand
 ```
 
 Each run prints the file and an `Edit:` link. With `--copy` and no `-o`, it copies the image and writes no file. The image file also contains the spec and the link, so you can drop it into the editor later and change it, or give it to `tin` again with other options. `--no-metadata` turns this off.
@@ -55,6 +59,7 @@ Each run prints the file and an `Edit:` link. With `--copy` and no `-o`, it copi
 | ---------------------- | ---------------------------------------------------------------------------------------------- |
 | `tin [render] <input>` | Renders code files, code from stdin or a spec to a PNG or SVG. `render` is the default command |
 | `tin link <input>`     | Prints the editor link without an image. `--copy` copies it, `--open` opens it in the browser  |
+| `tin preset <action>`  | Saves, lists, shows and removes presets, and sets the default preset. See [Presets](#presets)  |
 | `tin themes`           | Lists the themes                                                                               |
 | `tin languages`        | Lists the languages                                                                            |
 | `tin fonts`            | Lists the fonts                                                                                |
@@ -73,6 +78,7 @@ A file with the name of a command needs a path, such as `./themes`.
 | `-f, --format <png\|svg>`                   | The image format (default: from the output name, else PNG)                                                                                                                                                                                                                                                                                         |
 | `-s, --scale <n>`                           | The pixel ratio of a PNG (default: 2)                                                                                                                                                                                                                                                                                                              |
 | `-c, --copy`                                | Copies the PNG to the clipboard. Writes no file unless you give `-o`                                                                                                                                                                                                                                                                               |
+| `--preset <name>`, `--no-preset`            | Applies a saved preset to `tin` and `tin link` (default: the default preset). The other options win over the preset. `--no-preset` uses no preset, also not the default preset                                                                                                                                                                     |
 | `-t, --theme <id>`                          | The theme (default: `github`)                                                                                                                                                                                                                                                                                                                      |
 | `-m, --mode <dark\|light>`                  | The color mode (default: dark)                                                                                                                                                                                                                                                                                                                     |
 | `--font <id>`                               | The code font (default: the theme font, else JetBrains Mono)                                                                                                                                                                                                                                                                                       |
@@ -101,6 +107,36 @@ A file with the name of a command needs a path, such as `./themes`.
 | `--json`                                    | Prints the result as JSON. `tin link --json` prints `{ link, copied, opened }`                                                                                                                                                                                                                                                                     |
 
 `tin --help` has the full list. An unknown option is an error that names the closest option.
+
+## Presets
+
+A preset is a named set of image settings. Save it once, and apply it to each new image with `--preset`, or make it the default preset.
+
+```bash
+# From options
+tin preset save brand --theme dracula --background "#2e1065,#a78bfa" --controls color --heading @me --heading-position bottom-right
+
+# From a spec or an image that tin made, with only some groups of settings
+tin preset save launch launch.png --only theme,background,layers
+
+tin main.ts --preset brand
+tin main.ts --preset brand --mode light   # the options win over the preset
+
+tin preset default brand                  # tin uses brand without --preset
+tin preset default --clear
+tin preset list
+tin preset show brand
+tin preset remove brand
+```
+
+- A preset holds groups of settings: `theme`, `mode` (dark or light), `background` (background, opacity, background picture), `font`, `spacing` (padding, gap, direction), `size` (aspect ratio, width, height), `window` (frame, title bar, tabs, controls, line numbers) and `layers` (texts and images, such as a handle or a logo). It never holds the code or the windows.
+- Without `--only`, a preset keeps each group that has a value. When a preset applies, it sets all fields of its groups, so a field of such a group that the preset does not have goes back to its default. The groups that it does not hold stay as they are.
+- The order is: the spec, then the preset, then the options. So a preset changes the settings of a spec or of an image that tin made. `--heading` and `--image` add a text or an image next to those of the preset.
+- The window style of a preset comes from the first window, and applies to each window of the image.
+- `save` reads the settings from the options, or from an input and the options. `-` reads a spec from stdin. Without an input, it reads no stdin. A saved preset never gets the settings of the default preset. A preset with the same name is replaced.
+- `tin preset default` without a name prints the default preset. When you remove the default preset, there is no default preset.
+- The texts and images of a preset get the key `"x-preset": "<name>"` in the spec. When a preset with texts or images applies to an image that already has texts or images of a preset, it replaces them. So `tin image.png --preset brand` does not add a second logo.
+- Each preset is a folder `$XDG_CONFIG_HOME/tin/presets/<name>/`, else `~/.config/tin/presets/<name>/`, with a `preset.json` and its pictures as files (`background.<ext>`, `image-1.<ext>`). A picture from an https URL stays a URL. The default preset is in `config.json` in the folder above. A preset name has lowercase letters, digits and dashes.
 
 ## Specs
 
@@ -138,6 +174,7 @@ In a spec, the `src` of an image and the `backgroundImage` can be a path to an S
 ## Environment
 
 - `TIN_APP_URL` changes the web editor of the links (default: `https://tin.so/`).
+- `XDG_CONFIG_HOME` changes the folder of the presets (default: `~/.config`).
 - `--copy` uses `osascript` on macOS, `wl-copy` or `xclip` on Linux, and PowerShell on Windows. `tin link --copy` uses `pbcopy` on macOS, `wl-copy` or `xclip` on Linux, and `clip` or PowerShell on Windows.
 - `tin link --open` uses `open` on macOS, `xdg-open` on Linux, and `start` on Windows.
 

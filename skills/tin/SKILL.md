@@ -114,6 +114,8 @@ Do not ask the user about each setting. The defaults make a good image: theme `g
 
 When the user asks for a title, a name or a handle on the image, add a text: `--heading "Title"` for a title at the top of the image (`--heading-position` with a place such as `bottom-center` or `top-left`), or text layers (`"type": "text"`) in a spec for more texts and their styles. For a logo, use `--image logo.svg --image-width 48` (`--image-position` with a place such as `bottom-right`), or add an image layer (`"type": "image"`) with a path to the file as `src` in a spec.
 
+The user can have a default preset (`tin preset list` shows it with "(default)"). tin then applies it to each image and link, also over the settings of a spec, and only your options win over it. Its window style applies to each window. When a spec needs its own settings, give them as options, or use `--no-preset` when the user asks for an image without the preset. When the user asks to keep their settings for later images, save them with `tin preset save <name>` and the same options, or from an image with `tin preset save <name> image.png --only theme,background` (add `layers` for their handle or logo), and use `--preset <name>`.
+
 Use the code exactly as the user gave it. Do not reformat it or add lines. For a long file, ask which part to show, or show the part that the user talks about: an image with more than about 40 lines is hard to read.
 
 ## Output

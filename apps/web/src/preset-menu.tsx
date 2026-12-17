@@ -1,0 +1,426 @@
+import {
+  applyPreset,
+  CODE_FONTS,
+  DEFAULT_THEME,
+  pickPreset,
+  type PresetGroup,
+  presetGroups,
+  resolveMode,
+  type SpecInput,
+  THEMES,
+} from "@tin.so/core";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ThemePalette } from "./editors.tsx";
+import { CloseIcon, PresetIcon, TextIcon, TrashIcon } from "./icons.tsx";
+import { Dropdown } from "./menu.tsx";
+import {
+  defaultPresetName,
+  deletePreset,
+  listPresets,
+  savePreset,
+  setDefaultPresetName,
+  type StoredPreset,
+} from "./presets.ts";
+
+const GROUP_NAMES: Record<PresetGroup, string> = {
+  theme: "Theme",
+  mode: "Mode",
+  background: "Background",
+  font: "Font",
+  spacing: "Spacing",
+  size: "Size",
+  window: "Window style",
+  layers: "Texts and images",
+};
+
+// The groups of settings in the save dialog, in this order
+const SETTING_GROUPS = [
+  "theme",
+  "mode",
+  "background",
+  "font",
+  "spacing",
+  "size",
+  "window",
+] as const satisfies Array<PresetGroup>;
+
+// The groups that the save dialog checks at the start. The mode is not one of them, so that a
+// preset works in both modes.
+const CHECKED_GROUPS: Array<PresetGroup> = ["theme", "background", "font"];
+
+// A background value that CSS can paint as it is: a color or a gradient
+const isCssBackground = (value: string) => value.startsWith("#") || value.includes("gradient(");
+
+/** The value of a group in the image, for the save dialog, or undefined when it has none */
+function groupValue(spec: SpecInput, group: PresetGroup): ReactNode {
+  const window = spec.layers.find((layer) => layer.type === "window");
+  const mode = spec.mode ?? "dark";
+  switch (group) {
+    case "theme": {
+      const theme = THEMES.find((item) => item.id === (spec.theme ?? DEFAULT_THEME));
+      if (!theme) return spec.theme;
+      return (
+        <>
+          <ThemePalette theme={theme} mode={resolveMode(theme, mode)} />
+          {theme.name}
+        </>
+      );
+    }
+    case "mode":
+      return mode === "dark" ? "Dark" : "Light";
+    case "background":
+      if (spec.backgroundImage)
+        return (
+          <>
+            <span
+              className="preset-swatch"
+              style={{ backgroundImage: `url("${spec.backgroundImage}")` }}
+            />
+            Picture
+          </>
+        );
+      if (spec.background?.startsWith("ambient-")) return "Ambient";
+      if (spec.background && isCssBackground(spec.background))
+        return (
+          <>
+            <span className="preset-swatch" style={{ background: spec.background }} />
+            {spec.background.startsWith("#") ? spec.background : "Gradient"}
+          </>
+        );
+      return spec.backgroundOpacity === 0 ? "Transparent" : undefined;
+    case "font":
+      return CODE_FONTS.find((font) => font.id === spec.font)?.name;
+    case "spacing": {
+      const parts = [
+        spec.padding !== undefined && `Padding ${spec.padding}`,
+        spec.gap !== undefined && `Gap ${spec.gap}`,
+        spec.direction && (spec.direction === "row" ? "Columns" : "Rows"),
+      ].filter(Boolean);
+      return parts.length > 0 ? parts.join(", ") : undefined;
+    }
+    case "size":
+      if (spec.aspectRatio) return spec.aspectRatio;
+      if (spec.width !== undefined || spec.height !== undefined)
+        return `${spec.width ?? "auto"} × ${spec.height ?? "auto"}`;
+      return undefined;
+    case "window": {
+      const parts = [
+        window?.frame === false && "No window",
+        window?.titleBar === false && "No title bar",
+        window?.tabs && "Tabs",
+        window?.controls === "color" && "Color controls",
+        spec.lineNumbers && "Line numbers",
+      ].filter(Boolean);
+      return parts.length > 0 ? parts.join(", ") : undefined;
+    }
+    case "layers":
+      return undefined;
+  }
+}
+
+// A row of the save dialog: a checkbox, a name and a value at the right
+function CheckRow(props: {
+  label: string;
+  name: ReactNode;
+  value?: ReactNode;
+  checked: boolean;
+  onChange: () => void;
+}) {
+  return (
+    <label className="preset-check">
+      <input
+        type="checkbox"
+        aria-label={props.label}
+        checked={props.checked}
+        onChange={props.onChange}
+      />
+      <span className="preset-check-name">{props.name}</span>
+      {props.value !== undefined && <span className="preset-check-value">{props.value}</span>}
+    </label>
+  );
+}
+
+function SavePresetDialog(props: {
+  spec: SpecInput;
+  names: Array<string>;
+  onSave: (stored: StoredPreset) => void;
+  onClose: () => void;
+}) {
+  const { spec } = props;
+  const ref = useRef<HTMLDialogElement>(null);
+  const [name, setName] = useState("");
+  const groups = SETTING_GROUPS.filter((group) => groupValue(spec, group) !== undefined);
+  const [checked, setChecked] = useState<Array<PresetGroup>>(
+    CHECKED_GROUPS.filter((group) => groups.includes(group as (typeof groups)[number])),
+  );
+  // The texts and images of the image, with their index in the layers. An image from a link
+  // without its file has no picture to keep.
+  let images = 0;
+  const layers = spec.layers.flatMap((layer, index) => {
+    if (layer.type === "text")
+      return [{ index, label: `Text: ${layer.text}`, name: layer.text, icon: <TextIcon /> }];
+    if (layer.type === "image" && layer.src) {
+      const label = `Image ${++images}`;
+      const icon = <img className="preset-thumb" src={layer.src} alt="" />;
+      return [{ index, label, name: label, icon }];
+    }
+    return [];
+  });
+  const [checkedLayers, setCheckedLayers] = useState<Array<number>>([]);
+
+  useEffect(() => {
+    if (ref.current && !ref.current.open) ref.current.showModal();
+  }, []);
+
+  const toggle = <VALUE,>(list: Array<VALUE>, value: VALUE) =>
+    list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
+  const trimmed = name.trim();
+  const empty = checked.length === 0 && checkedLayers.length === 0;
+
+  const save = () => {
+    const kept = spec.layers.filter(
+      (layer, index) =>
+        (layer.type !== "text" && layer.type !== "image") || checkedLayers.includes(index),
+    );
+    const preset = pickPreset({
+      spec: { ...spec, layers: kept },
+      groups: checkedLayers.length > 0 ? [...checked, "layers"] : checked,
+    });
+    props.onSave({ name: trimmed, preset });
+  };
+
+  return (
+    <dialog
+      ref={ref}
+      className="preset-dialog"
+      aria-labelledby="preset-dialog-title"
+      onClose={props.onClose}
+      onClick={(event) => event.target === event.currentTarget && props.onClose()}
+    >
+      <form
+        method="dialog"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (trimmed && !empty) save();
+        }}
+      >
+        <header className="preset-dialog-header">
+          <div>
+            <h2 id="preset-dialog-title">Save as preset</h2>
+            <p>Apply these settings to other images with one click.</p>
+          </div>
+          <button type="button" className="tool" aria-label="Close" onClick={props.onClose}>
+            <CloseIcon />
+          </button>
+        </header>
+        <label className="preset-name">
+          <span className="field-label">Name</span>
+          <input
+            value={name}
+            placeholder="Brand"
+            autoFocus
+            onChange={(event) => setName(event.target.value)}
+          />
+        </label>
+        {props.names.includes(trimmed) && (
+          <p className="preset-note">This replaces the preset {trimmed}.</p>
+        )}
+        <section className="preset-section" aria-label="Settings">
+          <span className="field-label">Settings</span>
+          <div className="preset-list">
+            {groups.map((group) => (
+              <CheckRow
+                key={group}
+                label={GROUP_NAMES[group]}
+                name={GROUP_NAMES[group]}
+                value={groupValue(spec, group)}
+                checked={checked.includes(group)}
+                onChange={() => setChecked(toggle(checked, group))}
+              />
+            ))}
+          </div>
+        </section>
+        {layers.length > 0 && (
+          <section className="preset-section" aria-label="Texts and images">
+            <span className="field-label">Texts and images</span>
+            <div className="preset-list">
+              {layers.map((layer) => (
+                <CheckRow
+                  key={layer.index}
+                  label={layer.label}
+                  name={
+                    <>
+                      <span className="preset-layer-icon">{layer.icon}</span>
+                      <span className="preset-layer-name">{layer.name}</span>
+                    </>
+                  }
+                  checked={checkedLayers.includes(layer.index)}
+                  onChange={() => setCheckedLayers(toggle(checkedLayers, layer.index))}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+        <footer className="preset-footer">
+          <span className="preset-note">The code and the windows stay out of a preset.</span>
+          <button type="button" className="secondary" onClick={props.onClose}>
+            Cancel
+          </button>
+          <button type="submit" disabled={!trimmed || empty}>
+            Save preset
+          </button>
+        </footer>
+      </form>
+    </dialog>
+  );
+}
+
+/** The presets of this browser: apply one, make one the default, delete one, or save a new one */
+function PresetList(props: {
+  presets: Array<StoredPreset> | undefined;
+  defaultName: string | undefined;
+  onApply: (stored: StoredPreset) => void;
+  onDefault: (name: string) => void;
+  onDelete: (name: string) => void;
+  onSaveNew: () => void;
+}) {
+  const { presets, defaultName } = props;
+  return (
+    <div className="preset-menu">
+      {presets === undefined ? (
+        <p className="preset-note">Loading…</p>
+      ) : presets.length === 0 ? (
+        <p className="preset-note">
+          No presets yet. Save the theme, the background and other settings of this image, and apply
+          them to other images.
+        </p>
+      ) : (
+        presets.map((stored) => {
+          const isDefault = stored.name === defaultName;
+          return (
+            <div key={stored.name} className="preset-row">
+              <button
+                type="button"
+                className="menu-item preset-apply"
+                aria-label={`Apply ${stored.name}`}
+                onClick={() => props.onApply(stored)}
+              >
+                <span className="preset-row-name">
+                  {stored.name}
+                  {isDefault && <span className="preset-default"> (default)</span>}
+                </span>
+                <span className="preset-row-groups">
+                  {presetGroups(stored.preset)
+                    .map((group) => GROUP_NAMES[group])
+                    .join(", ")}
+                </span>
+              </button>
+              <button
+                type="button"
+                className="tool"
+                aria-pressed={isDefault}
+                aria-label={`Make ${stored.name} the default preset`}
+                title={isDefault ? "The default preset of new images" : "Use for new images"}
+                onClick={() => props.onDefault(stored.name)}
+              >
+                {isDefault ? "★" : "☆"}
+              </button>
+              <button
+                type="button"
+                className="tool"
+                aria-label={`Delete ${stored.name}`}
+                title="Delete"
+                onClick={() => props.onDelete(stored.name)}
+              >
+                <TrashIcon />
+              </button>
+            </div>
+          );
+        })
+      )}
+      <div className="menu-separator" role="separator" />
+      <button type="button" className="menu-item" onClick={props.onSaveNew}>
+        Save as preset…
+      </button>
+    </div>
+  );
+}
+
+/**
+ * The Presets button of the toolbar. A preset applies as one change, which the undo takes back.
+ * Its texts and images replace the texts and images of an earlier preset.
+ */
+export function PresetMenu(props: {
+  spec: SpecInput;
+  onChange: (spec: SpecInput) => void;
+  onError: (message: string) => void;
+}) {
+  const { spec, onChange, onError } = props;
+  const [presets, setPresets] = useState<Array<StoredPreset>>();
+  const [defaultName, setDefaultName] = useState(defaultPresetName);
+  const [saving, setSaving] = useState(false);
+
+  const reload = () =>
+    listPresets().then(setPresets, () => {
+      setPresets([]);
+      onError("Could not read the presets of this browser");
+    });
+
+  return (
+    <>
+      <Dropdown
+        label="Presets"
+        className="secondary"
+        trigger={
+          <>
+            <PresetIcon />
+            Presets
+          </>
+        }
+        onOpen={reload}
+      >
+        {(close) => (
+          <PresetList
+            presets={presets}
+            defaultName={defaultName}
+            onApply={(stored) => {
+              close();
+              onChange(applyPreset({ spec, preset: stored.preset, name: stored.name }));
+            }}
+            onDefault={(name) => {
+              const next = name === defaultName ? undefined : name;
+              setDefaultPresetName(next);
+              setDefaultName(next);
+            }}
+            onDelete={(name) =>
+              void deletePreset(name).then(
+                () => {
+                  setDefaultName(defaultPresetName());
+                  return reload();
+                },
+                () => onError(`Could not delete the preset ${name}`),
+              )
+            }
+            onSaveNew={() => {
+              close();
+              setSaving(true);
+            }}
+          />
+        )}
+      </Dropdown>
+      {saving && (
+        <SavePresetDialog
+          spec={spec}
+          names={(presets ?? []).map((stored) => stored.name)}
+          onClose={() => setSaving(false)}
+          onSave={(stored) =>
+            void savePreset(stored).then(
+              () => setSaving(false),
+              () => onError("Could not save the preset in this browser"),
+            )
+          }
+        />
+      )}
+    </>
+  );
+}

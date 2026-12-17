@@ -22,6 +22,7 @@ import {
   specInUrl,
   themeId,
   themeName,
+  remountApp,
   themeTrigger,
   unmountApp,
 } from "./app.tsx";
@@ -3667,5 +3668,146 @@ describe("layers", () => {
     ]);
     element.dispatchEvent(new PointerEvent("pointerup", at));
     await expect.poll(() => document.querySelectorAll(".distance").length).toBe(0);
+  });
+});
+
+describe("presets", () => {
+  const WINDOW: SpecInput["layers"][number] = { type: "window", panes: [{ code: "b" }] };
+  const SPEC: SpecInput = {
+    theme: "nord",
+    background: "#101010",
+    padding: 32,
+    layers: [
+      { type: "window", panes: [{ code: "a" }] },
+      { type: "text", text: "@me" },
+    ],
+  };
+
+  // Saves the image settings as a preset, with a change of the checkboxes of the dialog
+  async function saveAsPreset(name: string, toggle: Array<string> = []) {
+    await page.getByRole("button", { name: "Presets" }).click();
+    await page.getByRole("button", { name: "Save as preset…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Save as preset" });
+    await dialog.getByRole("textbox", { name: "Name" }).fill(name);
+    for (const label of toggle) await dialog.getByRole("checkbox", { name: label }).click();
+    await dialog.getByRole("button", { name: "Save preset" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+  }
+
+  async function applyPreset(name: string) {
+    await page.getByRole("button", { name: "Presets" }).click();
+    await page.getByRole("button", { name: `Apply ${name}` }).click();
+  }
+
+  test("should save the theme and the background as a preset and apply them to another image", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(SPEC);
+    await saveAsPreset("Brand");
+    await window.tin.setSpec({ layers: [WINDOW] });
+
+    // Act
+    await applyPreset("Brand");
+
+    // Assert
+    await expect
+      .poll(() => window.tin.getSpec())
+      .toEqual({ theme: "nord", background: "#101010", layers: [WINDOW] });
+  });
+
+  test("should save only the checked groups", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(SPEC);
+    await saveAsPreset("Spacing", ["Theme", "Background", "Spacing"]);
+    await window.tin.setSpec({ layers: [WINDOW] });
+
+    // Act
+    await applyPreset("Spacing");
+
+    // Assert
+    await expect.poll(() => window.tin.getSpec()).toEqual({ padding: 32, layers: [WINDOW] });
+  });
+
+  test("should save the mode only when its checkbox is checked", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec({ ...SPEC, mode: "light" });
+    await saveAsPreset("Light", ["Theme", "Background", "Mode"]);
+    await window.tin.setSpec({ theme: "vitesse", layers: [WINDOW] });
+
+    // Act
+    await applyPreset("Light");
+
+    // Assert
+    await expect
+      .poll(() => window.tin.getSpec())
+      .toEqual({ theme: "vitesse", mode: "light", layers: [WINDOW] });
+  });
+
+  test("should add a checked text of the preset only once when the preset applies again", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(SPEC);
+    await saveAsPreset("Handle", ["Theme", "Background", "Text: @me"]);
+    await window.tin.setSpec({ layers: [WINDOW] });
+    await applyPreset("Handle");
+    await expect.poll(() => textsIn(window.tin.getSpec()).length).toBe(1);
+
+    // Act
+    await applyPreset("Handle");
+
+    // Assert
+    await expect
+      .poll(() => window.tin.getSpec().layers)
+      .toEqual([WINDOW, { type: "text", text: "@me", "x-preset": "Handle" }]);
+  });
+
+  test("should undo the apply of a preset in one step", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(SPEC);
+    await saveAsPreset("Brand");
+    await window.tin.setSpec({ theme: "vitesse", layers: [WINDOW] });
+    await applyPreset("Brand");
+    await expect.poll(() => window.tin.getSpec().theme).toBe("nord");
+
+    // Act
+    await page.getByRole("button", { name: "Undo" }).click();
+
+    // Assert
+    await expect.poll(() => window.tin.getSpec()).toEqual({ theme: "vitesse", layers: [WINDOW] });
+  });
+
+  test("should start a new image with the default preset", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(SPEC);
+    await saveAsPreset("Brand");
+    await page.getByRole("button", { name: "Presets" }).click();
+    await page.getByRole("button", { name: "Make Brand the default preset" }).click();
+    window.history.replaceState(null, "", window.location.pathname);
+
+    // Act
+    await remountApp();
+
+    // Assert
+    await expect
+      .poll(() => window.tin.getSpec())
+      .toEqual({ ...DEFAULT_SPEC, theme: "nord", background: "#101010" });
+  });
+
+  test("should delete a preset", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(SPEC);
+    await saveAsPreset("Brand");
+    await page.getByRole("button", { name: "Presets" }).click();
+
+    // Act
+    await page.getByRole("button", { name: "Delete Brand" }).click();
+
+    // Assert
+    await expect.element(page.getByRole("button", { name: "Apply Brand" })).not.toBeInTheDocument();
   });
 });

@@ -50,6 +50,8 @@ import {
   windowsOf,
   withoutMissingParts,
 } from "./spec-edits.ts";
+import { withDefaultPreset } from "./presets.ts";
+import { PresetMenu } from "./preset-menu.tsx";
 import { DEFAULT_SPEC, readSpecFromUrl, writeSpecToUrl } from "./state.ts";
 import { readSharedSpec, receiveLaunchedFiles } from "./share.ts";
 import { LayerList } from "./layer-list.tsx";
@@ -304,8 +306,9 @@ export function App() {
       opened = openSpec(shared).catch(() => {});
     } else {
       // A link with an invalid spec opens the default spec
-      opened = readSpecFromUrl().then((fromUrl) =>
-        openSpec(fromUrl ?? DEFAULT_SPEC).then(noteMissingImages, () => {
+      // A new image without a link starts with the default preset
+      opened = readSpecFromUrl().then(async (fromUrl) =>
+        openSpec(fromUrl ?? (await withDefaultPreset(DEFAULT_SPEC))).then(noteMissingImages, () => {
           if (!fromUrl) return;
           void openSpec(DEFAULT_SPEC).catch(() => {});
           flash(
@@ -610,6 +613,11 @@ export function App() {
             <QuestionIcon />
           </button>
           <AboutDialog open={about} onClose={() => setAbout(false)} />
+          <PresetMenu
+            spec={spec}
+            onChange={update}
+            onError={(message) => flash(message, "error", LINK_ERROR_TIME)}
+          />
           <button type="button" className="secondary" onClick={() => void copyLink()}>
             <LinkIcon />
             Copy link

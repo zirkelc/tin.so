@@ -167,6 +167,12 @@ A popover points to a word in the code and looks like the hover card of an edito
 - One list of all windows, texts and images, with the front layer at the top. Drag a row, or use its arrow buttons, to put a layer in front or behind. Shift-click or ⌘-click selects several rows. The context menu of a window, a text or an image also has Bring to front, Bring forward, Send backward and Send to back, and so does the menu of a selected group when you right-click one of its windows. A spec keeps this order in its `layers` list, from the back to the front. Windows without a fixed place take their place in the flow from it, and texts and images without a fixed place stack in their row in this order.
 - A selected window, text or image opens its settings in the list. A text has its text, font, weight, size, color, alignment and opacity there, and an image has its file or URL, width, height and opacity. The popovers of a window are below it, and a popover is painted in front of its window. Of the windows after it, only a window that overlaps its window hides it. A text or an image after it is in front of it.
 
+### Presets
+
+- Save the settings of the image as a named preset with "Save as preset…" in the Presets menu of the toolbar. Select which settings the preset keeps: the theme, the mode (dark or light, apart from the theme, so that a preset can work in both modes), the background, the font, the spacing, the size, the window style with the line numbers, and each text and image (for example a handle or a logo). The dialog shows only the settings that the image has. The code and the windows never go into a preset.
+- Apply a preset from the same menu. Each group of settings that the preset holds replaces the same group in the image, and the other groups stay. The window style of the first window goes to all windows. The texts and images replace the texts and images that an earlier preset added, so the image never gets a second logo. Undo removes the whole preset in one step.
+- Make a preset the default preset with its star: a new image starts with it. A link opens without it. The presets stay in the browser (IndexedDB), with their pictures. The CLI has its own presets: `tin preset save` can read an image that the editor exported.
+
 ### Export
 
 - Save a PNG (1x, 2x or 4x) or an SVG, or copy the image to the clipboard. The export menu keeps your last choice.
@@ -255,6 +261,7 @@ tin link main.ts --open
 | ---------------------- | ---------------------------------------------------------------------------------------------- |
 | `tin [render] <input>` | Renders code files, code from stdin or a spec to a PNG or SVG. `render` is the default command |
 | `tin link <input>`     | Prints the editor link without an image. `--copy` copies it, `--open` opens it in the browser  |
+| `tin preset <action>`  | Saves, lists, shows and removes presets, and sets the default preset                           |
 | `tin themes`           | Lists the themes                                                                               |
 | `tin languages`        | Lists the languages                                                                            |
 | `tin fonts`            | Lists the fonts                                                                                |
@@ -266,6 +273,7 @@ tin link main.ts --open
 - Render several files in one image: one pane per file, or one window per file with `--windows`.
 - Pipe code from the clipboard or another command, and copy the image back with `--copy`.
 - Options set the theme, mode, font, background, padding, line numbers and aspect ratio, and add a heading (`--heading`) or an image such as a logo (`--image`).
+- Save your image settings as a preset (theme, mode, background, font, spacing, size, window style, a handle or a logo) with `tin preset save`, and apply it with `--preset`, or make it the default preset. The texts and images of a preset replace the texts and images that an earlier preset added, so the image never gets a second logo.
 - The CLI prints the saved file and an editor link, or JSON with `--json`. With `--copy` and no `-o`, it copies the image and saves no file.
 - Each PNG or SVG holds its spec, so that the editor and the CLI can open it again. `--no-metadata` leaves the spec out.
 - An error names the closest option, theme or font, and an invalid spec gives a list of all its problems.

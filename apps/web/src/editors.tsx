@@ -50,7 +50,7 @@ const PADDINGS = [16, 32, 64, 128];
 const POPOVER_PADDINGS = [6, 12, 18, 24];
 const AUTO = "auto" as const;
 /** The window color and the colors that the theme gives code most, as a row of dots */
-function ThemePalette(props: { theme: Theme; mode: Mode }) {
+export function ThemePalette(props: { theme: Theme; mode: Mode }) {
   const colors = [
     getFrameColors(props.theme, props.mode).background.slice(0, 7).toLowerCase(),
     ...(themePreview(props.theme, props.mode)?.palette ?? []),

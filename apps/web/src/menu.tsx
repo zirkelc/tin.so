@@ -195,6 +195,8 @@ export function Dropdown(props: {
   label: string;
   trigger: ReactNode;
   className?: string;
+  /** Called when the panel opens, for example to load what it shows */
+  onOpen?: () => void;
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -222,7 +224,10 @@ export function Dropdown(props: {
         aria-label={props.label}
         aria-expanded={open}
         title={props.label}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          if (!open) props.onOpen?.();
+          setOpen(!open);
+        }}
       >
         {props.trigger}
       </button>
