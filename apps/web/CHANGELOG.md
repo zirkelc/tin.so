@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.0](https://github.com/zirkelc/tin.so/compare/web-v2.3.0...web-v2.4.0) (2026-12-17)
+
+
+### Features
+
+* presets in the CLI and the web editor ([4cc4069](https://github.com/zirkelc/tin.so/commit/4cc40690e066e0db37d6a5bca59633569d3a3c4f))
+
 ## [2.3.0](https://github.com/zirkelc/tin.so/compare/web-v2.2.0...web-v2.3.0) (2026-12-15)
 
 
