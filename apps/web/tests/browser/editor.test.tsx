@@ -3745,6 +3745,40 @@ describe("presets", () => {
       .toEqual({ theme: "vitesse", mode: "light", layers: [WINDOW] });
   });
 
+  test("should save a solid title bar as the window style", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec({
+      layers: [{ type: "window", titleBar: "solid", panes: [{ code: "a" }] }],
+    });
+    await saveAsPreset("Solid", ["Theme", "Window style"]);
+    await window.tin.setSpec({ layers: [WINDOW] });
+
+    // Act
+    await applyPreset("Solid");
+
+    // Assert
+    await expect
+      .poll(() => window.tin.getSpec())
+      .toEqual({ layers: [{ ...WINDOW, titleBar: "solid" }] });
+  });
+
+  test("should save a background opacity without a background color", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec({ backgroundOpacity: 0.5, layers: [WINDOW] });
+    await saveAsPreset("Half", ["Theme"]);
+    await window.tin.setSpec({ layers: [WINDOW] });
+
+    // Act
+    await applyPreset("Half");
+
+    // Assert
+    await expect
+      .poll(() => window.tin.getSpec())
+      .toEqual({ backgroundOpacity: 0.5, layers: [WINDOW] });
+  });
+
   test("should add a checked text of the preset only once when the preset applies again", async () => {
     // Arrange
     await mountApp();

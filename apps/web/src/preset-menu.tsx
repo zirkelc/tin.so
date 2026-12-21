@@ -68,26 +68,33 @@ function groupValue(spec: SpecInput, group: PresetGroup): ReactNode {
     }
     case "mode":
       return mode === "dark" ? "Dark" : "Light";
-    case "background":
-      if (spec.backgroundImage)
-        return (
-          <>
-            <span
-              className="preset-swatch"
-              style={{ backgroundImage: `url("${spec.backgroundImage}")` }}
-            />
-            Picture
-          </>
+    case "background": {
+      const opacity = spec.backgroundOpacity;
+      if (opacity === 0) return "Transparent";
+      const percent = opacity !== undefined && opacity < 1 && `${Math.round(opacity * 100)} %`;
+      let swatch: ReactNode;
+      let name: string | undefined;
+      if (spec.backgroundImage) {
+        swatch = (
+          <span
+            className="preset-swatch"
+            style={{ backgroundImage: `url("${spec.backgroundImage}")` }}
+          />
         );
-      if (spec.background?.startsWith("ambient-")) return "Ambient";
-      if (spec.background && isCssBackground(spec.background))
-        return (
-          <>
-            <span className="preset-swatch" style={{ background: spec.background }} />
-            {spec.background.startsWith("#") ? spec.background : "Gradient"}
-          </>
-        );
-      return spec.backgroundOpacity === 0 ? "Transparent" : undefined;
+        name = "Picture";
+      } else if (spec.background?.startsWith("ambient-")) name = "Ambient";
+      else if (spec.background && isCssBackground(spec.background)) {
+        swatch = <span className="preset-swatch" style={{ background: spec.background }} />;
+        name = spec.background.startsWith("#") ? spec.background : "Gradient";
+      } else name = spec.background ?? (percent ? "Theme" : undefined);
+      if (name === undefined) return undefined;
+      return (
+        <>
+          {swatch}
+          {[name, percent].filter(Boolean).join(", ")}
+        </>
+      );
+    }
     case "font":
       return CODE_FONTS.find((font) => font.id === spec.font)?.name;
     case "spacing": {
@@ -107,6 +114,7 @@ function groupValue(spec: SpecInput, group: PresetGroup): ReactNode {
       const parts = [
         window?.frame === false && "No window",
         window?.titleBar === false && "No title bar",
+        window?.titleBar === "solid" && "Solid title bar",
         window?.tabs && "Tabs",
         window?.controls === "color" && "Color controls",
         spec.lineNumbers && "Line numbers",
@@ -149,7 +157,10 @@ function SavePresetDialog(props: {
   const { spec } = props;
   const ref = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState("");
-  const groups = SETTING_GROUPS.filter((group) => groupValue(spec, group) !== undefined);
+  // A group has a row when its preset holds a value, also one that the summary does not name
+  const groups = SETTING_GROUPS.filter(
+    (group) => Object.keys(pickPreset({ spec, groups: [group] })).length > 0,
+  );
   const [checked, setChecked] = useState<Array<PresetGroup>>(
     CHECKED_GROUPS.filter((group) => groups.includes(group as (typeof groups)[number])),
   );
