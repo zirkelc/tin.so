@@ -1,0 +1,4 @@
+# The workers.dev host and the preview URLs of each version serve the same pages as tin.so. Search
+# engines index only tin.so, so these hosts are not duplicates of it.
+https://:worker.:subdomain.workers.dev/*
+  X-Robots-Tag: noindex
