@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.5.0](https://github.com/zirkelc/tin.so/compare/web-v2.4.0...web-v2.5.0) (2026-12-21)
+
+
+### Features
+
+* keep every layer in a preset of the web editor ([f84c717](https://github.com/zirkelc/tin.so/commit/f84c71768efcf7dd4ed6fa05fc205dbc70df3952))
+
+
+### Bug Fixes
+
+* **web:** keep a solid title bar and a background opacity in a preset ([1284bf0](https://github.com/zirkelc/tin.so/commit/1284bf08a7ea40b3563601d55a75311e71ba71c2))
+* **web:** keep the workers.dev URLs out of search engines ([7b25807](https://github.com/zirkelc/tin.so/commit/7b25807611cfefc2329bc0ba88f6acfc717e9dad))
+
 ## [2.4.0](https://github.com/zirkelc/tin.so/compare/web-v2.3.0...web-v2.4.0) (2026-12-17)
 
 

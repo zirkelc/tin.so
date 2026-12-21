@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.0](https://github.com/zirkelc/tin.so/compare/core-v2.3.0...core-v2.4.0) (2026-12-21)
+
+
+### Features
+
+* keep every layer in a preset of the web editor ([f84c717](https://github.com/zirkelc/tin.so/commit/f84c71768efcf7dd4ed6fa05fc205dbc70df3952))
+
 ## [2.3.0](https://github.com/zirkelc/tin.so/compare/core-v2.2.1...core-v2.3.0) (2026-12-17)
 
 
