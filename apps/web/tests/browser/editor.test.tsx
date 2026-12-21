@@ -3779,6 +3779,38 @@ describe("presets", () => {
       .toEqual({ backgroundOpacity: 0.5, layers: [WINDOW] });
   });
 
+  test("should save a checked window with its code", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(SPEC);
+    await saveAsPreset("Window", ["Theme", "Background", "Window: Window 1"]);
+    await window.tin.setSpec({ layers: [WINDOW] });
+
+    // Act
+    await applyPreset("Window");
+
+    // Assert
+    await expect
+      .poll(() => window.tin.getSpec().layers)
+      .toEqual([WINDOW, { type: "window", panes: [{ code: "a" }], "x-preset": "Window" }]);
+  });
+
+  test("should save an image without its file as a layer", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec({ layers: [WINDOW, { type: "image", width: 40, height: 40 }] });
+    await saveAsPreset("Slot", ["Theme", "Image 1"]);
+    await window.tin.setSpec({ layers: [WINDOW] });
+
+    // Act
+    await applyPreset("Slot");
+
+    // Assert
+    await expect
+      .poll(() => window.tin.getSpec().layers)
+      .toEqual([WINDOW, { type: "image", width: 40, height: 40, "x-preset": "Slot" }]);
+  });
+
   test("should add a checked text of the preset only once when the preset applies again", async () => {
     // Arrange
     await mountApp();

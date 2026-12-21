@@ -2053,6 +2053,28 @@ describe("presets", () => {
     });
   });
 
+  test("should keep the texts and images of an input, but not its windows", async () => {
+    // Arrange
+    await writeFile(
+      join(cwd, "spec.json"),
+      JSON.stringify({
+        $schema: SPEC_SCHEMA_URL,
+        layers: [
+          { type: "window", panes: [{ code: "x" }] },
+          { type: "text", text: "@me" },
+        ],
+      }),
+    );
+
+    // Act
+    await savePreset(["brand", "spec.json", "--only", "layers"]);
+
+    // Assert
+    expect(JSON.parse(await readFile(join(presetDir("brand"), "preset.json"), "utf8"))).toEqual({
+      layers: [{ type: "text", text: "@me" }],
+    });
+  });
+
   test("should copy the pictures of a preset into its folder", async () => {
     // Arrange
     await mkdir(join(cwd, "specs"), { recursive: true });

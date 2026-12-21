@@ -17,7 +17,7 @@ import {
 } from "./spec-edits.ts";
 
 /** The name of a window in the list: its title, or the file names of its panes */
-function windowName(window: WindowInput, index: number): string {
+export function windowName(window: WindowInput, index: number): string {
   const titles = window.panes.flatMap((pane) => (pane.title ? [pane.title] : []));
   return window.title || titles.join(", ") || `Window ${index + 1}`;
 }

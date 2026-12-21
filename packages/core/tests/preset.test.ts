@@ -64,7 +64,7 @@ describe("pickPreset", () => {
     expect(preset).toEqual({ lineNumbers: true, window: { titleBar: false } });
   });
 
-  test("should take the texts and images without the mark of an earlier preset", () => {
+  test("should take all layers without the mark of an earlier preset", () => {
     // Arrange
     const spec = specWith({}, [
       { type: "text", text: "@me", position: "bottom", "x-preset": "old" },
@@ -77,8 +77,32 @@ describe("pickPreset", () => {
     // Assert
     expect(preset).toEqual({
       layers: [
+        WINDOW,
         { type: "text", text: "@me", position: "bottom" },
         { type: "image", src: LOGO },
+      ],
+    });
+  });
+
+  test("should take only the given layers, and the window style still of the first window", () => {
+    // Arrange
+    const spec = {
+      layers: [
+        { type: "window", titleBar: "solid", panes: [{ code: "a" }] },
+        { type: "window", title: "b.ts", panes: [{ code: "b" }] },
+        { type: "text", text: "@me" },
+      ],
+    } as SpecInput;
+
+    // Act
+    const preset = pickPreset({ spec, groups: ["window", "layers"], layers: [1, 2] });
+
+    // Assert
+    expect(preset).toEqual({
+      window: { titleBar: "solid" },
+      layers: [
+        { type: "window", title: "b.ts", panes: [{ code: "b" }] },
+        { type: "text", text: "@me" },
       ],
     });
   });
@@ -173,15 +197,26 @@ describe("presetGroups", () => {
 });
 
 describe("checkPreset", () => {
-  test("should reject a field that is not in a group, such as a window", () => {
+  test("should accept a window with its code as a layer", () => {
     // Arrange
     const input = { theme: "nord", layers: [WINDOW] };
+
+    // Act
+    const preset = checkPreset(input);
+
+    // Assert
+    expect(preset).toEqual(input);
+  });
+
+  test("should reject a layer that is not a window, a text or an image", () => {
+    // Arrange
+    const input = { layers: [{ type: "popover" }] };
 
     // Act
     const result = () => checkPreset(input);
 
     // Assert
-    expect(result).toThrow("layers.0: a preset holds only texts and images");
+    expect(result).toThrow("layers.0: a preset holds only windows, texts and images");
   });
 
   test("should reject an invalid value with the error of the spec", () => {

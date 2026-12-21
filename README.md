@@ -169,8 +169,8 @@ A popover points to a word in the code and looks like the hover card of an edito
 
 ### Presets
 
-- Save the settings of the image as a named preset with "Save as preset…" in the Presets menu of the toolbar. Select which settings the preset keeps: the theme, the mode (dark or light, apart from the theme, so that a preset can work in both modes), the background, the font, the spacing, the size, the window style with the line numbers, and each text and image (for example a handle or a logo). The dialog shows only the settings that the image has. The code and the windows never go into a preset.
-- Apply a preset from the same menu. Each group of settings that the preset holds replaces the same group in the image, and the other groups stay. The window style of the first window goes to all windows. The texts and images replace the texts and images that an earlier preset added, so the image never gets a second logo. Undo removes the whole preset in one step.
+- Save the settings of the image as a named preset with "Save as preset…" in the Presets menu of the toolbar. Select which settings the preset keeps: the theme, the mode (dark or light, apart from the theme, so that a preset can work in both modes), the background, the font, the spacing, the size, the window style with the line numbers, and each layer: a window with its code, a text or an image (for example a handle or a logo). The dialog shows only the settings that the image has, and all layers in the order of the layer list.
+- Apply a preset from the same menu. Each group of settings that the preset holds replaces the same group in the image, and the other groups stay. The window style of the first window goes to all windows. The layers of the preset are added to the image and replace the layers that an earlier preset added, so the image never gets a second logo. Undo removes the whole preset in one step.
 - Make a preset the default preset with its star: a new image starts with it. A link opens without it. The presets stay in the browser (IndexedDB), with their pictures. The CLI has its own presets: `tin preset save` can read an image that the editor exported.
 
 ### Export

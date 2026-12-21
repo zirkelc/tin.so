@@ -38,9 +38,9 @@ export const WINDOW_STYLE_FIELDS = ["frame", "titleBar", "tabs", "controls"] as 
 
 type WindowStyle = Partial<Pick<WindowLayer, (typeof WINDOW_STYLE_FIELDS)[number]>>;
 type WindowLayer = Extract<SpecInput["layers"][number], { type: "window" }>;
-type PresetLayer = TextInput | ImageInput;
+type PresetLayer = WindowLayer | TextInput | ImageInput;
 
-/** Image settings to apply to other images: a part of a spec, without the code and the windows */
+/** Image settings to apply to other images: a part of a spec, with the layers to add */
 export type Preset = Partial<
   Pick<SpecInput, (typeof GROUP_FIELDS)[Exclude<PresetGroup, "layers">][number]>
 > & {
@@ -48,7 +48,7 @@ export type Preset = Partial<
   layers?: Array<PresetLayer>;
 };
 
-/** The key that marks the texts and images that a preset added to a spec, with the preset name */
+/** The key that marks the layers that a preset added to a spec, with the preset name */
 export const PRESET_MARK = "x-preset";
 
 const isWindow = (layer: SpecInput["layers"][number]): layer is WindowLayer =>
@@ -70,14 +70,17 @@ function omit<OBJECT extends Record<string, unknown>>(object: OBJECT, keys: Read
 
 /**
  * The preset of the groups of a spec of the latest version. The window style comes from the first
- * window. The texts and images lose the mark of the preset that added them.
+ * window. The layers group takes the layers at the given indexes, or all layers, without the mark
+ * of the preset that added them.
  */
 export function pickPreset({
   spec,
   groups,
+  layers: indexes,
 }: {
   spec: SpecInput;
   groups: ReadonlyArray<PresetGroup>;
+  layers?: ReadonlyArray<number>;
 }): Preset {
   const preset: Record<string, unknown> = pick(
     spec,
@@ -93,7 +96,7 @@ export function pickPreset({
   }
   if (groups.includes("layers")) {
     const layers = spec.layers
-      .filter((layer): layer is PresetLayer => layer.type === "text" || layer.type === "image")
+      .filter((_layer, index) => indexes === undefined || indexes.includes(index))
       .map((layer) => omit(layer, [PRESET_MARK]));
     if (layers.length > 0) preset.layers = layers;
   }
@@ -111,9 +114,9 @@ export function presetGroups(preset: Preset): Array<PresetGroup> {
 
 /**
  * A spec of the latest version with a preset. The preset sets the fields of each group that it
- * holds and removes the other fields of these groups. Its window style goes to each window. Its
- * texts and images replace the texts and images that an earlier preset added, so that a second
- * apply adds no second logo. The other layers stay.
+ * holds and removes the other fields of these groups. Its window style goes to each window of the
+ * spec. Its layers replace the layers that an earlier preset added, so that a second apply adds no
+ * second logo. The other layers stay.
  */
 export function applyPreset({
   spec,
@@ -144,7 +147,8 @@ export function applyPreset({
 
 /**
  * Checks a preset from a file or from storage. A preset holds only the fields of the groups, a
- * window style and texts and images. Its values must be valid in a spec. Throws a SpecError.
+ * window style and windows, texts and images. Its values must be valid in a spec. Throws a
+ * SpecError.
  */
 export function checkPreset(input: unknown): Preset {
   if (typeof input !== "object" || input === null || Array.isArray(input))
@@ -153,7 +157,7 @@ export function checkPreset(input: unknown): Preset {
   const fields: ReadonlyArray<string> = Object.values(GROUP_FIELDS).flat();
   const issues = Object.keys(record)
     .filter((key) => !fields.includes(key) && !["$schema", "window", "layers"].includes(key))
-    .map((key) => `${key}: unknown field. A preset holds only image settings, texts and images`);
+    .map((key) => `${key}: unknown field. A preset holds only image settings and layers`);
   const window = record.window;
   if (window !== undefined) {
     const keys = typeof window === "object" && window !== null ? Object.keys(window) : [];
@@ -165,15 +169,15 @@ export function checkPreset(input: unknown): Preset {
   }
   const layers = record.layers;
   if (layers !== undefined && !Array.isArray(layers))
-    issues.push("layers: a list of texts and images");
+    issues.push("layers: a list of windows, texts and images");
   if (Array.isArray(layers))
     layers.forEach((layer, index) => {
       const type =
         typeof layer === "object" && layer !== null
           ? (layer as { type?: unknown }).type
           : undefined;
-      if (type !== "text" && type !== "image")
-        issues.push(`layers.${index}: a preset holds only texts and images`);
+      if (type !== "window" && type !== "text" && type !== "image")
+        issues.push(`layers.${index}: a preset holds only windows, texts and images`);
     });
   if (issues.length > 0) throw new SpecError(issues);
   const { $schema: _schema, ...preset } = record;

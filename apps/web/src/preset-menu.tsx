@@ -11,7 +11,8 @@ import {
 } from "@tin.so/core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ThemePalette } from "./editors.tsx";
-import { CloseIcon, PresetIcon, TextIcon, TrashIcon } from "./icons.tsx";
+import { CloseIcon, ImageIcon, PresetIcon, TextIcon, TrashIcon, WindowIcon } from "./icons.tsx";
+import { windowName } from "./layer-list.tsx";
 import { Dropdown } from "./menu.tsx";
 import {
   defaultPresetName,
@@ -30,7 +31,7 @@ const GROUP_NAMES: Record<PresetGroup, string> = {
   spacing: "Spacing",
   size: "Size",
   window: "Window style",
-  layers: "Texts and images",
+  layers: "Layers",
 };
 
 // The groups of settings in the save dialog, in this order
@@ -164,19 +165,28 @@ function SavePresetDialog(props: {
   const [checked, setChecked] = useState<Array<PresetGroup>>(
     CHECKED_GROUPS.filter((group) => groups.includes(group as (typeof groups)[number])),
   );
-  // The texts and images of the image, with their index in the layers. An image from a link
-  // without its file has no picture to keep.
-  let images = 0;
-  const layers = spec.layers.flatMap((layer, index) => {
-    if (layer.type === "text")
-      return [{ index, label: `Text: ${layer.text}`, name: layer.text, icon: <TextIcon /> }];
-    if (layer.type === "image" && layer.src) {
-      const label = `Image ${++images}`;
-      const icon = <img className="preset-thumb" src={layer.src} alt="" />;
-      return [{ index, label, name: label, icon }];
-    }
-    return [];
-  });
+  // All layers of the image, with their index in the spec and the names of the layer list, front
+  // layer first as in the layer list
+  const counts = { window: 0, image: 0 };
+  const layers = spec.layers
+    .map((layer, index) => {
+      if (layer.type === "window") {
+        const name = windowName(layer, counts.window++);
+        return { index, label: `Window: ${name}`, name, icon: <WindowIcon /> };
+      }
+      if (layer.type === "text") {
+        const name = layer.text.split("\n")[0] || "Text";
+        return { index, label: `Text: ${name}`, name, icon: <TextIcon /> };
+      }
+      const name = `Image ${++counts.image}`;
+      const icon = layer.src ? (
+        <img className="preset-thumb" src={layer.src} alt="" />
+      ) : (
+        <ImageIcon />
+      );
+      return { index, label: name, name, icon };
+    })
+    .reverse();
   const [checkedLayers, setCheckedLayers] = useState<Array<number>>([]);
 
   useEffect(() => {
@@ -189,13 +199,10 @@ function SavePresetDialog(props: {
   const empty = checked.length === 0 && checkedLayers.length === 0;
 
   const save = () => {
-    const kept = spec.layers.filter(
-      (layer, index) =>
-        (layer.type !== "text" && layer.type !== "image") || checkedLayers.includes(index),
-    );
     const preset = pickPreset({
-      spec: { ...spec, layers: kept },
+      spec,
       groups: checkedLayers.length > 0 ? [...checked, "layers"] : checked,
+      layers: checkedLayers,
     });
     props.onSave({ name: trimmed, preset });
   };
@@ -252,8 +259,8 @@ function SavePresetDialog(props: {
           </div>
         </section>
         {layers.length > 0 && (
-          <section className="preset-section" aria-label="Texts and images">
-            <span className="field-label">Texts and images</span>
+          <section className="preset-section" aria-label="Layers">
+            <span className="field-label">Layers</span>
             <div className="preset-list">
               {layers.map((layer) => (
                 <CheckRow
@@ -273,7 +280,7 @@ function SavePresetDialog(props: {
           </section>
         )}
         <footer className="preset-footer">
-          <span className="preset-note">The code and the windows stay out of a preset.</span>
+          <span className="preset-note">The checked layers are added when the preset applies.</span>
           <button type="button" className="secondary" onClick={props.onClose}>
             Cancel
           </button>
@@ -359,7 +366,7 @@ function PresetList(props: {
 
 /**
  * The Presets button of the toolbar. A preset applies as one change, which the undo takes back.
- * Its texts and images replace the texts and images of an earlier preset.
+ * Its layers replace the layers of an earlier preset.
  */
 export function PresetMenu(props: {
   spec: SpecInput;

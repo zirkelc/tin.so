@@ -129,7 +129,7 @@ tin preset show brand
 tin preset remove brand
 ```
 
-- A preset holds groups of settings: `theme`, `mode` (dark or light), `background` (background, opacity, background picture), `font`, `spacing` (padding, gap, direction), `size` (aspect ratio, width, height), `window` (frame, title bar, tabs, controls, line numbers) and `layers` (texts and images, such as a handle or a logo). It never holds the code or the windows.
+- A preset holds groups of settings: `theme`, `mode` (dark or light), `background` (background, opacity, background picture), `font`, `spacing` (padding, gap, direction), `size` (aspect ratio, width, height), `window` (frame, title bar, tabs, controls, line numbers) and `layers` (texts and images, such as a handle or a logo). `tin preset save` never keeps the windows of the input, which hold the code.
 - Without `--only`, a preset keeps each group that has a value. When a preset applies, it sets all fields of its groups, so a field of such a group that the preset does not have goes back to its default. The groups that it does not hold stay as they are.
 - The order is: the spec, then the preset, then the options. So a preset changes the settings of a spec or of an image that tin made. `--heading` and `--image` add a text or an image next to those of the preset.
 - The window style of a preset comes from the first window, and applies to each window of the image.

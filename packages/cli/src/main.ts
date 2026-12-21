@@ -1023,7 +1023,11 @@ async function savePreset(
         (group) =>
           (group !== "theme" && group !== "mode") || (isRecord(spec) && spec[group] !== undefined),
       );
-  const preset = pickPreset({ spec: spec as SpecInput, groups });
+  // A preset of the CLI keeps the texts and images, but not the windows, which hold the code
+  const layers = (spec as SpecInput).layers.flatMap((layer, index) =>
+    layer.type === "window" ? [] : [index],
+  );
+  const preset = pickPreset({ spec: spec as SpecInput, groups, layers });
   if (Object.keys(preset).length === 0)
     throw new UsageError(
       `The preset ${name} has no settings. Give options such as --theme or --background, or an input with settings for the groups ${groups.join(", ")}.`,
