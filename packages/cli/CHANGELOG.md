@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.5.0](https://github.com/zirkelc/tin.so/compare/cli-v2.4.0...cli-v2.5.0) (2026-12-22)
+
+
+### Features
+
+* place texts and images with a position and a margin, and give presets a JSON Schema ([cccc03c](https://github.com/zirkelc/tin.so/commit/cccc03c9d5df1cf467657d625ec58359ad79c0cf))
+
 ## [2.4.0](https://github.com/zirkelc/tin.so/compare/cli-v2.3.0...cli-v2.4.0) (2026-12-21)
 
 
