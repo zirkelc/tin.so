@@ -1,6 +1,6 @@
 import { PRESET_SCHEMA_URL } from "./json-schema.ts";
 import {
-  SpecError,
+  PresetError,
   validatePreset,
   type ImageInput,
   type SpecInput,
@@ -193,11 +193,11 @@ export function applyPreset({
 
 /**
  * Checks a preset from a file or from storage with the preset schema: the image fields of a spec,
- * a window style, and windows, texts and images. Throws a SpecError.
+ * a window style, and windows, texts and images. Throws a PresetError.
  */
 export function checkPreset(input: unknown): Preset {
   if (typeof input !== "object" || input === null || Array.isArray(input))
-    throw new SpecError(["(root): a preset is a JSON object"]);
+    throw new PresetError(["(root): a preset is a JSON object"]);
   validatePreset(input);
   return input as Preset;
 }

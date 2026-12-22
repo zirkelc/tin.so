@@ -116,6 +116,7 @@ export {
   parseSpec,
   POPOVER_PADDING,
   SPEC_LIMITS,
+  PresetError,
   SpecError,
   SpecSchema,
   type ImageSpec,

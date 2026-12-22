@@ -90,25 +90,25 @@ An invalid spec throws a `SpecError` that names each problem with its path, for 
 
 ## API
 
-| Function                                                                                | What it does                                                                               |
-| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `render(spec, options?)`                                                                | Renders a spec to PNG or SVG bytes, in Node (`@tin.so/core/node`)                          |
-| `parseSpec(input)`                                                                      | Checks a spec and fills in the defaults. Throws a `SpecError`                              |
-| `migrateSpec(input)`                                                                    | Checks a spec of an older version and gives it in the latest version. Throws a `SpecError` |
-| `layout(spec, options?)`                                                                | Highlights the code and places the windows, panes and popovers. Gives a `Scene`            |
-| `toSvg(scene, options?)`                                                                | Writes the SVG of a scene, with or without embedded fonts and metadata                     |
-| `initPng(load)`, `svgToPng(svg, fonts, options?)`                                       | Loads the resvg WebAssembly once, then rasterizes an SVG                                   |
-| `loadSceneFonts(scene, loadFont)`                                                       | Loads the font files that a scene uses                                                     |
-| `createLink(spec, appUrl?)`, `readLink(link)`                                           | Writes a spec into an editor link, and reads it back                                       |
-| `encodeSpec(spec)`, `decodeSpec(encoded)`                                               | The compressed spec of a link, without the URL                                             |
-| `readImageSpec(image)`                                                                  | Reads the spec from a PNG or SVG that has the metadata. Gives `undefined` for other images |
-| `specJsonSchema(version?)`, `SPEC_SCHEMA_URL`                                           | The JSON Schema of the spec (the latest version by default), and its URL                   |
-| `presetJsonSchema(version?)`, `PRESET_SCHEMA_URL`, `PresetSchema`, `checkPreset(input)` | The JSON Schema of a preset and its URL, the preset schema, and the check of a preset      |
-| `LATEST_SPEC_VERSION`, `SPEC_SCHEMAS`, `schemaVersion(spec)`, `stampSpecVersion(spec)`  | The spec versions, the schema of each version, and the version of a spec input             |
-| `LAYER_TYPES`                                                                           | The layer types: `window`, `text` and `image`                                              |
-| `THEME_IDS`, `CODE_FONT_IDS`, `LANGUAGE_IDS`, `ICON_IDS`                                | The ids that the spec accepts                                                              |
-| `BACKGROUNDS`, `isCssBackground`                                                        | The background presets of the editor, and the check of a CSS background                    |
-| `themeBackground(theme, mode)`                                                          | The background preset that a theme uses in a mode when the spec sets no background         |
+| Function                                                                                | What it does                                                                                                                                                                          |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `render(spec, options?)`                                                                | Renders a spec to PNG or SVG bytes, in Node (`@tin.so/core/node`)                                                                                                                     |
+| `parseSpec(input)`                                                                      | Checks a spec and fills in the defaults. Throws a `SpecError`                                                                                                                         |
+| `migrateSpec(input)`                                                                    | Checks a spec of an older version and gives it in the latest version. Throws a `SpecError`                                                                                            |
+| `layout(spec, options?)`                                                                | Highlights the code and places the windows, panes and popovers. Gives a `Scene`                                                                                                       |
+| `toSvg(scene, options?)`                                                                | Writes the SVG of a scene, with or without embedded fonts and metadata                                                                                                                |
+| `initPng(load)`, `svgToPng(svg, fonts, options?)`                                       | Loads the resvg WebAssembly once, then rasterizes an SVG                                                                                                                              |
+| `loadSceneFonts(scene, loadFont)`                                                       | Loads the font files that a scene uses                                                                                                                                                |
+| `createLink(spec, appUrl?)`, `readLink(link)`                                           | Writes a spec into an editor link, and reads it back                                                                                                                                  |
+| `encodeSpec(spec)`, `decodeSpec(encoded)`                                               | The compressed spec of a link, without the URL                                                                                                                                        |
+| `readImageSpec(image)`                                                                  | Reads the spec from a PNG or SVG that has the metadata. Gives `undefined` for other images                                                                                            |
+| `specJsonSchema(version?)`, `SPEC_SCHEMA_URL`                                           | The JSON Schema of the spec (the latest version by default), and its URL                                                                                                              |
+| `presetJsonSchema(version?)`, `PRESET_SCHEMA_URL`, `PresetSchema`, `checkPreset(input)` | The JSON Schema of a preset and its URL, the preset schema, and the check of a preset. `checkPreset` throws a `PresetError`, a `SpecError` whose message starts with "Invalid preset" |
+| `LATEST_SPEC_VERSION`, `SPEC_SCHEMAS`, `schemaVersion(spec)`, `stampSpecVersion(spec)`  | The spec versions, the schema of each version, and the version of a spec input                                                                                                        |
+| `LAYER_TYPES`                                                                           | The layer types: `window`, `text` and `image`                                                                                                                                         |
+| `THEME_IDS`, `CODE_FONT_IDS`, `LANGUAGE_IDS`, `ICON_IDS`                                | The ids that the spec accepts                                                                                                                                                         |
+| `BACKGROUNDS`, `isCssBackground`                                                        | The background presets of the editor, and the check of a CSS background                                                                                                               |
+| `themeBackground(theme, mode)`                                                          | The background preset that a theme uses in a mode when the spec sets no background                                                                                                    |
 
 ### In the browser
 

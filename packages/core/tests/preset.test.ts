@@ -388,6 +388,17 @@ describe("checkPreset", () => {
     expect(result).toThrow("$schema: This preset has version 4");
   });
 
+  test("should name the preset in the error message", () => {
+    // Arrange
+    const input = { theme: "nord", padding: -1 };
+
+    // Act
+    const result = () => checkPreset(input);
+
+    // Assert
+    expect(result).toThrow(/^Invalid preset:\n {2}- padding/);
+  });
+
   test("should reject an invalid value with the error of the spec", () => {
     // Arrange
     const input = { theme: "nord", padding: -1 };

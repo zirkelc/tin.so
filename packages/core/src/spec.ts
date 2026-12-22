@@ -873,15 +873,16 @@ export const PRESET_SCHEMAS: Record<number, v.GenericSchema> = { 3: PresetV3Sche
 
 /**
  * Validates a preset with the schema of the latest version, after it removes the keys of other
- * tools. Throws a SpecError that lists every issue.
+ * tools. Throws a PresetError that lists every issue.
  */
 export function validatePreset(input: unknown): void {
   const version = presetSchemaVersion(input);
   if (version !== undefined && version !== LATEST_SPEC_VERSION)
-    throw new SpecError([
+    throw new PresetError([
       `$schema: This preset has version ${version}, but this tin.so reads presets of version ${LATEST_SPEC_VERSION}. ${version > LATEST_SPEC_VERSION ? "Update tin.so." : "Change the preset into the fields of the latest version."}`,
     ]);
-  validate(PresetSchema, withCurrentTheme(withoutExtensions(input)));
+  const result = v.safeParse(PresetSchema, withCurrentTheme(withoutExtensions(input)));
+  if (!result.success) throw new PresetError(result.issues.map(formatIssue));
 }
 
 // The path of a preset schema URL ends with the version, such as /schema/preset/v3.json
@@ -931,13 +932,27 @@ export type LayerPosition = (typeof LAYER_POSITIONS)[number];
 export type MarginInput = NonNullable<TextInput["margin"]>;
 export type BackgroundSpec = Spec["background"];
 
+// The message of an error with issues: a heading and one issue per line
+function issuesMessage(heading: string, issues: Array<string>): string {
+  return `${heading}\n${issues.map((issue) => `  - ${issue}`).join("\n")}`;
+}
+
 export class SpecError extends Error {
   readonly issues: Array<string>;
 
   constructor(issues: Array<string>) {
-    super(`Invalid spec:\n${issues.map((issue) => `  - ${issue}`).join("\n")}`);
+    super(issuesMessage("Invalid spec:", issues));
     this.name = "SpecError";
     this.issues = issues;
+  }
+}
+
+/** A SpecError of a preset, whose message names the preset and not a spec */
+export class PresetError extends SpecError {
+  constructor(issues: Array<string>) {
+    super(issues);
+    this.name = "PresetError";
+    this.message = issuesMessage("Invalid preset:", issues);
   }
 }
 
