@@ -30,6 +30,7 @@ export {
   applyPreset,
   checkPreset,
   pickPreset,
+  presetPart,
   type Preset,
   PRESET_GROUPS,
   PRESET_MARK,
@@ -37,7 +38,16 @@ export {
   presetGroups,
   WINDOW_STYLE_FIELDS,
 } from "./preset.ts";
-export { isSpecSchemaUrl, SPEC_SCHEMA_URL, specJsonSchema, specSchemaUrl } from "./json-schema.ts";
+export {
+  isSpecSchemaUrl,
+  PRESET_SCHEMA_URL,
+  PRESET_SCHEMA_VERSIONS,
+  presetJsonSchema,
+  presetSchemaUrl,
+  SPEC_SCHEMA_URL,
+  specJsonSchema,
+  specSchemaUrl,
+} from "./json-schema.ts";
 export {
   createLink,
   type DecodeOptions,
@@ -90,12 +100,7 @@ export {
   SOFTWARE,
   SVG_NAMESPACE,
 } from "./metadata.ts";
-export {
-  EXTENSION_PREFIX,
-  implicitSpecVersion,
-  schemaVersion,
-  stampSpecVersion,
-} from "./migrate.ts";
+export { EXTENSION_PREFIX, schemaVersion, stampSpecVersion } from "./migrate.ts";
 export { initPng, loadSceneFonts, sceneFontFiles, svgToPng, type PngOptions } from "./png.ts";
 export {
   expandLineRanges,
@@ -103,6 +108,8 @@ export {
   LATEST_SPEC_VERSION,
   LAYER_TYPES,
   migrateSpec,
+  PRESET_SCHEMAS,
+  PresetSchema,
   SPEC_SCHEMAS,
   ANNOTATION_TYPES,
   MARK_STYLES,
@@ -112,11 +119,15 @@ export {
   SpecError,
   SpecSchema,
   type ImageSpec,
+  type BackgroundSpec,
+  DEFAULT_LAYER_MARGIN,
+  DEFAULT_LAYER_POSITION,
   LAYER_POSITIONS,
   type LayerPosition,
+  MARGIN_SIDES,
+  type MarginInput,
   TEXT_ALIGNS,
   TEXT_LINE_HEIGHT,
-  TEXT_POSITIONS,
   TEXT_WEIGHTS,
   type TextSpec,
   type HighlightEntry,

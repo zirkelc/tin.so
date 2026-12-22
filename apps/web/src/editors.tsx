@@ -41,6 +41,7 @@ import {
   type WindowInput,
   windowsOf,
   withAspectRatio,
+  withBackground,
   withLanguage,
 } from "./spec-edits.ts";
 import { DEFAULT_SPEC } from "./state.ts";
@@ -64,10 +65,9 @@ export function ThemePalette(props: { theme: Theme; mode: Mode }) {
   );
 }
 
-// A new theme brings its own background. The opacity of the background stays.
+// A chosen background stays with a new theme. Without one, the image shows the background of the new theme.
 function withTheme(spec: SpecInput, theme: string): SpecInput {
-  const { background: _background, ...rest } = spec;
-  return { ...rest, theme };
+  return { ...spec, theme };
 }
 
 // The themes of code editors, each with a small window on its own background in the mode
@@ -174,23 +174,14 @@ export function Settings(props: {
         }}
       />
       <BackgroundPicker
-        value={spec.background}
-        opacity={spec.backgroundOpacity ?? 1}
+        value={spec.background?.color}
+        opacity={spec.background?.opacity ?? 1}
         theme={theme}
         mode={spec.mode ?? "dark"}
-        onChange={(background) => {
-          const { background: _background, ...rest } = spec;
-          onChange(background === undefined ? rest : { ...rest, background });
-        }}
-        onOpacityChange={(opacity) => {
-          const { backgroundOpacity: _opacity, ...rest } = spec;
-          onChange(opacity === 1 ? rest : { ...rest, backgroundOpacity: opacity });
-        }}
-        image={spec.backgroundImage}
-        onImageChange={(image) => {
-          const { backgroundImage: _image, ...rest } = spec;
-          onChange(image === undefined ? rest : { ...rest, backgroundImage: image });
-        }}
+        onChange={(color) => onChange(withBackground(spec, { color }))}
+        onOpacityChange={(opacity) => onChange(withBackground(spec, { opacity }))}
+        image={spec.background?.image}
+        onImageChange={(image) => onChange(withBackground(spec, { image }))}
         onError={props.onError}
       />
       <div className="grid">

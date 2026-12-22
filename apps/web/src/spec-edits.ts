@@ -1,15 +1,19 @@
 import {
+  type BackgroundSpec,
   cellCount,
+  DEFAULT_LAYER_POSITION,
   getSansFont,
   measureText,
   highlightColors,
   MARK_STYLES,
   type ImageInput,
   inferLanguage,
+  LATEST_SPEC_VERSION,
   type LayerInput,
   migrateSpec,
   minWindowWidth,
   normalizeCode,
+  PRESET_MARK,
   resolveLanguage,
   SPEC_LIMITS,
   type SpecInput,
@@ -18,6 +22,24 @@ import {
 } from "@tin.so/core";
 
 export type { ImageInput, TextInput, WindowInput };
+
+/**
+ * Changes fields of the background. A field with the value undefined goes away, and so does an
+ * opacity of 1, the default. A new picture is no longer the picture of a preset, so it loses the
+ * mark of the preset. A background without fields goes away.
+ */
+export function withBackground(spec: SpecInput, change: Partial<BackgroundSpec>): SpecInput {
+  const { background: current, ...rest } = spec;
+  const marked = current as (BackgroundSpec & { [PRESET_MARK]?: string }) | undefined;
+  const merged: Record<string, unknown> = { ...marked, ...change };
+  if ("image" in change && change.image !== marked?.image) delete merged[PRESET_MARK];
+  const background = Object.fromEntries(
+    Object.entries(merged).filter(
+      ([key, value]) => value !== undefined && !(key === "opacity" && value === 1),
+    ),
+  );
+  return Object.keys(background).length === 0 ? rest : { ...rest, background };
+}
 
 /** The kind of a layer: a window, a text or an image */
 export type LayerKind = LayerInput["type"];
@@ -473,29 +495,23 @@ export type AnyLayerRef = { kind: LayerKind; index: number };
 
 type PlacedInput = TextInput | ImageInput;
 
-/** True when the layer has no place of its own, so that it is above or below the windows */
-function isInFlow(layer: { position?: string; x?: number; y?: number }, defaultPosition: string) {
-  const position = layer.position ?? defaultPosition;
-  return (
-    layer.x === undefined && layer.y === undefined && (position === "top" || position === "bottom")
-  );
+/**
+ * The alignment of the lines of a text: its own, else the side of its position, such as left for
+ * top-left. A text at a free place is centered.
+ */
+export function textAlign(text: TextInput): "left" | "center" | "right" {
+  if (text.align) return text.align;
+  if (text.x !== undefined) return "center";
+  return (text.position ?? DEFAULT_LAYER_POSITION).split("-")[1] as "left" | "center" | "right";
 }
 
-// The positions of the spec schema for a layer without one
-const DEFAULT_POSITION = { text: "top", image: "top" } as const;
-
-/** Gives each text and image above or below the windows its place in the image, so that it stays there */
-function positionLayers(spec: SpecInput, scene: SceneSize): SpecInput {
-  let result = spec;
-  for (const kind of ["text", "image"] as const) {
-    const boxes = kind === "text" ? scene.texts : scene.images;
-    result = mapLayers(result, kind, (layer, index) => {
-      const box = boxes?.[index];
-      if (!box || !isInFlow(layer, DEFAULT_POSITION[kind])) return layer;
-      return { ...layer, x: Math.round(box.x), y: Math.round(box.y) };
-    });
-  }
-  return result;
+/**
+ * A text or an image at a free place. The place takes the place of a position at the image edge,
+ * because a spec refuses a layer with both.
+ */
+function atPlace<LAYER extends PlacedInput>(layer: LAYER, place: { x: number; y: number }): LAYER {
+  const { position: _position, ...rest } = layer;
+  return { ...rest, x: Math.round(place.x), y: Math.round(place.y) } as LAYER;
 }
 
 /** Changes a text or an image, or removes it when the change gives undefined */
@@ -517,7 +533,7 @@ export function imageToBackground(spec: SpecInput, index: number): SpecInput {
   const image = layersOf(spec, "image")[index];
   if (!image?.src) return spec;
   const without = updateLayer(spec, { kind: "image", index }, () => undefined);
-  return { ...without, backgroundImage: image.src };
+  return withBackground(without, { image: image.src });
 }
 
 /** Changes a text, or removes it when the change gives undefined */
@@ -540,14 +556,8 @@ export function moveLayerTo(
   ref: LayerRef,
   place: { x: number; y: number },
 ): SpecInput {
-  const base = isPositioned(spec)
-    ? keepImageSize(positionLayers(spec, scene), scene)
-    : positionWindows(spec, scene);
-  return updateLayer<PlacedInput>(base, ref, (layer) => ({
-    ...layer,
-    x: Math.round(place.x),
-    y: Math.round(place.y),
-  }));
+  const base = isPositioned(spec) ? keepImageSize(spec, scene) : positionWindows(spec, scene);
+  return updateLayer<PlacedInput>(base, ref, (layer) => atPlace(layer, place));
 }
 
 export function moveText(
@@ -568,11 +578,10 @@ export function duplicateLayer(
   const layer = layerAt(spec, ref);
   const box = (ref.kind === "text" ? scene.texts : scene.images)?.[ref.index];
   if (!layer || !box) return { spec, index: ref.index };
-  const placed = {
-    ...layer,
-    x: Math.round(box.x + DUPLICATE_OFFSET),
-    y: Math.round(box.y + DUPLICATE_OFFSET),
-  };
+  const placed = atPlace(layer as PlacedInput, {
+    x: box.x + DUPLICATE_OFFSET,
+    y: box.y + DUPLICATE_OFFSET,
+  });
   const added = addLayers(spec, [placed]);
   return { spec: added.spec, index: added.refs[0]!.index };
 }
@@ -616,7 +625,15 @@ export function replaceImage(
 ): SpecInput {
   const box = scene.images?.[index];
   return updateLayer<ImageInput>(spec, { kind: "image", index }, (old) => {
-    const { width, height, ...rest } = old;
+    // A new picture is no longer the picture of a preset
+    const {
+      width,
+      height,
+      [PRESET_MARK]: _preset,
+      ...rest
+    } = old as ImageInput & {
+      [PRESET_MARK]?: string;
+    };
     if (width !== undefined) return { ...rest, src, width };
     const shown = height ?? (box?.height === undefined ? undefined : Math.round(box.height));
     return { ...rest, src, ...(shown !== undefined && { height: shown }) };
@@ -746,7 +763,7 @@ export function canFitWindow(spec: SpecInput, box: FitBox, windowIndex: number):
  * that the layout made larger than its code keeps that size.
  */
 export function positionWindows(spec: SpecInput, scene: SceneSize): SpecInput {
-  return mapLayers(keepImageSize(positionLayers(spec, scene), scene), "window", (window, index) => {
+  return mapLayers(keepImageSize(spec, scene), "window", (window, index) => {
     const box = scene.windows[index]!;
     return {
       ...window,
@@ -1526,13 +1543,16 @@ export type CopiedItems = { layers: Array<LayerInput> };
  */
 export function copyItems(spec: SpecInput, refs: ReadonlyArray<AnyLayerRef>): string {
   const chosen = new Set(refs.map((ref) => layerAt(spec, ref)));
-  const copied: CopiedItems = { layers: spec.layers.filter((layer) => chosen.has(layer)) };
+  const copied = {
+    v: LATEST_SPEC_VERSION,
+    layers: spec.layers.filter((layer) => chosen.has(layer)),
+  };
   return JSON.stringify(copied, null, 2);
 }
 
 /**
  * The windows, texts and images in a text from the clipboard, or undefined for other text. The
- * text of an older editor has the lists of version 1 of the spec, and its items change into layers.
+ * items of an older spec version change into the latest version.
  */
 export function readCopiedItems(text: string): CopiedItems | undefined {
   let value: unknown;
@@ -1542,14 +1562,11 @@ export function readCopiedItems(text: string): CopiedItems | undefined {
     return undefined;
   }
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
-  const { layers, windows, texts, images } = value as Record<string, unknown>;
+  const { v, layers } = value as Record<string, unknown>;
   // The schema checks the items, and the other fields of the copied spec do not matter
   let copied: SpecInput;
   try {
-    copied =
-      layers !== undefined
-        ? migrateSpec({ v: 2, layers })
-        : migrateSpec({ v: 1, windows: windows ?? [], texts, images });
+    copied = migrateSpec({ v, layers });
   } catch {
     return undefined;
   }
@@ -1594,18 +1611,15 @@ function placeItems(
   scene: SceneSize,
   places: Array<{ ref: AnyLayerRef; x: number; y: number }>,
 ): SpecInput {
-  let result = isPositioned(spec)
-    ? keepImageSize(positionLayers(spec, scene), scene)
-    : positionWindows(spec, scene);
+  let result = isPositioned(spec) ? keepImageSize(spec, scene) : positionWindows(spec, scene);
   for (const { ref, x, y } of places) {
     const place = { x: Math.round(x), y: Math.round(y) };
     result =
       ref.kind === "window"
         ? updateWindow(result, ref.index, (window) => ({ ...window, ...place }))
-        : updateLayer<PlacedInput>(result, { kind: ref.kind, index: ref.index }, (layer) => ({
-            ...layer,
-            ...place,
-          }));
+        : updateLayer<PlacedInput>(result, { kind: ref.kind, index: ref.index }, (layer) =>
+            atPlace(layer, place),
+          );
   }
   return result;
 }

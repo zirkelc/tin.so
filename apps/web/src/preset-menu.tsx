@@ -3,8 +3,10 @@ import {
   CODE_FONTS,
   DEFAULT_THEME,
   pickPreset,
+  type Preset,
   type PresetGroup,
   presetGroups,
+  presetPart,
   resolveMode,
   type SpecInput,
   THEMES,
@@ -70,24 +72,19 @@ function groupValue(spec: SpecInput, group: PresetGroup): ReactNode {
     case "mode":
       return mode === "dark" ? "Dark" : "Light";
     case "background": {
-      const opacity = spec.backgroundOpacity;
+      const { color, image, opacity } = spec.background ?? {};
       if (opacity === 0) return "Transparent";
       const percent = opacity !== undefined && opacity < 1 && `${Math.round(opacity * 100)} %`;
       let swatch: ReactNode;
       let name: string | undefined;
-      if (spec.backgroundImage) {
-        swatch = (
-          <span
-            className="preset-swatch"
-            style={{ backgroundImage: `url("${spec.backgroundImage}")` }}
-          />
-        );
+      if (image) {
+        swatch = <span className="preset-swatch" style={{ backgroundImage: `url("${image}")` }} />;
         name = "Picture";
-      } else if (spec.background?.startsWith("ambient-")) name = "Ambient";
-      else if (spec.background && isCssBackground(spec.background)) {
-        swatch = <span className="preset-swatch" style={{ background: spec.background }} />;
-        name = spec.background.startsWith("#") ? spec.background : "Gradient";
-      } else name = spec.background ?? (percent ? "Theme" : undefined);
+      } else if (color?.startsWith("ambient-")) name = "Ambient";
+      else if (color && isCssBackground(color)) {
+        swatch = <span className="preset-swatch" style={{ background: color }} />;
+        name = color.startsWith("#") ? color : "Gradient";
+      } else name = color ?? (percent ? "Theme" : undefined);
       if (name === undefined) return undefined;
       return (
         <>
@@ -118,6 +115,7 @@ function groupValue(spec: SpecInput, group: PresetGroup): ReactNode {
         window?.titleBar === "solid" && "Solid title bar",
         window?.tabs && "Tabs",
         window?.controls === "color" && "Color controls",
+        window?.background && `Color ${window.background}`,
         spec.lineNumbers && "Line numbers",
       ].filter(Boolean);
       return parts.length > 0 ? parts.join(", ") : undefined;
@@ -127,7 +125,66 @@ function groupValue(spec: SpecInput, group: PresetGroup): ReactNode {
   }
 }
 
-// A row of the save dialog: a checkbox, a name and a value at the right
+type LayerRow = { index: number; label: string; name: string; icon: ReactNode };
+
+// The layers with their index in the list and the names of the layer list, front layer first as
+// in the layer list
+function layerRows(layers: SpecInput["layers"] | NonNullable<Preset["layers"]>): Array<LayerRow> {
+  const counts = { window: 0, image: 0 };
+  return layers
+    .map((layer, index) => {
+      if (layer.type === "window") {
+        const name = windowName(layer, counts.window++);
+        return { index, label: `Window: ${name}`, name, icon: <WindowIcon /> };
+      }
+      if (layer.type === "text") {
+        const name = layer.text.split("\n")[0] || "Text";
+        return { index, label: `Text: ${name}`, name, icon: <TextIcon /> };
+      }
+      const name = `Image ${++counts.image}`;
+      const icon = layer.src ? (
+        <img className="preset-thumb" src={layer.src} alt="" />
+      ) : (
+        <ImageIcon />
+      );
+      return { index, label: name, name, icon };
+    })
+    .reverse();
+}
+
+// The checkboxes of the layers, each with its icon and name
+function LayerChecks(props: {
+  layers: Array<LayerRow>;
+  checked: Array<number>;
+  onToggle: (index: number) => void;
+}) {
+  return (
+    <section className="preset-section" aria-label="Layers">
+      <span className="field-label">Layers</span>
+      <div className="preset-list">
+        {props.layers.map((layer) => (
+          <CheckRow
+            key={layer.index}
+            label={layer.label}
+            name={
+              <>
+                <span className="preset-layer-icon">{layer.icon}</span>
+                <span className="preset-layer-name">{layer.name}</span>
+              </>
+            }
+            checked={props.checked.includes(layer.index)}
+            onChange={() => props.onToggle(layer.index)}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+const toggle = <VALUE,>(list: Array<VALUE>, value: VALUE) =>
+  list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
+
+// A row of a preset dialog: a checkbox, a name and a value at the right
 function CheckRow(props: {
   label: string;
   name: ReactNode;
@@ -165,36 +222,13 @@ function SavePresetDialog(props: {
   const [checked, setChecked] = useState<Array<PresetGroup>>(
     CHECKED_GROUPS.filter((group) => groups.includes(group as (typeof groups)[number])),
   );
-  // All layers of the image, with their index in the spec and the names of the layer list, front
-  // layer first as in the layer list
-  const counts = { window: 0, image: 0 };
-  const layers = spec.layers
-    .map((layer, index) => {
-      if (layer.type === "window") {
-        const name = windowName(layer, counts.window++);
-        return { index, label: `Window: ${name}`, name, icon: <WindowIcon /> };
-      }
-      if (layer.type === "text") {
-        const name = layer.text.split("\n")[0] || "Text";
-        return { index, label: `Text: ${name}`, name, icon: <TextIcon /> };
-      }
-      const name = `Image ${++counts.image}`;
-      const icon = layer.src ? (
-        <img className="preset-thumb" src={layer.src} alt="" />
-      ) : (
-        <ImageIcon />
-      );
-      return { index, label: name, name, icon };
-    })
-    .reverse();
+  const layers = layerRows(spec.layers);
   const [checkedLayers, setCheckedLayers] = useState<Array<number>>([]);
 
   useEffect(() => {
     if (ref.current && !ref.current.open) ref.current.showModal();
   }, []);
 
-  const toggle = <VALUE,>(list: Array<VALUE>, value: VALUE) =>
-    list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
   const trimmed = name.trim();
   const empty = checked.length === 0 && checkedLayers.length === 0;
 
@@ -259,25 +293,11 @@ function SavePresetDialog(props: {
           </div>
         </section>
         {layers.length > 0 && (
-          <section className="preset-section" aria-label="Layers">
-            <span className="field-label">Layers</span>
-            <div className="preset-list">
-              {layers.map((layer) => (
-                <CheckRow
-                  key={layer.index}
-                  label={layer.label}
-                  name={
-                    <>
-                      <span className="preset-layer-icon">{layer.icon}</span>
-                      <span className="preset-layer-name">{layer.name}</span>
-                    </>
-                  }
-                  checked={checkedLayers.includes(layer.index)}
-                  onChange={() => setCheckedLayers(toggle(checkedLayers, layer.index))}
-                />
-              ))}
-            </div>
-          </section>
+          <LayerChecks
+            layers={layers}
+            checked={checkedLayers}
+            onToggle={(index) => setCheckedLayers(toggle(checkedLayers, index))}
+          />
         )}
         <footer className="preset-footer">
           <span className="preset-note">The checked layers are added when the preset applies.</span>
@@ -286,6 +306,101 @@ function SavePresetDialog(props: {
           </button>
           <button type="submit" disabled={!trimmed || empty}>
             Save preset
+          </button>
+        </footer>
+      </form>
+    </dialog>
+  );
+}
+
+// A spec with one empty window, to show the values of a preset in its dialog
+const EMPTY_SPEC: SpecInput = { layers: [{ type: "window", panes: [{ code: "" }] }] };
+
+/** The settings and the layers of a preset, all checked, to apply all of them or a part */
+function ApplyPresetDialog(props: {
+  stored: StoredPreset;
+  onApply: (preset: Preset) => void;
+  onClose: () => void;
+}) {
+  const { stored } = props;
+  const ref = useRef<HTMLDialogElement>(null);
+  const groups = presetGroups(stored.preset).filter((group) => group !== "layers");
+  const shown = applyPreset({ spec: EMPTY_SPEC, preset: stored.preset, name: stored.name });
+  const layers = layerRows(stored.preset.layers ?? []);
+  const [checked, setChecked] = useState<Array<PresetGroup>>(groups);
+  const [checkedLayers, setCheckedLayers] = useState(layers.map((layer) => layer.index));
+
+  useEffect(() => {
+    if (ref.current && !ref.current.open) ref.current.showModal();
+  }, []);
+
+  const empty = checked.length === 0 && checkedLayers.length === 0;
+  const title = `Apply ${stored.name}`;
+
+  return (
+    <dialog
+      ref={ref}
+      className="preset-dialog"
+      aria-label={title}
+      onClose={props.onClose}
+      onClick={(event) => event.target === event.currentTarget && props.onClose()}
+    >
+      <form
+        method="dialog"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (empty) return;
+          props.onApply(
+            presetPart({
+              preset: stored.preset,
+              groups: [...checked, "layers"],
+              layers: checkedLayers,
+            }),
+          );
+        }}
+      >
+        <header className="preset-dialog-header">
+          <div>
+            <h2>{title}</h2>
+            <p>Uncheck what this image keeps.</p>
+          </div>
+          <button type="button" className="tool" aria-label="Close" onClick={props.onClose}>
+            <CloseIcon />
+          </button>
+        </header>
+        {groups.length > 0 && (
+          <section className="preset-section" aria-label="Settings">
+            <span className="field-label">Settings</span>
+            <div className="preset-list">
+              {groups.map((group) => (
+                <CheckRow
+                  key={group}
+                  label={GROUP_NAMES[group]}
+                  name={GROUP_NAMES[group]}
+                  value={groupValue(shown, group)}
+                  checked={checked.includes(group)}
+                  onChange={() => setChecked(toggle(checked, group))}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+        {layers.length > 0 && (
+          <LayerChecks
+            layers={layers}
+            checked={checkedLayers}
+            onToggle={(index) => setCheckedLayers(toggle(checkedLayers, index))}
+          />
+        )}
+        <footer className="preset-footer">
+          <span className="preset-note">
+            The checked layers replace the layers of an earlier preset.
+          </span>
+          <button type="button" className="secondary" onClick={props.onClose}>
+            Cancel
+          </button>
+          <button type="submit" disabled={empty}>
+            Apply
           </button>
         </footer>
       </form>
@@ -377,6 +492,7 @@ export function PresetMenu(props: {
   const [presets, setPresets] = useState<Array<StoredPreset>>();
   const [defaultName, setDefaultName] = useState(defaultPresetName);
   const [saving, setSaving] = useState(false);
+  const [applying, setApplying] = useState<StoredPreset>();
 
   const reload = () =>
     listPresets().then(setPresets, () => {
@@ -403,7 +519,7 @@ export function PresetMenu(props: {
             defaultName={defaultName}
             onApply={(stored) => {
               close();
-              onChange(applyPreset({ spec, preset: stored.preset, name: stored.name }));
+              setApplying(stored);
             }}
             onDefault={(name) => {
               const next = name === defaultName ? undefined : name;
@@ -426,6 +542,16 @@ export function PresetMenu(props: {
           />
         )}
       </Dropdown>
+      {applying && (
+        <ApplyPresetDialog
+          stored={applying}
+          onClose={() => setApplying(undefined)}
+          onApply={(preset) => {
+            setApplying(undefined);
+            onChange(applyPreset({ spec, preset, name: applying.name }));
+          }}
+        />
+      )}
       {saving && (
         <SavePresetDialog
           spec={spec}

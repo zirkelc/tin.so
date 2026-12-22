@@ -1,8 +1,6 @@
 ---
 name: tin
-description: Make images of code (code screenshots) with the tin.so CLI, locally and without a browser. Use it whenever the user wants a picture of code to share or show, such as a code image, a code screenshot, a snippet image for X, LinkedIn, a blog post, docs or slides, a "carbon" style image, or several files side by side in one image, even if they do not name a tool. It covers quick snapshots of piped code or files, and composed images with several windows or panes, popovers that point to a word (for example a type), line highlights, text colors and highlighter fills, tabs with file icons, editor themes such as GitHub, Dracula, Nord and Catppuccin, gradient backgrounds, and social media sizes. Saves a PNG or SVG (or copies it to the clipboard) and returns a link that opens the image in the tin.so web editor.
-user-invocable: true
-argument-hint: "[files, or what the image shows]"
+description: Makes images of code and terminal output (code screenshots) with the tin.so CLI, on the local machine and without a browser. Use it when the user wants a picture of code to share or show, also when the user names no tool. Examples are a code image or screenshot, a snippet image for X, LinkedIn, a blog post, docs or slides, a "carbon" style image, an image of a diff or of colored terminal output, and several files side by side. Also use it to save or apply tin presets, such as a brand style with a theme, a background, a logo or a handle. It adds popovers on a word, line highlights, text colors, tabs, editor themes, gradient backgrounds and social media sizes. It saves a PNG or SVG, or copies the PNG to the clipboard.
 ---
 
 # Code images with tin.so
@@ -11,7 +9,7 @@ The `tin` CLI renders images of code on the local machine. It needs no browser a
 
 Run it as `npx -y tin.so <files>` (Node 22.18 or later). If `tin` is already installed, `tin <files>` is the same. Below, `tin` means either form.
 
-Rendering is the default command: `tin main.ts` is the same as `tin render main.ts`. The other commands are `link`, `themes`, `languages`, `fonts`, `schema`, `skill` and `help`. A file with the name of a command needs a path, such as `./themes`.
+Rendering is the default command: `tin main.ts` is the same as `tin render main.ts`. The other commands are `link`, `preset`, `themes`, `languages`, `fonts`, `schema`, `skill` and `help`. A file with the name of a command needs a path, such as `./themes`.
 
 ## Choose the path
 
@@ -43,6 +41,29 @@ git show HEAD:src/app.py | tin --title app.py -o app.png
 
 Text on stdin and in a `.json` file is plain code, also JSON such as a `package.json`. Only a spec with the tin `"$schema"` is read as a spec (see [Composed image](#composed-image)). `--code 'x = 1'` gives a short snippet as text, without stdin.
 
+### Files
+
+Give files directly to show them. Each file becomes a pane in one window, side by side. `--windows` puts each file in its own window, below each other. `--direction row` puts the windows side by side.
+
+```bash
+tin main.ts plans.toml --tabs --no-title-bar -o plans.png
+tin worker.ts main.ts --windows --theme tokyo-night -o worker.png
+```
+
+To show a part of a long file, pipe its lines and give the file name: `sed -n '10,30p' src/app.ts | tin --title app.ts -o app.png`.
+
+### Options
+
+- `--theme <id>`: the editor theme. `tin themes` lists the themes.
+- `--mode light`: the light mode of the theme.
+- `--line-numbers`, `--tabs`, `--no-title-bar` and `--controls color` (red, yellow and green window dots).
+- `--padding 32`: the space around the windows, in px.
+- `--background <value>`: a hex color, `#from,#to` for a gradient, a CSS gradient such as `"linear-gradient(135deg, #2e1065, #a78bfa)"`, or `transparent`. `ambient-theme`, `ambient-code`, `ambient-blur`, `ambient-halo`, `ambient-spotlight` and `ambient-stage` make a background from the colors of the theme or the code. `--background-opacity 0.5` makes the background partly transparent.
+- `--aspect-ratio 16:9`: for X and YouTube. Use `1.91:1` for LinkedIn and Open Graph. Other values are `1:1`, `4:5` and `9:16`.
+- `--window-background "#1f1e1d"`: the color of the windows.
+
+`tin --help` lists all options. An unknown or misspelled option is an error that names the nearest option.
+
 ### Terminal output with colors
 
 tin keeps the colors of terminal output: text with color codes gets the language Terminal Output (`ansi`), drawn in the terminal colors of the theme. Most tools turn their colors off when their output goes into a pipe, so turn them on for the command that you pipe:
@@ -57,27 +78,16 @@ git diff --color | tin -o diff.png
 
 Without the variable or the flag, the image shows the output with no colors. Some tools print a short format with no colors when a coding agent runs them: oxlint prints one line per problem, and `-f default` gives its normal format with the code frames.
 
-Use a heredoc for code from the chat. `echo '...'` is fine for one line without single quotes. For several lines, a heredoc is safer than `echo` or `printf`, which handle `\n` and backslashes differently in each shell.
-
-Give files directly to show them. Each file becomes a pane in one window, side by side. `--windows` puts each file in its own window, below each other, and `--direction row` puts the windows side by side.
-
-```bash
-tin main.ts plans.toml --tabs --no-title-bar -o plans.png
-tin worker.ts main.ts --windows --theme tokyo-night -o worker.png
-```
-
-Common options: `--theme <id>` (`tin themes` lists them), `--mode light`, `--line-numbers`, `--padding 32`, `--background "#1e1e2e"` (a color, `#from,#to` for a gradient, a CSS gradient such as `"linear-gradient(135deg, #2e1065, #a78bfa)"`, or `ambient-theme`, `ambient-code`, `ambient-blur`, `ambient-halo`, `ambient-spotlight` or `ambient-stage` for a background in the colors of the theme or the code), `--background-opacity 0.5` or `--no-background` (transparent), `--aspect-ratio 16:9` (X and YouTube; `1.91:1` for LinkedIn and Open Graph, `1:1`, `4:5`, `9:16`), `--tabs`, `--no-title-bar`, `--controls color` (red, yellow and green window dots). `tin --help` lists all options. An unknown or misspelled option is an error that names the closest option, so a typo does not go unnoticed.
-
 ## Composed image
 
 Write the spec as JSON and pipe it to `tin`. Do not write the code to temporary files first: the code goes into the spec.
 
-Always start the spec with `"$schema"`, set to the URL in the `$id` field of `tin schema` (`https://tin.so/schema/v2.json`). This field tells the CLI that the JSON on stdin is a spec. Without it, the CLI renders the JSON as code. If you cannot add the field, pass `--spec`.
+Always start the spec with `"$schema"`, set to the URL in the `$id` field of `tin schema` (`https://tin.so/schema/v3.json`). This field tells the CLI that the JSON on stdin is a spec. Without it, the CLI renders the JSON as code. If you cannot add the field, pass `--spec`.
 
 ```bash
 tin -o plans.png <<'EOF'
 {
-  "$schema": "https://tin.so/schema/v2.json",
+  "$schema": "https://tin.so/schema/v3.json",
   "theme": "github",
   "layers": [
     {
@@ -106,17 +116,30 @@ EOF
 
 The CLI checks the spec and names every problem with its path, for example `layers.0.panes.0.annotations.0.match: "plnas" (occurrence 1) is not in line 1`. Fix the spec and run it again.
 
-A spec of version 1 (with the lists `windows`, `texts` and `images`) still works: the CLI changes it into version 2. Write new specs in version 2.
-
 ## Defaults and choices
 
 Do not ask the user about each setting. The defaults make a good image: theme `github`, dark mode, the theme's background, padding 64, a window with a title bar, JetBrains Mono, a PNG at 2x. Follow what the user asked for, and choose the rest yourself. For example, a post for X gets `--aspect-ratio 16:9`, and two related files get tabs side by side. Then tell the user what you chose, so that they can ask for changes.
 
-When the user asks for a title, a name or a handle on the image, add a text: `--heading "Title"` for a title at the top of the image (`--heading-position` with a place such as `bottom-center` or `top-left`), or text layers (`"type": "text"`) in a spec for more texts and their styles. For a logo, use `--image logo.svg --image-width 48` (`--image-position` with a place such as `bottom-right`), or add an image layer (`"type": "image"`) with a path to the file as `src` in a spec.
+When the user asks for a title, a name or a handle on the image, add a text: `--heading "Title"` for a title at the top of the image (`--heading-position` with another point, such as `bottom-center` or `top-left`), or text layers (`"type": "text"`) in a spec for more texts and their styles. For a logo, use `--image logo.svg --image-width 48`, or add an image layer (`"type": "image"`) with a path to the file as `src` in a spec.
 
-The user can have a default preset (`tin preset list` shows it with "(default)"). tin then applies it to each image and link, also over the settings of a spec, and only your options win over it. Its window style applies to each window. When a spec needs its own settings, give them as options, or use `--no-preset` when the user asks for an image without the preset. When the user asks to keep their settings for later images, save them with `tin preset save <name>` and the same options, or from an image with `tin preset save <name> image.png --only theme,background` (add `layers` for their handle or logo), and use `--preset <name>`.
+A logo or a text in a corner of the image needs `--heading-position` or `--image-position` with a corner (`"position"` in a spec), for example `--image logo.svg --image-height 16 --image-position bottom-right`. A position is a point of the image edge, and the layer is its margin (24 px, `--heading-margin` or `--image-margin`) from the edges. It works with any aspect ratio, so you do not need to know the image size. Layers in the same corner stand side by side, the first layer nearest to the corner, and the CLI puts `--image` before `--heading`.
+
+The windows stay in place when the margin, the layer height and the margin again are not more than the padding. Otherwise the windows move, or the image grows. With the default padding 64 and margin 24, a layer of 16 px fits. For a larger logo, make the margin smaller, for example `--image-height 28 --image-margin 16`.
 
 Use the code exactly as the user gave it. Do not reformat it or add lines. For a long file, ask which part to show, or show the part that the user talks about: an image with more than about 40 lines is hard to read.
+
+## Presets
+
+A preset keeps image settings for later images: the theme, the mode, the background, the font, the spacing, the size, the window style, and layers such as a logo or a handle. Use a preset when the user wants the same look for several images, or asks for a brand style.
+
+1. Render a sample image with the options, for example `tin sample.ts --theme vitesse --background "#141413" --aspect-ratio 16:9 --image logo.svg --image-height 16 --image-position top-left -o sample.png`. Look at the image.
+2. Save the same options with `tin preset save <name>` and the options of step 1. To save the settings of an image that tin made or of a spec file, give it as the input: `tin preset save <name> sample.png`. To keep only some groups, add `--only`, for example `--only theme,background,layers`. The groups are `theme`, `mode`, `background`, `font`, `spacing`, `size`, `window` and `layers`.
+3. Check the result with `tin preset show <name>`.
+4. Use the preset with `--preset <name>`. To apply it to each image, run `tin preset default <name>`. `tin preset default --clear` removes the default.
+
+The preset folder (`~/.config/tin/presets/<name>/`) keeps a copy of each picture file, so the source file can move. Its `preset.json` has the `"$schema"` `https://tin.so/schema/preset/v3.json`, and `tin schema --preset` prints its fields.
+
+`tin preset list` marks the default preset with "(default)". The default preset applies to each image and link, also over the settings of a spec. Only your command-line options win over it. When a spec needs its own settings, give them as options. When the user wants an image without the preset, use `--no-preset`.
 
 ## Output
 

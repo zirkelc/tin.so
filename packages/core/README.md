@@ -62,7 +62,7 @@ A spec is JSON with the image settings, its layers (windows, texts and images), 
 
 ```json
 {
-  "$schema": "https://tin.so/schema/v2.json",
+  "$schema": "https://tin.so/schema/v3.json",
   "theme": "dracula",
   "layers": [{ "type": "window", "panes": [{ "title": "main.ts", "code": "const a = 1;" }] }]
 }
@@ -70,17 +70,19 @@ A spec is JSON with the image settings, its layers (windows, texts and images), 
 
 | Level  | Fields                                                                                                                                                                                    |
 | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Image  | `theme`, `mode`, `background`, `backgroundOpacity`, `backgroundImage`, `padding`, `font`, `lineNumbers`, `direction`, `gap`, `aspectRatio`, `width`, `height`, `layers`                   |
+| Image  | `theme`, `mode`, `background` (`color`, `image`, `opacity`), `padding`, `font`, `lineNumbers`, `direction`, `gap`, `aspectRatio`, `width`, `height`, `layers`                             |
 | Window | `type: "window"`, `panes`, `split`, `titleBar`, `tabs`, `frame`, `controls`, `background`, `title`, `width`, `height`, `x`, `y`                                                           |
-| Text   | `type: "text"`, `text`, `position`, `align`, `offset`, `x`, `y`, `font`, `size`, `weight`, `color`, `opacity`                                                                             |
-| Image  | `type: "image"`, `src` (a data URL or an https URL of an SVG, PNG or JPEG; without it, a placeholder), `width`, `height`, `position`, `align`, `offset`, `x`, `y`, `opacity`              |
+| Text   | `type: "text"`, `text`, `position`, `margin`, `x`, `y`, `align`, `font`, `size`, `weight`, `color`, `opacity`                                                                             |
+| Image  | `type: "image"`, `src` (a data URL or an https URL of an SVG, PNG or JPEG; without it, a placeholder), `width`, `height`, `position`, `margin`, `x`, `y`, `opacity`                       |
 | Pane   | `code`, `title`, `language`, `highlight`, `marks` (bold, italic, colors, highlighter fills), `annotations` (popovers, with an optional `background` and `padding`), `icon`, `lineNumbers` |
 
-The full spec, with a description, a default and the limits of each field, is the JSON Schema at [`https://tin.so/schema/v2.json`](https://tin.so/schema/v2.json). `specJsonSchema()` gives the same schema.
+The full spec, with a description, a default and the limits of each field, is the JSON Schema at [`https://tin.so/schema/v3.json`](https://tin.so/schema/v3.json). `specJsonSchema()` gives the same schema.
 
-The order of `layers` is the paint order: the first layer is at the back, and the last layer is in front. Windows without `x` and `y` follow `direction` and `gap` in the order of the list, and texts and images with a `position` stack in the order of the list.
+The order of `layers` is the paint order: the first layer is at the back, and the last layer is in front. Windows without `x` and `y` follow `direction` and `gap` in the order of the list.
 
-The `$schema` URL (`/schema/v2.json`) or the field `v` gives the version of the spec. A spec without both is version 1 when it has `windows`, else version 2. `parseSpec`, `layout` and `render` also take a spec of version 1 (the lists `windows`, `texts` and `images`, with a `z` order) and change it into version 2. `migrateSpec(input)` gives the spec input in version 2. A new version comes only with a change that can break a spec. New optional fields and new themes, fonts or languages come without one.
+A text or an image without `x` and `y` is at a point of the image edge: its `position` is `top-left`, `top-center` (the default), `top-right`, `bottom-left`, `bottom-center` or `bottom-right`. Its `margin` (a number, or an object with `top`, `right`, `bottom` and `left`, 24 px by default) is the space to the image edges and to the windows: the windows move, or the image grows, only when a window would be inside the margin. At a center point, the layers stack in the order of the list. In a corner, they stand side by side, the first nearest to the corner. Between two layers at one point, only the larger of their two margins counts. A layer with both `position` and `x` and `y` is an error.
+
+The `$schema` URL (`/schema/v3.json`) or the field `v` gives the version of the spec. A spec without both is of the latest version. `parseSpec`, `layout` and `render` also take a spec of an older version and change it into the latest version: version 1 has the lists `windows`, `texts` and `images`, with a `z` order, and version 2 has texts and images in rows next to the windows (`position` `top` or `bottom`, `align` and `offset`) and the fields `backgroundImage` and `backgroundOpacity`. `migrateSpec(input)` gives the spec input in the latest version. The `$schema` URL of a preset ([`/schema/preset/v3.json`](https://tin.so/schema/preset/v3.json)) names the spec version of its fields. A preset without it is of the latest version, and a preset of another version is an error. A new version comes only with a change that can break a spec. New optional fields and new themes, fonts or languages come without one.
 
 The renderer ignores keys that start with `x-` in every object, so a spec can carry data of other tools.
 
@@ -88,24 +90,25 @@ An invalid spec throws a `SpecError` that names each problem with its path, for 
 
 ## API
 
-| Function                                                                                                            | What it does                                                                               |
-| ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `render(spec, options?)`                                                                                            | Renders a spec to PNG or SVG bytes, in Node (`@tin.so/core/node`)                          |
-| `parseSpec(input)`                                                                                                  | Checks a spec and fills in the defaults. Throws a `SpecError`                              |
-| `migrateSpec(input)`                                                                                                | Checks a spec of an older version and gives it in the latest version. Throws a `SpecError` |
-| `layout(spec, options?)`                                                                                            | Highlights the code and places the windows, panes and popovers. Gives a `Scene`            |
-| `toSvg(scene, options?)`                                                                                            | Writes the SVG of a scene, with or without embedded fonts and metadata                     |
-| `initPng(load)`, `svgToPng(svg, fonts, options?)`                                                                   | Loads the resvg WebAssembly once, then rasterizes an SVG                                   |
-| `loadSceneFonts(scene, loadFont)`                                                                                   | Loads the font files that a scene uses                                                     |
-| `createLink(spec, appUrl?)`, `readLink(link)`                                                                       | Writes a spec into an editor link, and reads it back                                       |
-| `encodeSpec(spec)`, `decodeSpec(encoded)`                                                                           | The compressed spec of a link, without the URL                                             |
-| `readImageSpec(image)`                                                                                              | Reads the spec from a PNG or SVG that has the metadata. Gives `undefined` for other images |
-| `specJsonSchema(version?)`, `SPEC_SCHEMA_URL`                                                                       | The JSON Schema of the spec (the latest version by default), and its URL                   |
-| `LATEST_SPEC_VERSION`, `SPEC_SCHEMAS`, `implicitSpecVersion(spec)`, `schemaVersion(spec)`, `stampSpecVersion(spec)` | The spec versions, the schema of each version, and the version of a spec input             |
-| `LAYER_TYPES`                                                                                                       | The layer types: `window`, `text` and `image`                                              |
-| `THEME_IDS`, `CODE_FONT_IDS`, `LANGUAGE_IDS`, `ICON_IDS`                                                            | The ids that the spec accepts                                                              |
-| `BACKGROUNDS`, `isCssBackground`                                                                                    | The background presets of the editor, and the check of a CSS background                    |
-| `themeBackground(theme, mode)`                                                                                      | The background preset that a theme uses in a mode when the spec sets no background         |
+| Function                                                                                | What it does                                                                               |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `render(spec, options?)`                                                                | Renders a spec to PNG or SVG bytes, in Node (`@tin.so/core/node`)                          |
+| `parseSpec(input)`                                                                      | Checks a spec and fills in the defaults. Throws a `SpecError`                              |
+| `migrateSpec(input)`                                                                    | Checks a spec of an older version and gives it in the latest version. Throws a `SpecError` |
+| `layout(spec, options?)`                                                                | Highlights the code and places the windows, panes and popovers. Gives a `Scene`            |
+| `toSvg(scene, options?)`                                                                | Writes the SVG of a scene, with or without embedded fonts and metadata                     |
+| `initPng(load)`, `svgToPng(svg, fonts, options?)`                                       | Loads the resvg WebAssembly once, then rasterizes an SVG                                   |
+| `loadSceneFonts(scene, loadFont)`                                                       | Loads the font files that a scene uses                                                     |
+| `createLink(spec, appUrl?)`, `readLink(link)`                                           | Writes a spec into an editor link, and reads it back                                       |
+| `encodeSpec(spec)`, `decodeSpec(encoded)`                                               | The compressed spec of a link, without the URL                                             |
+| `readImageSpec(image)`                                                                  | Reads the spec from a PNG or SVG that has the metadata. Gives `undefined` for other images |
+| `specJsonSchema(version?)`, `SPEC_SCHEMA_URL`                                           | The JSON Schema of the spec (the latest version by default), and its URL                   |
+| `presetJsonSchema(version?)`, `PRESET_SCHEMA_URL`, `PresetSchema`, `checkPreset(input)` | The JSON Schema of a preset and its URL, the preset schema, and the check of a preset      |
+| `LATEST_SPEC_VERSION`, `SPEC_SCHEMAS`, `schemaVersion(spec)`, `stampSpecVersion(spec)`  | The spec versions, the schema of each version, and the version of a spec input             |
+| `LAYER_TYPES`                                                                           | The layer types: `window`, `text` and `image`                                              |
+| `THEME_IDS`, `CODE_FONT_IDS`, `LANGUAGE_IDS`, `ICON_IDS`                                | The ids that the spec accepts                                                              |
+| `BACKGROUNDS`, `isCssBackground`                                                        | The background presets of the editor, and the check of a CSS background                    |
+| `themeBackground(theme, mode)`                                                          | The background preset that a theme uses in a mode when the spec sets no background         |
 
 ### In the browser
 

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
+import { LATEST_SPEC_VERSION } from "../src/migrate.ts";
 import {
   addPngMetadata,
   createImageMetadata,
@@ -9,11 +10,16 @@ import {
 
 const SPEC = {
   theme: "dracula",
-  windows: [{ panes: [{ title: "<a>.ts", code: 'const a = "]]>&";\n// ü 日本 \u001b[0m ￿' }] }],
+  layers: [
+    {
+      type: "window",
+      panes: [{ title: "<a>.ts", code: 'const a = "]]>&";\n// ü 日本 \u001b[0m ￿' }],
+    },
+  ],
 };
 
 // The spec as an image stores it, with the version
-const STORED = { v: 1, ...SPEC };
+const STORED = { v: LATEST_SPEC_VERSION, ...SPEC };
 
 // The smallest PNG: the signature, a header for a 1x1 image, empty image data and the end
 function tinyPng(): Uint8Array {
@@ -203,7 +209,7 @@ describe("readImageSpec", () => {
 
   test("should return undefined for a link that inflates past the size limit", async () => {
     // Arrange
-    const huge = { windows: [{ panes: [{ code: "a".repeat(17 * 1_024 * 1_024) }] }] };
+    const huge = { v: 1, windows: [{ panes: [{ code: "a".repeat(17 * 1_024 * 1_024) }] }] };
     const svg = `<svg>${svgMetadata(await createImageMetadata(huge))}</svg>`;
 
     // Act
@@ -318,7 +324,7 @@ describe("readImageSpec", () => {
 });
 
 describe("spec version in images", () => {
-  test("should put version 1 into the metadata of a spec without a version", async () => {
+  test("should put the latest version into the metadata of a spec without a version", async () => {
     // Act
     const metadata = await createImageMetadata(SPEC);
 

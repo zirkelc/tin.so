@@ -33,6 +33,7 @@ import {
   SPEC_SCHEMA_URL,
   SpecError,
   type SpecInput,
+  presetJsonSchema,
   specJsonSchema,
   THEME_IDS,
   THEMES,
@@ -74,7 +75,7 @@ export type Io = {
   stderr: (text: string) => void;
 };
 
-// The places of a heading and an image: a row higher or lower than the windows in the image, at their left edge, center or right edge
+// The points of the image edge for a heading and an image
 const PLACES = [
   "top-left",
   "top-center",
@@ -209,25 +210,37 @@ const IMAGE_ARGS = defineArgs({
     type: "string",
     valueHint: "text",
     description:
-      "A heading in a row higher than the windows in the image. In a spec, it is a new text before the texts of the spec",
+      "A heading at a point of the image edge (default: top-center). In a spec, it is a new text before the texts of the spec",
   },
   "heading-position": {
     type: "enum",
     options: [...PLACES],
     description:
-      "Put the heading in a row higher or lower than the windows in the image, at their left edge, center or right edge (default: top-center). The heading does not cover the windows",
+      "Put the heading at a point of the image edge, such as bottom-right for a handle (default: top-center). The windows stay out of its margin",
+  },
+  "heading-margin": {
+    type: "string",
+    valueHint: "px",
+    description:
+      "Space around the heading (default: 24): to the image edges, and to the windows, which move or make the image larger only when they would be inside it",
   },
   image: {
     type: "string",
     valueHint: "path",
     description:
-      "An SVG, PNG or JPEG file in a row higher than the windows in the image, after the images of a spec. The path is relative to the current directory",
+      "An SVG, PNG or JPEG file at a point of the image edge (default: top-center), after the images of a spec. The path is relative to the current directory",
   },
   "image-position": {
     type: "enum",
     options: [...PLACES],
     description:
-      "Put the image in a row higher or lower than the windows in the image, at their left edge, center or right edge (default: top-center). The image does not cover the windows",
+      "Put the image at a point of the image edge, such as bottom-right for a logo (default: top-center). The windows stay out of its margin. A heading at the same corner stands next to it",
+  },
+  "image-margin": {
+    type: "string",
+    valueHint: "px",
+    description:
+      "Space around the image (default: 24): to the image edges, and to the windows, which move or make the image larger only when they would be inside it",
   },
   "image-width": {
     type: "string",
@@ -261,6 +274,12 @@ const WINDOW_ARGS = defineArgs({
     type: "enum",
     options: ["gray", "color"],
     description: "Colors of the window controls (default: gray)",
+  },
+  "window-background": {
+    type: "string",
+    valueHint: "color",
+    description:
+      'Color of the windows, as a hex color such as "#1e1e2e" (default: the color of the theme)',
   },
   split: {
     type: "enum",
@@ -300,6 +319,13 @@ const LINK_ARGS = { ...SOURCE_ARGS, ...LINK_OUTPUT_ARGS };
 type SourceValues = Partial<ParsedArgs<typeof SOURCE_ARGS>>;
 type RenderValues = Partial<ParsedArgs<typeof RENDER_ARGS>>;
 type LinkValues = Partial<ParsedArgs<typeof LINK_ARGS>>;
+
+const SCHEMA_ARGS = defineArgs({
+  preset: {
+    type: "boolean",
+    description: "Print the JSON Schema of a preset (preset.json) in place of the spec",
+  },
+});
 
 const PRESET_COMMAND_ARGS = defineArgs({
   action: {
@@ -357,8 +383,8 @@ const DETECTION_NOTE = `Input:
   spec schema ("$id" in tin schema: ${SPEC_SCHEMA_URL}).
   Other text, also other JSON, is plain code. The same rule applies to a .json file. A
   PNG or SVG that tin made gives its spec, and the options change it. --spec and
-  --no-spec skip the detection. tin changes a spec of version 1 into version 2 for the
-  link and the image.
+  --no-spec skip the detection. tin changes a spec of an older version into the latest
+  version for the link and the image.
 `;
 
 const APP_URL_NOTE = `Set TIN_APP_URL to change the web editor of the links (default: ${DEFAULT_APP_URL}).\n`;
@@ -393,24 +419,38 @@ function checkChoice(
 const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 
 /**
- * The background fields of the spec from the options. "theme" removes the background of the spec, so
- * that the image gets the background of the theme. A transparent image has the opacity 0.
+ * The background of a spec of the latest version with the background options. "theme" removes the
+ * color of the background, so that the image gets the background of the theme. A transparent image
+ * has the opacity 0. Options that are not given leave the background as it is.
  */
-function toBackground(
-  value: string | boolean | undefined,
-  opacity: number | undefined,
-): { background?: string | null; backgroundOpacity?: number } {
+function withBackground(
+  background: Record<string, unknown> | undefined,
+  values: SourceValues,
+): Record<string, unknown> | undefined {
+  // --no-background gives false
+  const value = values.background as string | boolean | undefined;
+  const opacity = toNumber(values["background-opacity"], "background-opacity");
   const transparent = value === false || value === "transparent";
-  const backgroundOpacity = opacity ?? (transparent ? 0 : undefined);
-  if (value === undefined || typeof value === "boolean" || transparent)
-    return { backgroundOpacity };
-  if (value === "theme") return { background: null, backgroundOpacity };
-  if (isCssBackground(value) || (AMBIENT_ENABLED && isAmbientBackground(value)))
-    return { background: value, backgroundOpacity };
+  const color = backgroundColor(value);
+  if (color === undefined && opacity === undefined && !transparent) return background;
+  const { color: current, ...rest } = background ?? {};
+  const changed = {
+    ...rest,
+    ...(color === undefined ? current !== undefined && { color: current } : color && { color }),
+    ...((opacity !== undefined || transparent) && { opacity: opacity ?? 0 }),
+  };
+  return Object.keys(changed).length > 0 ? changed : undefined;
+}
+
+// The background color of the option: null for the background of the theme, undefined without one
+function backgroundColor(value: string | boolean | undefined): string | null | undefined {
+  if (value === undefined || typeof value === "boolean" || value === "transparent")
+    return undefined;
+  if (value === "theme") return null;
+  if (isCssBackground(value) || (AMBIENT_ENABLED && isAmbientBackground(value))) return value;
   const colors = value.split(",").map((color) => color.trim());
-  if (colors.length === 2 && colors.every((color) => HEX.test(color))) {
-    return { background: `linear-gradient(140deg, ${colors[0]}, ${colors[1]})`, backgroundOpacity };
-  }
+  if (colors.length === 2 && colors.every((color) => HEX.test(color)))
+    return `linear-gradient(140deg, ${colors[0]}, ${colors[1]})`;
   throw new UsageError(
     `Unknown background "${value}". Use theme, transparent, a hex color such as #1e1e2e, #from,#to for a gradient, a CSS gradient such as "linear-gradient(135deg, #2e1065, #a78bfa)", or an ambient background: ${AMBIENT_BACKGROUNDS.join(", ")}.`,
   );
@@ -430,10 +470,6 @@ function specOverrides(values: SourceValues): Record<string, unknown> {
     padding: toNumber(values.padding, "padding"),
     direction: values.direction,
     aspectRatio: values["aspect-ratio"],
-    ...toBackground(
-      values.background,
-      toNumber(values["background-opacity"], "background-opacity"),
-    ),
     lineNumbers: values["line-numbers"],
   };
   return Object.fromEntries(Object.entries(overrides).filter(([, value]) => value !== undefined));
@@ -492,6 +528,7 @@ function windowOptions(values: SourceValues): Record<string, unknown> {
     titleBar: values["title-bar"],
     frame: values.frame,
     controls: values.controls,
+    background: values["window-background"],
     split: values.split,
   };
   return Object.fromEntries(Object.entries(window).filter(([, value]) => value !== undefined));
@@ -578,13 +615,26 @@ async function mapImageLayers(
   };
 }
 
-/** The spec with the image paths of its image layers and of its background image as data URLs */
+/**
+ * The spec with the image paths of its image layers and of its background picture as data URLs.
+ * The background picture is the image of the background, or backgroundImage before version 3.
+ */
 async function withImageFiles(spec: unknown, dir: string | null): Promise<unknown> {
   const layers = await mapImageLayers(spec, async (image, path) => ({
     ...image,
     src: await imageSource(image.src, dir, `${path}.src`),
   }));
-  if (!isRecord(layers) || layers.backgroundImage === undefined) return layers;
+  if (!isRecord(layers)) return layers;
+  const { background } = layers;
+  if (isRecord(background) && background.image !== undefined)
+    return {
+      ...layers,
+      background: {
+        ...background,
+        image: await imageSource(background.image, dir, "background.image"),
+      },
+    };
+  if (layers.backgroundImage === undefined) return layers;
   return {
     ...layers,
     backgroundImage: await imageSource(layers.backgroundImage, dir, "backgroundImage"),
@@ -708,16 +758,16 @@ async function readSource(values: SourceValues, io: Io): Promise<Source> {
   return specFromFiles(positionals, values, io);
 }
 
-type LayerPosition = "top" | "bottom";
-type LayerAlign = "left" | "center" | "right";
 type Place = (typeof PLACES)[number];
 
-// A new layer at a place, such as "bottom-right", without the fields that have their default value
-function layerAt(place: Place = "top-center"): { position?: LayerPosition; align?: LayerAlign } {
-  const [position, align] = place.split("-") as [LayerPosition, LayerAlign];
+// The fields that place a new layer, without the fields that have their default value
+function layerAt({ place, margin }: { place?: Place; margin?: number }): {
+  position?: Place;
+  margin?: number;
+} {
   return {
-    ...(position === "bottom" && { position }),
-    ...(align !== "center" && { align }),
+    ...(place !== undefined && place !== "top-center" && { position: place }),
+    ...(margin !== undefined && { margin }),
   };
 }
 
@@ -736,11 +786,21 @@ function insertAt(layers: Array<unknown>, index: number, layer: unknown): Array<
  * The layers of a spec with the heading as a new text before the texts of the spec, so that it is
  * the first text of its stack. The texts of the spec stay.
  */
-function withHeading(layers: Array<unknown>, heading: string, place?: Place): Array<unknown> {
+function withHeading({
+  layers,
+  heading,
+  place,
+  margin,
+}: {
+  layers: Array<unknown>;
+  heading: string;
+  place?: Place;
+  margin?: number;
+}): Array<unknown> {
   return insertAt(layers, firstOf(layers, "text"), {
     type: "text",
     text: heading,
-    ...layerAt(place),
+    ...layerAt({ place, margin }),
   });
 }
 
@@ -764,46 +824,71 @@ function withOverrides(
   );
 }
 
+/** A spec of the latest version with the background options */
+function withBackgroundOptions(
+  spec: Record<string, unknown>,
+  values: SourceValues,
+): Record<string, unknown> {
+  const background = withBackground(
+    isRecord(spec.background) ? spec.background : undefined,
+    values,
+  );
+  const { background: _background, ...rest } = spec;
+  return background === undefined ? rest : { ...rest, background };
+}
+
 async function buildSpec(values: SourceValues, io: Io) {
   const source = await readSource(values, io);
   const { name } = source;
   const spec = await withImageFiles(source.spec, source.embedded ? null : (source.dir ?? io.cwd));
-  if (values["heading-position"] !== undefined && values.heading === undefined)
-    throw new UsageError("--heading-position needs --heading, the text of the heading");
-  for (const option of ["image-position", "image-width", "image-height"] as const)
+  for (const option of ["heading-position", "heading-margin"] as const)
+    if (values[option] !== undefined && values.heading === undefined)
+      throw new UsageError(`--${option} needs --heading, the text of the heading`);
+  for (const option of ["image-position", "image-margin", "image-width", "image-height"] as const)
     if (values[option] !== undefined && values.image === undefined)
       throw new UsageError(`--${option} needs --image, the path of the image file`);
   // The options replace the image settings before the check, so that an option fixes an invalid
   // value of the spec. A null option removes the setting. Then a spec of an older version changes
   // into the latest version, so the link and the image get it.
   const overridden = withOverrides(spec as Record<string, unknown>, values);
-  let merged = migrateSpec(overridden) as Record<string, unknown>;
+  let merged = withBackgroundOptions(migrateSpec(overridden) as Record<string, unknown>, values);
   // The preset comes after the spec, and the options come after the preset
   const selected = await selectedPreset(values, io);
   if (selected) {
     const { name: presetName, preset } = selected;
     const applied = applyPreset({ spec: merged as SpecInput, preset, name: presetName });
     const window = windowOptions(values);
-    merged = withOverrides(
-      {
-        ...applied,
-        layers: applied.layers.map((layer) =>
-          layer.type === "window" ? { ...layer, ...window } : layer,
-        ),
-      },
+    merged = withBackgroundOptions(
+      withOverrides(
+        {
+          ...applied,
+          layers: applied.layers.map((layer) =>
+            layer.type === "window" ? { ...layer, ...window } : layer,
+          ),
+        },
+        values,
+      ),
       values,
     );
   }
   const layers = merged.layers as Array<unknown>;
   if (values.heading !== undefined)
-    merged.layers = withHeading(layers, values.heading, values["heading-position"]);
+    merged.layers = withHeading({
+      layers,
+      heading: values.heading,
+      place: values["heading-position"],
+      margin: toNumber(values["heading-margin"], "heading-margin"),
+    });
   if (values.image !== undefined) {
     const src = await imageSource(values.image, io.cwd, "--image");
     const width = toNumber(values["image-width"], "image-width");
     const height = toNumber(values["image-height"], "image-height");
     merged.layers = withImage(merged.layers as Array<unknown>, {
       src,
-      ...layerAt(values["image-position"]),
+      ...layerAt({
+        place: values["image-position"],
+        margin: toNumber(values["image-margin"], "image-margin"),
+      }),
       ...(width !== undefined && { width }),
       ...(height !== undefined && { height }),
     });
@@ -1035,12 +1120,11 @@ async function savePreset(
   const dir = join(presetsDir(io), name);
   await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });
-  if (preset.backgroundImage !== undefined)
-    preset.backgroundImage = (await writePicture(
-      preset.backgroundImage,
-      dir,
-      "background",
-    )) as string;
+  if (preset.background?.image !== undefined)
+    preset.background = {
+      ...preset.background,
+      image: (await writePicture(preset.background.image, dir, "background")) as string,
+    };
   if (preset.layers) {
     let count = 0;
     preset.layers = await Promise.all(
@@ -1064,8 +1148,22 @@ async function listPresets(io: Io) {
   const { preset: fallback } = await readConfig(io);
   const width = Math.max(...names.map((name) => name.length)) + 2;
   for (const name of names) {
-    const groups = presetGroups(await readPreset(name, io)).join(", ");
-    io.stdout(`${name.padEnd(width)}${groups}${name === fallback ? "  (default)" : ""}\n`);
+    const mark = name === fallback ? "  (default)" : "";
+    // One invalid preset, for example of an older format, does not hide the other presets
+    let preset: Preset;
+    try {
+      preset = await readPreset(name, io);
+    } catch (error) {
+      if (!(error instanceof SpecError || error instanceof UsageError)) throw error;
+      const details =
+        error instanceof SpecError
+          ? error.issues.map((issue) => `  - ${issue}`)
+          : [`  ${error.message}`];
+      io.stderr(`The preset ${name} is not valid:\n${details.join("\n")}\n`);
+      io.stdout(`${name.padEnd(width)}invalid: run tin preset show ${name}${mark}\n`);
+      continue;
+    }
+    io.stdout(`${name.padEnd(width)}${presetGroups(preset).join(", ")}${mark}\n`);
   }
 }
 
@@ -1125,7 +1223,8 @@ const PRESET_EXAMPLES = `Examples:
 Groups for --only: ${PRESET_GROUPS.join(", ")}. Without --only, a preset keeps every group that has a
 value. The pictures of a preset are files in its folder: ${"$"}XDG_CONFIG_HOME/tin/presets/<name>, else
 ~/.config/tin/presets/<name>. Texts and images that a preset adds to an image are replaced when a
-preset applies again, so a second apply adds no second logo.
+preset applies again, so a second apply adds no second logo. The "$schema" of preset.json is the URL
+of the preset schema, which tin schema --preset prints.
 `;
 
 const SKILL_URL = "https://github.com/zirkelc/tin.so/tree/main/skills/tin";
@@ -1217,8 +1316,12 @@ const COMMANDS = {
     },
   }),
   schema: defineCommand({
-    meta: { name: "schema", description: "Print the JSON Schema of the spec" },
-    run: ({ data }) => data.stdout(`${JSON.stringify(specJsonSchema(), null, 2)}\n`),
+    meta: { name: "schema", description: "Print the JSON Schema of the spec, or of a preset" },
+    args: SCHEMA_ARGS,
+    run: ({ args, data }) =>
+      data.stdout(
+        `${JSON.stringify(args.preset ? presetJsonSchema() : specJsonSchema(), null, 2)}\n`,
+      ),
   }),
   skill: defineCommand({
     meta: { name: "skill", description: "Print the tin skill for coding agents and how to add it" },

@@ -1,10 +1,5 @@
-/**
- * The version of a spec without v and without a version in its $schema URL: version 1 when it has
- * the windows list of version 1, else version 2. This never changes, so that old specs stay valid.
- */
-export function implicitSpecVersion(spec: unknown): number {
-  return typeof spec === "object" && spec !== null && "windows" in spec ? 1 : 2;
-}
+/** The newest version of the spec format */
+export const LATEST_SPEC_VERSION = 3;
 
 // The path of a spec schema URL ends with the version, such as /schema/v1.json
 const SCHEMA_VERSION = /\/schema\/v(\d+)\.json$/;
@@ -40,10 +35,10 @@ export function withoutExtensions(value: unknown): unknown {
 
 /**
  * Adds the version to a spec without one, so that a stored spec keeps its meaning when a later
- * version changes the format. The version comes from the $schema URL, or from the lists of the
- * spec without it. A spec with a version stays as it is.
+ * version changes the format. The version comes from the $schema URL, else it is the latest
+ * version. A spec with a version stays as it is.
  */
 export function stampSpecVersion(spec: unknown): unknown {
   if (typeof spec !== "object" || spec === null || Array.isArray(spec) || "v" in spec) return spec;
-  return { v: schemaVersion(spec) ?? implicitSpecVersion(spec), ...spec };
+  return { v: schemaVersion(spec) ?? LATEST_SPEC_VERSION, ...spec };
 }

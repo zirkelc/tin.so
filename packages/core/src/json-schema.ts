@@ -1,7 +1,7 @@
 import { toJsonSchema } from "@valibot/to-json-schema";
 import { DEFAULT_APP_URL } from "./link.ts";
 import { EXTENSION_PREFIX } from "./migrate.ts";
-import { LATEST_SPEC_VERSION, SPEC_SCHEMAS } from "./spec.ts";
+import { LATEST_SPEC_VERSION, PRESET_SCHEMAS, SPEC_SCHEMAS } from "./spec.ts";
 
 /** The URL of the JSON Schema of a spec version, on the hosted app */
 export function specSchemaUrl(version: number): string {
@@ -20,6 +20,27 @@ export function specJsonSchema(version: number = LATEST_SPEC_VERSION): Record<st
   const { $schema, ...schema } = toJsonSchema(SPEC_SCHEMAS[version]!, { errorMode: "ignore" });
   const $id = specSchemaUrl(version);
   return { $schema, $id, title: "tin.so spec", ...allowExtensions(schema) };
+}
+
+/** The URL of the JSON Schema of the presets of a spec version, on the hosted app */
+export function presetSchemaUrl(version: number): string {
+  return new URL(`schema/preset/v${version}.json`, DEFAULT_APP_URL).toString();
+}
+
+/** The URL of the JSON Schema of the presets of the latest spec version, on the hosted app */
+export const PRESET_SCHEMA_URL = presetSchemaUrl(LATEST_SPEC_VERSION);
+
+/** The spec versions that have a preset schema */
+export const PRESET_SCHEMA_VERSIONS = Object.keys(PRESET_SCHEMAS).map(Number);
+
+/**
+ * The preset of a spec version as a JSON Schema, for editors and agents: the latest version by
+ * default
+ */
+export function presetJsonSchema(version: number = LATEST_SPEC_VERSION): Record<string, unknown> {
+  const { $schema, ...schema } = toJsonSchema(PRESET_SCHEMAS[version]!, { errorMode: "ignore" });
+  const $id = presetSchemaUrl(version);
+  return { $schema, $id, title: "tin.so preset", ...allowExtensions(schema) };
 }
 
 // Each closed object also accepts the keys of other tools, which the renderer ignores

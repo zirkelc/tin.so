@@ -26,17 +26,17 @@ export function Counter({ step = 1 }: Props) {
 // The editor with a title above a window, and the window selected
 const EDITOR: SpecInput = {
   theme: "github",
-  background: "linear-gradient(135deg, #2e1065 0%, #7c3aed 50%, #f97316 100%)",
+  background: { color: "linear-gradient(135deg, #2e1065 0%, #7c3aed 50%, #f97316 100%)" },
   layers: [
     { type: "window", panes: [{ title: "counter.tsx", code: counter }] },
-    { type: "text", text: "A counter in React", size: 36, weight: 700, offset: 56 },
+    { type: "text", text: "A counter in React", size: 36, weight: 700, margin: { bottom: 56 } },
   ],
 };
 
 // Two windows in a free layout. The second window moves up until its top snaps to the first one.
 const ARRANGE: SpecInput = {
   theme: "github",
-  background: "linear-gradient(135deg, #1e1b4b 0%, #6d28d9 55%, #db2777 100%)",
+  background: { color: "linear-gradient(135deg, #1e1b4b 0%, #6d28d9 55%, #db2777 100%)" },
   width: 960,
   height: 400,
   layers: [

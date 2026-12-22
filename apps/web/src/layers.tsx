@@ -28,6 +28,7 @@ import {
   layerAt,
   type LayerRef,
   type SpecUpdate,
+  textAlign,
   type TextInput,
   updateLayer,
 } from "./spec-edits.ts";
@@ -105,7 +106,7 @@ function LayerToolbar(props: {
       updateLayer<TextInput | ImageInput>(current, ref, (old) => ({ ...old, ...patch }) as never),
     );
   const text = ref.kind === "text" ? (layer as TextInput) : undefined;
-  const align = layer.align ?? "center";
+  const align = text ? textAlign(text) : "center";
   const center = (axis: "horizontal" | "vertical") =>
     onChange((current) => centerItems(current, scene, [ref], axis));
 

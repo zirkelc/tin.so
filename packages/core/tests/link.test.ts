@@ -1,10 +1,14 @@
 import { describe, expect, test } from "vite-plus/test";
 import { createLink, decodeSpec, encodeSpec, readLink } from "../src/link.ts";
+import { LATEST_SPEC_VERSION } from "../src/migrate.ts";
 
 const SPEC = {
   theme: "dracula",
-  windows: [
-    { panes: [{ title: "main.ts", code: 'import plans from "./plans.toml";\n// → ü 日本' }] },
+  layers: [
+    {
+      type: "window",
+      panes: [{ title: "main.ts", code: 'import plans from "./plans.toml";\n// → ü 日本' }],
+    },
   ],
 };
 
@@ -14,7 +18,7 @@ describe("encodeSpec", () => {
     const decoded = await decodeSpec(await encodeSpec(SPEC));
 
     // Assert
-    expect(decoded).toEqual({ v: 1, ...SPEC });
+    expect(decoded).toEqual({ v: LATEST_SPEC_VERSION, ...SPEC });
   });
 
   test("should only use URL-safe characters", async () => {
@@ -35,7 +39,7 @@ describe("createLink", () => {
     const url = new URL(link);
     expect(url.origin + url.pathname).toBe("https://example.com/editor");
     expect(url.hash.startsWith("#spec=")).toBe(true);
-    expect(await readLink(link)).toEqual({ v: 1, ...SPEC });
+    expect(await readLink(link)).toEqual({ v: LATEST_SPEC_VERSION, ...SPEC });
   });
 
   test("should read no spec from a link without one", async () => {
@@ -66,7 +70,7 @@ describe("image data in links", () => {
 
     // Assert
     expect(decoded).toEqual({
-      v: 2,
+      v: 3,
       layers: [
         { type: "window", panes: [{ code: "x" }] },
         { type: "image", width: 20, height: 10, x: 5 },
@@ -77,7 +81,7 @@ describe("image data in links", () => {
   test("should keep an image from an https URL", async () => {
     // Arrange
     const spec = {
-      backgroundImage: URL_SRC,
+      background: { image: URL_SRC },
       layers: [
         { type: "window", panes: [{ code: "x" }] },
         { type: "image", src: URL_SRC },
@@ -88,12 +92,31 @@ describe("image data in links", () => {
     const decoded = await decodeSpec(await encodeSpec(spec));
 
     // Assert
-    expect(decoded).toEqual({ v: 2, ...spec });
+    expect(decoded).toEqual({ v: 3, ...spec });
+  });
+
+  test("should leave out the data of a background picture and keep its preset mark", async () => {
+    // Arrange
+    const spec = {
+      background: { color: "#123456", image: PNG, "x-preset": "Brand" },
+      layers: [{ type: "window", panes: [{ code: "x" }] }],
+    };
+
+    // Act
+    const decoded = await decodeSpec(await encodeSpec(spec));
+
+    // Assert
+    expect(decoded).toEqual({
+      v: 3,
+      background: { color: "#123456", "x-preset": "Brand" },
+      layers: [{ type: "window", panes: [{ code: "x" }] }],
+    });
   });
 
   test("should leave out the data of a background image and of the images of version 1", async () => {
     // Arrange
     const spec = {
+      v: 1,
       backgroundImage: PNG,
       images: [{ src: PNG }],
       windows: [{ panes: [{ code: "x" }] }],
@@ -114,7 +137,10 @@ describe("image data in links", () => {
 describe("decodeSpec limit", () => {
   test("should refuse a spec that inflates past the limit", async () => {
     // Arrange
-    const encoded = await encodeSpec({ windows: [{ panes: [{ code: "a".repeat(10_000) }] }] });
+    const encoded = await encodeSpec({
+      v: 1,
+      windows: [{ panes: [{ code: "a".repeat(10_000) }] }],
+    });
 
     // Act
     const result = decodeSpec(encoded, { maxBytes: 1_000 });
@@ -125,13 +151,13 @@ describe("decodeSpec limit", () => {
 });
 
 describe("spec version in links", () => {
-  test("should put version 1 first into a spec without a version", async () => {
+  test("should put the latest version first into a spec without a version", async () => {
     // Act
     const decoded = await decodeSpec(await encodeSpec(SPEC));
 
     // Assert
     expect(Object.keys(decoded as object)[0]).toBe("v");
-    expect((decoded as { v: number }).v).toBe(1);
+    expect((decoded as { v: number }).v).toBe(LATEST_SPEC_VERSION);
   });
 
   test("should keep the version of a spec", async () => {

@@ -1,6 +1,10 @@
 import {
   BACKGROUNDS,
+  DEFAULT_LAYER_MARGIN,
+  DEFAULT_LAYER_POSITION,
   type ImageBox,
+  LAYER_POSITIONS,
+  type LayerPosition,
   type Scene,
   TEXT_WEIGHTS,
   type TextBox,
@@ -9,7 +13,12 @@ import {
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ColorPicker, Swatches } from "./background-picker.tsx";
-import { TextAlignCenterIcon, TextAlignLeftIcon, TextAlignRightIcon } from "./icons.tsx";
+import {
+  PositionIcon,
+  TextAlignCenterIcon,
+  TextAlignLeftIcon,
+  TextAlignRightIcon,
+} from "./icons.tsx";
 import { Field, NumberField, Segmented } from "./controls.tsx";
 import { ImageFileError, readImageFile } from "./image-file.ts";
 import { ImageUrlField } from "./image-url-field.tsx";
@@ -18,8 +27,10 @@ import {
   changeTextWords,
   type ImageInput,
   type LayerRef,
+  moveLayerTo,
   replaceImage,
   type SpecUpdate,
+  textAlign,
   type TextInput,
   updateLayer,
 } from "./spec-edits.ts";
@@ -251,6 +262,78 @@ function OpacityInput(props: { value: number; onChange: (opacity: number | undef
   );
 }
 
+// A point of the image edge, or a free place with x and y
+type Place = LayerPosition | "free";
+
+const PLACE_NAMES: Record<LayerPosition, string> = {
+  "top-left": "Top left",
+  "top-center": "Top center",
+  "top-right": "Top right",
+  "bottom-left": "Bottom left",
+  "bottom-center": "Bottom center",
+  "bottom-right": "Bottom right",
+};
+
+const PLACE_OPTIONS: Array<{ value: Place; label: ReactNode; name: string }> = [
+  ...LAYER_POSITIONS.map((position) => ({
+    value: position,
+    label: <PositionIcon position={position} />,
+    name: PLACE_NAMES[position],
+  })),
+  { value: "free", label: <PositionIcon />, name: "Free place" },
+];
+
+/**
+ * The place of a text or an image: a point of the image edge, or a free place where the user moved
+ * it. A layer at a point keeps the windows out of its margin.
+ */
+function PlaceInputs(props: {
+  layer: TextInput | ImageInput;
+  layerRef: LayerRef;
+  scene: Scene;
+  onChange: (update: SpecUpdate) => void;
+}) {
+  const { layer, layerRef: ref, scene, onChange } = props;
+  const free = layer.x !== undefined || layer.y !== undefined;
+  const margin = typeof layer.margin === "number" ? layer.margin : layer.margin?.top;
+  const change = (update: (old: TextInput | ImageInput) => TextInput | ImageInput) =>
+    onChange((current) => updateLayer(current, ref, update));
+  return (
+    <>
+      <Segmented<Place>
+        label="Position"
+        help="A point of the image edge. The margin is the space around the layer: to the edges of the image, and to the windows, which move or make the image larger only when they would be inside it. Free keeps the layer where you move it."
+        value={free ? "free" : (layer.position ?? DEFAULT_LAYER_POSITION)}
+        options={PLACE_OPTIONS}
+        onChange={(place) => {
+          if (place === "free") {
+            const box = (ref.kind === "text" ? scene.texts : scene.images)[ref.index];
+            if (!free && box) onChange((current) => moveLayerTo(current, scene, ref, box));
+            return;
+          }
+          change(({ x: _x, y: _y, position: _position, ...old }) =>
+            place === DEFAULT_LAYER_POSITION ? old : { ...old, position: place },
+          );
+        }}
+      />
+      {!free && (
+        <Field label="Margin">
+          <NumberField
+            label="Margin"
+            value={margin ?? DEFAULT_LAYER_MARGIN}
+            min={0}
+            onChange={(value) =>
+              change(({ margin: _margin, ...old }) =>
+                value === DEFAULT_LAYER_MARGIN ? old : { ...old, margin: value },
+              )
+            }
+          />
+        </Field>
+      )}
+    </>
+  );
+}
+
 /** The settings of a text or an image, below its row in the layer list */
 export function LayerSettings(props: {
   scene: Scene;
@@ -337,10 +420,11 @@ export function LayerSettings(props: {
         </div>
         <Segmented
           label="Align"
-          value={text.align ?? "center"}
+          value={textAlign(text)}
           options={ALIGN_ITEMS.map((item) => ({ value: item.align!, label: item.icon }))}
           onChange={(align) => change<TextInput>((old) => ({ ...old, align }))}
         />
+        <PlaceInputs layer={text} layerRef={ref} scene={scene} onChange={onChange} />
         <OpacityInput value={text.opacity ?? 1} onChange={setOpacity} />
       </div>
     );
@@ -381,6 +465,7 @@ export function LayerSettings(props: {
             />
           </div>
         )}
+        <PlaceInputs layer={props.image} layerRef={ref} scene={scene} onChange={onChange} />
         <OpacityInput value={props.image.opacity ?? 1} onChange={setOpacity} />
       </div>
     );

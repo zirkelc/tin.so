@@ -47,6 +47,7 @@ describe("toSvg", () => {
   test("should escape markup in code and titles", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       windows: [{ panes: [{ title: "<a>.html", language: "text", code: "<b>&</b>" }] }],
     });
 
@@ -62,6 +63,7 @@ describe("toSvg", () => {
   test("should draw a line below the title bar of a window with panes side by side and no tabs", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       windows: [{ split: "row", panes: [{ code: "a" }, { code: "b" }] }],
     });
     const header = scene.windows[0]!.header!;
@@ -79,6 +81,7 @@ describe("toSvg", () => {
   test("should place every character on the cell grid", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       padding: 0,
       windows: [{ titleBar: false, panes: [{ language: "text", code: "a 日b" }] }],
     });
@@ -104,7 +107,7 @@ describe("toSvg", () => {
 describe("renderScene", () => {
   test("should render an image without windows", async () => {
     // Arrange
-    const scene = await layout({ width: 400, height: 300, windows: [] });
+    const scene = await layout({ v: 1, width: 400, height: 300, windows: [] });
 
     // Act
     const png = await renderScene(scene, { scale: 1 });
@@ -115,7 +118,7 @@ describe("renderScene", () => {
 
   test("should render the scene of a layout at its size", async () => {
     // Arrange
-    const scene = await layout({ windows: [{ panes: [{ title: "a.ts", code: "x" }] }] });
+    const scene = await layout({ v: 1, windows: [{ panes: [{ title: "a.ts", code: "x" }] }] });
 
     // Act
     const png = await renderScene(scene, { scale: 1 });
@@ -128,7 +131,7 @@ describe("renderScene", () => {
 describe("render", () => {
   test("should render code with control characters", async () => {
     // Arrange
-    const spec = { windows: [{ panes: [{ code: "\u001b[31mred\u001b[0m\fnext\u0000" }] }] };
+    const spec = { v: 1, windows: [{ panes: [{ code: "\u001b[31mred\u001b[0m\fnext\u0000" }] }] };
 
     // Act
     const png = render(spec);
@@ -151,7 +154,7 @@ describe("render", () => {
 
   test("should embed the fonts in an SVG", async () => {
     // Arrange
-    const spec = { windows: [{ panes: [{ title: "a.ts", code: "x" }] }] };
+    const spec = { v: 1, windows: [{ panes: [{ title: "a.ts", code: "x" }] }] };
 
     // Act
     const svg = new TextDecoder().decode(await render(spec, { format: "svg" }));
@@ -171,7 +174,7 @@ describe("render", () => {
 
   test("should reject an invalid spec", async () => {
     // Act
-    const result = render({ windows: [{ panes: [] }] });
+    const result = render({ v: 1, windows: [{ panes: [] }] });
 
     // Assert
     await expect(result).rejects.toThrow();
@@ -179,7 +182,11 @@ describe("render", () => {
 });
 
 describe("metadata", () => {
-  const spec = { theme: "github", windows: [{ panes: [{ title: "a.ts", code: "<b>&</b>" }] }] };
+  const spec = {
+    v: 1,
+    theme: "github",
+    windows: [{ panes: [{ title: "a.ts", code: "<b>&</b>" }] }],
+  };
 
   test("should round trip the spec in a PNG", async () => {
     // Arrange
@@ -189,7 +196,7 @@ describe("metadata", () => {
     const read = await readImageSpec(png);
 
     // Assert
-    expect(read).toEqual({ v: 1, ...spec });
+    expect(read).toEqual(spec);
   });
 
   test("should round trip the spec in an SVG", async () => {
@@ -200,7 +207,7 @@ describe("metadata", () => {
     const read = await readImageSpec(new TextDecoder().decode(svg));
 
     // Assert
-    expect(read).toEqual({ v: 1, ...spec });
+    expect(read).toEqual(spec);
     expect(new TextDecoder().decode(svg)).toContain('source="https://example.com/"');
   });
 
@@ -232,7 +239,7 @@ describe("window-less", () => {
   test("should draw the code without window, shadow and border", async () => {
     // Arrange
     allowWindowsWithoutFrame();
-    const scene = await layout({ windows: [{ frame: false, panes: [{ code: "x" }] }] });
+    const scene = await layout({ v: 1, windows: [{ frame: false, panes: [{ code: "x" }] }] });
 
     // Act
     const svg = toSvg(scene);
@@ -250,7 +257,7 @@ describe("window controls", () => {
     ["color", ["#ff5f57", "#febc2e", "#28c840"]],
   ])("should draw %s window controls", async (controls, expected) => {
     // Arrange
-    const scene = await layout({ windows: [{ controls, panes: [{ code: "x" }] }] });
+    const scene = await layout({ v: 1, windows: [{ controls, panes: [{ code: "x" }] }] });
 
     // Act
     const svg = toSvg(scene);
@@ -265,6 +272,7 @@ describe("marks", () => {
   test("should draw bold text and lines for underline and strikethrough", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       windows: [
         {
           panes: [
@@ -295,6 +303,7 @@ describe("marks", () => {
     // Arrange
     const code = "const [count, setCount] = useState(0);";
     const scene = await layout({
+      v: 1,
       windows: [
         {
           panes: [
@@ -323,6 +332,7 @@ describe("mark colors", () => {
   test("should draw the fill of a mark behind its text, in the text color of the mark", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       windows: [
         {
           panes: [
@@ -351,6 +361,7 @@ describe("clipped panes", () => {
   test("should cut off the code of a pane that is smaller than its code", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       windows: [{ panes: [{ code: "a very long line of code", size: 40 }, { code: "x" }] }],
     });
 
@@ -366,7 +377,7 @@ describe("clipped panes", () => {
 describe("theme frames", () => {
   test("should fill the window of an editor theme with the background of its mode", async () => {
     // Arrange
-    const spec = { theme: "solarized", windows: [{ panes: [{ code: "x" }] }] };
+    const spec = { v: 1, theme: "solarized", windows: [{ panes: [{ code: "x" }] }] };
 
     // Act
     const dark = await layout({ ...spec, mode: "dark" });
@@ -387,6 +398,7 @@ describe("theme frames", () => {
     async ({ theme, background, keyword }) => {
       // Act
       const scene = await layout({
+        v: 1,
         theme,
         mode: "light",
         windows: [{ panes: [{ code: "if (x) {}", language: "ts" }] }],
@@ -403,6 +415,7 @@ describe("theme frames", () => {
   test("should color the code of the Vercel theme with the Vercel colors", async () => {
     // Arrange
     const spec = {
+      v: 1,
       theme: "vercel",
       windows: [{ panes: [{ code: 'const a = "b";', language: "ts" }] }],
     };
@@ -421,6 +434,7 @@ describe("theme frames", () => {
   test("should draw grid lines through the image along a window without a frame in the Vercel theme", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       theme: "vercel",
       mode: "dark",
       windows: [{ frame: false, panes: [{ code: "x" }] }],
@@ -442,6 +456,7 @@ describe("theme frames", () => {
   test("should draw a window with a frame in the Vercel theme without grid lines", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       theme: "vercel",
       mode: "dark",
       windows: [{ panes: [{ code: "x" }] }],
@@ -457,7 +472,7 @@ describe("theme frames", () => {
 
   test("should draw the shadow of a window without a blur filter", async () => {
     // Arrange
-    const scene = await layout({ windows: [{ panes: [{ title: "a.ts", code: "x" }] }] });
+    const scene = await layout({ v: 1, windows: [{ panes: [{ title: "a.ts", code: "x" }] }] });
 
     // Act
     const svg = toSvg(scene);
@@ -476,6 +491,7 @@ describe("theme frames", () => {
       // Arrange
       const pane = { title: "main.ts", language: "typescript", code: "const a = 1;" };
       const scene = await layout({
+        v: 1,
         theme,
         mode,
         windows: [
@@ -500,6 +516,7 @@ describe("background image", () => {
     // Arrange
     const src = "data:image/png;base64,iVBORw0KGgo=";
     const scene = await layout({
+      v: 1,
       width: 800,
       height: 400,
       backgroundImage: src,
@@ -519,6 +536,7 @@ describe("background image", () => {
   test("should draw only the fill for a background image from a URL", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       backgroundImage: "https://example.com/photo.jpg",
       windows: [{ panes: [{ code: "const a = 1;" }] }],
     });
@@ -537,6 +555,7 @@ describe("background colors", () => {
   test("should fill a window with its own background color", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       windows: [
         { background: "#123456", panes: [{ code: "const a = 1;" }] },
         { panes: [{ code: "b" }] },
@@ -553,6 +572,7 @@ describe("background colors", () => {
   test("should fill a popover with its own background color", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       windows: [
         { panes: [{ code: "const a = 1;", annotations: [{ ...popover, background: "#334455" }] }] },
       ],
@@ -568,6 +588,7 @@ describe("background colors", () => {
   test("should give a popover the background of its window, raised", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       windows: [
         { background: "#000000", panes: [{ code: "const a = 1;", annotations: [popover] }] },
       ],
@@ -583,6 +604,7 @@ describe("background colors", () => {
   test("should make a popover lighter than the window in dark mode and darker in light mode", async () => {
     // Arrange
     const spec = {
+      v: 1,
       theme: "solarized",
       windows: [{ panes: [{ code: "const a = 1;", annotations: [popover] }] }],
     };
@@ -604,7 +626,7 @@ describe("image background", () => {
 
   test("should fill the image with a solid color in place of the theme gradient", async () => {
     // Arrange
-    const scene = await layout({ background: "#123456", windows });
+    const scene = await layout({ v: 1, background: "#123456", windows });
 
     // Act
     const svg = toSvg(scene);
@@ -619,6 +641,7 @@ describe("image background", () => {
   test("should draw a linear gradient along the line of its CSS angle", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       background: "linear-gradient(90deg, #112233 25%, #445566)",
       width: 400,
       height: 200,
@@ -637,6 +660,7 @@ describe("image background", () => {
   test("should spread the stops without a position between their neighbors", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       background: "linear-gradient(90deg, #111111, #222222, #333333 80%, #444444)",
       windows,
     });
@@ -654,6 +678,7 @@ describe("image background", () => {
   test("should point a gradient to a corner so that its middle goes through the other corners", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       background: "linear-gradient(to right top, #112233, #445566)",
       width: 400,
       height: 200,
@@ -670,6 +695,7 @@ describe("image background", () => {
   test("should fade to transparent in the color of the next stop, as a browser does", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       background: "radial-gradient(at 0% 0%, #7c3aed 0px, transparent 50%), #0b0820",
       width: 400,
       height: 200,
@@ -690,7 +716,7 @@ describe("image background", () => {
 
   test("should draw the background with its opacity", async () => {
     // Arrange
-    const scene = await layout({ background: "#123456", backgroundOpacity: 0.4, windows });
+    const scene = await layout({ v: 1, background: "#123456", backgroundOpacity: 0.4, windows });
 
     // Act
     const svg = toSvg(scene);
@@ -741,7 +767,7 @@ describe("image background", () => {
     "should draw the background preset of the theme $theme in the mode $mode by default",
     async ({ theme, mode, base, glow }) => {
       // Arrange
-      const scene = await layout({ theme, mode, windows });
+      const scene = await layout({ v: 1, theme, mode, windows });
 
       // Act
       const svg = toSvg(scene);
@@ -754,7 +780,7 @@ describe("image background", () => {
 
   test("should draw the Copilot background for the GitHub theme in the dark mode by default", async () => {
     // Arrange
-    const scene = await layout({ theme: "github", mode: "dark", windows });
+    const scene = await layout({ v: 1, theme: "github", mode: "dark", windows });
 
     // Act
     const svg = toSvg(scene);
@@ -862,7 +888,7 @@ describe("image background", () => {
 
   test("should leave the image transparent at the opacity 0", async () => {
     // Act
-    const scene = await layout({ backgroundOpacity: 0, windows });
+    const scene = await layout({ v: 1, backgroundOpacity: 0, windows });
 
     // Assert
     expect(scene.background).toBe(false);
@@ -887,10 +913,16 @@ describe("ambient backgrounds", () => {
     "should make soft glows of the theme colors in the mode $mode",
     async ({ mode, css }) => {
       // Arrange
-      const expected = await layout({ theme: "github", mode, background: css, windows });
+      const expected = await layout({ v: 1, theme: "github", mode, background: css, windows });
 
       // Act
-      const scene = await layout({ theme: "github", mode, background: "ambient-theme", windows });
+      const scene = await layout({
+        v: 1,
+        theme: "github",
+        mode,
+        background: "ambient-theme",
+        windows,
+      });
 
       // Assert
       expect(scene.customBackground).toEqual(expected.customBackground);
@@ -926,10 +958,10 @@ describe("ambient backgrounds", () => {
     "should make a halo of the main theme color for $background",
     async ({ background, css }) => {
       // Arrange
-      const expected = await layout({ theme: "github", background: css, windows });
+      const expected = await layout({ v: 1, theme: "github", background: css, windows });
 
       // Act
-      const scene = await layout({ theme: "github", background, windows });
+      const scene = await layout({ v: 1, theme: "github", background, windows });
 
       // Assert
       expect(scene.customBackground).toEqual(expected.customBackground);
@@ -942,6 +974,7 @@ describe("ambient backgrounds", () => {
 
     // Act
     const scene = await layout({
+      v: 1,
       theme: "github",
       background: "ambient-code",
       windows: [{ panes: [{ language: "typescript", code }] }],
@@ -956,7 +989,7 @@ describe("ambient backgrounds", () => {
 
   test("should draw a blurred copy of the code behind the window", async () => {
     // Act
-    const scene = await layout({ theme: "github", background: "ambient-blur", windows });
+    const scene = await layout({ v: 1, theme: "github", background: "ambient-blur", windows });
     const svg = toSvg(scene);
 
     // Assert
@@ -967,7 +1000,7 @@ describe("ambient backgrounds", () => {
 
   test("should thicken the glyphs of the blurred copy with a stroke in their color, not with a filter", async () => {
     // Act
-    const scene = await layout({ theme: "github", background: "ambient-blur", windows });
+    const scene = await layout({ v: 1, theme: "github", background: "ambient-blur", windows });
     const svg = toSvg(scene);
 
     // Assert
@@ -986,7 +1019,12 @@ describe("ambient backgrounds", () => {
     const oneLine = [{ panes: [{ code: "const sizes = [12, 16, 24];", language: "typescript" }] }];
 
     // Act
-    const scene = await layout({ theme: "github", background: "ambient-blur", windows: oneLine });
+    const scene = await layout({
+      v: 1,
+      theme: "github",
+      background: "ambient-blur",
+      windows: oneLine,
+    });
     const svg = toSvg(scene);
 
     // Assert
@@ -1001,7 +1039,12 @@ describe("ambient backgrounds", () => {
     const oneLine = [{ panes: [{ code: "const sizes = [12, 16, 24];", language: "typescript" }] }];
 
     // Act
-    const scene = await layout({ theme: "github", background: "ambient-blur", windows: oneLine });
+    const scene = await layout({
+      v: 1,
+      theme: "github",
+      background: "ambient-blur",
+      windows: oneLine,
+    });
     const svg = toSvg(scene);
 
     // Assert
@@ -1016,7 +1059,7 @@ describe("ambient backgrounds", () => {
 
   test("should draw no blurred copy for the other backgrounds", async () => {
     // Act
-    const scene = await layout({ theme: "github", windows });
+    const scene = await layout({ v: 1, theme: "github", windows });
     const svg = toSvg(scene);
 
     // Assert
@@ -1029,6 +1072,7 @@ describe("highlight colors", () => {
   test("should tint a highlighted line in its color and draw a bar in the full color", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       windows: [
         {
           panes: [
@@ -1058,6 +1102,7 @@ describe("wavy marks", () => {
   test("should draw a wavy line below the text in the error color, and keep the text color", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       theme: "github",
       windows: [
         {
@@ -1083,6 +1128,7 @@ describe("wavy marks", () => {
   test("should draw the wavy line in the color of the mark", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       windows: [
         {
           panes: [
@@ -1108,6 +1154,7 @@ describe("ansi", () => {
   test("should color terminal output with the terminal colors of the theme", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       theme: "github",
       windows: [
         {
@@ -1134,6 +1181,7 @@ describe("ansi", () => {
   test("should end a color at a reset without a number, as git writes it", async () => {
     // Arrange
     const spec = {
+      v: 1,
       theme: "github",
       windows: [{ panes: [{ language: "ansi", code: "\u001b[36m@@ -1 +1 @@\u001b[m context" }] }],
     };
@@ -1150,7 +1198,7 @@ describe("ansi", () => {
 
   test("should read code with escape codes as terminal output when the language is auto", async () => {
     // Arrange
-    const spec = { windows: [{ panes: [{ code: "\u001b[32mok\u001b[0m" }] }] };
+    const spec = { v: 1, windows: [{ panes: [{ code: "\u001b[32mok\u001b[0m" }] }] };
 
     // Act
     const scene = await layout(spec);
@@ -1164,6 +1212,7 @@ describe("ansi", () => {
   test("should mark the visible text of terminal output", async () => {
     // Arrange
     const spec = {
+      v: 1,
       windows: [
         {
           panes: [
@@ -1189,8 +1238,8 @@ describe("ansi", () => {
 describe("solid title bar", () => {
   test("should fill the title bar and draw a line below it", async () => {
     // Arrange
-    const spec = { windows: [{ titleBar: "solid" as const, panes: [{ code: "x" }] }] };
-    const plain = { windows: [{ panes: [{ code: "x" }] }] };
+    const spec = { v: 1, windows: [{ titleBar: "solid" as const, panes: [{ code: "x" }] }] };
+    const plain = { v: 1, windows: [{ panes: [{ code: "x" }] }] };
 
     // Act
     const svg = toSvg(await layout(spec));
@@ -1204,7 +1253,7 @@ describe("solid title bar", () => {
 
   test("should give the title the same space above and below in the bar", async () => {
     // Arrange
-    const spec = { windows: [{ titleBar: "solid" as const, panes: [{ code: "x" }] }] };
+    const spec = { v: 1, windows: [{ titleBar: "solid" as const, panes: [{ code: "x" }] }] };
 
     // Act
     const scene = await layout(spec);
@@ -1219,6 +1268,7 @@ describe("solid title bar", () => {
 
 describe("texts", () => {
   const spec = {
+    v: 1,
     texts: [{ text: "Lambdas & <more>", font: "geist", weight: 700, opacity: 0.5 }],
     windows: [{ panes: [{ code: "x" }] }],
   };
@@ -1255,6 +1305,7 @@ describe("image layers and order", () => {
   test("should draw an image layer with its size and opacity", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       images: [{ src: LOGO, x: 10, y: 12, height: 10, opacity: 0.5 }],
       windows: [{ panes: [{ code: "x" }] }],
     });
@@ -1271,6 +1322,7 @@ describe("image layers and order", () => {
   test("should draw a placeholder for an image without data", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       images: [
         { x: 10, y: 12, width: 40, height: 20 },
         { src: "https://example.com/logo.png", x: 60, y: 12, width: 40, height: 20 },
@@ -1292,6 +1344,7 @@ describe("image layers and order", () => {
   test("should draw a square placeholder for an image without data and without a size", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       images: [{ x: 0, y: 0, width: 30 }],
       windows: [{ panes: [{ code: "x" }] }],
     });
@@ -1303,6 +1356,7 @@ describe("image layers and order", () => {
   test("should draw a text with a lower z behind the windows", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       texts: [{ text: "Behind", z: -1 }],
       windows: [{ panes: [{ code: "x" }] }],
     });
@@ -1317,6 +1371,7 @@ describe("image layers and order", () => {
   test("should draw a popover in front of the later windows that do not overlap its window", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       windows: [
         { panes: [{ code: "x", annotations: [{ line: 1, code: "type X" }] }] },
         { panes: [{ code: "y" }] },
@@ -1334,6 +1389,7 @@ describe("image layers and order", () => {
   test("should draw a popover directly above its window, behind a later window that overlaps it", async () => {
     // Arrange
     const scene = await layout({
+      v: 1,
       width: 800,
       height: 600,
       windows: [

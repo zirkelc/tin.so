@@ -1,4 +1,11 @@
-import { parseSpec, SpecError, type ImageInput, type SpecInput, type TextInput } from "./spec.ts";
+import { PRESET_SCHEMA_URL } from "./json-schema.ts";
+import {
+  SpecError,
+  validatePreset,
+  type ImageInput,
+  type SpecInput,
+  type TextInput,
+} from "./spec.ts";
 import { DEFAULT_THEME } from "./themes/index.ts";
 
 const DEFAULT_MODE = "dark";
@@ -25,7 +32,7 @@ export type PresetGroup = (typeof PRESET_GROUPS)[number];
 const GROUP_FIELDS = {
   theme: ["theme"],
   mode: ["mode"],
-  background: ["background", "backgroundOpacity", "backgroundImage"],
+  background: ["background"],
   font: ["font"],
   spacing: ["padding", "gap", "direction"],
   size: ["aspectRatio", "width", "height"],
@@ -34,7 +41,7 @@ const GROUP_FIELDS = {
 } as const satisfies Record<PresetGroup, ReadonlyArray<keyof SpecInput>>;
 
 /** The fields of a window that the window group of a preset sets */
-export const WINDOW_STYLE_FIELDS = ["frame", "titleBar", "tabs", "controls"] as const;
+export const WINDOW_STYLE_FIELDS = ["frame", "titleBar", "tabs", "controls", "background"] as const;
 
 type WindowStyle = Partial<Pick<WindowLayer, (typeof WINDOW_STYLE_FIELDS)[number]>>;
 type WindowLayer = Extract<SpecInput["layers"][number], { type: "window" }>;
@@ -44,6 +51,8 @@ type PresetLayer = WindowLayer | TextInput | ImageInput;
 export type Preset = Partial<
   Pick<SpecInput, (typeof GROUP_FIELDS)[Exclude<PresetGroup, "layers">][number]>
 > & {
+  // The URL of the preset schema, whose path names the spec version of the fields
+  $schema?: string;
   window?: WindowStyle;
   layers?: Array<PresetLayer>;
 };
@@ -82,10 +91,15 @@ export function pickPreset({
   groups: ReadonlyArray<PresetGroup>;
   layers?: ReadonlyArray<number>;
 }): Preset {
-  const preset: Record<string, unknown> = pick(
-    spec,
-    groups.flatMap((group) => GROUP_FIELDS[group]),
-  );
+  const preset: Record<string, unknown> = {
+    $schema: PRESET_SCHEMA_URL,
+    ...pick(
+      spec,
+      groups.flatMap((group) => GROUP_FIELDS[group]),
+    ),
+  };
+  if (spec.background !== undefined && groups.includes("background"))
+    preset.background = omit(spec.background, [PRESET_MARK]);
   // A spec leaves out the default theme and mode, but a preset of their group must name them
   if (groups.includes("theme")) preset.theme = spec.theme ?? DEFAULT_THEME;
   if (groups.includes("mode")) preset.mode = spec.mode ?? DEFAULT_MODE;
@@ -101,6 +115,34 @@ export function pickPreset({
     if (layers.length > 0) preset.layers = layers;
   }
   return preset as Preset;
+}
+
+/**
+ * The part of a preset with only the given groups. The layers group keeps the layers at the given
+ * indexes, or all layers.
+ */
+export function presetPart({
+  preset,
+  groups,
+  layers: indexes,
+}: {
+  preset: Preset;
+  groups: ReadonlyArray<PresetGroup>;
+  layers?: ReadonlyArray<number>;
+}): Preset {
+  const part: Preset = {
+    ...(preset.$schema !== undefined && { $schema: preset.$schema }),
+    ...pick(
+      preset,
+      groups.flatMap((group) => GROUP_FIELDS[group]),
+    ),
+  };
+  if (groups.includes("window") && preset.window !== undefined) part.window = preset.window;
+  const layers = groups.includes("layers")
+    ? preset.layers?.filter((_layer, index) => indexes === undefined || indexes.includes(index))
+    : undefined;
+  if (layers !== undefined && layers.length > 0) part.layers = layers;
+  return part;
 }
 
 /** The groups that a preset holds, in the order of the groups */
@@ -128,7 +170,11 @@ export function applyPreset({
   name: string;
 }): SpecInput {
   const groups = presetGroups(preset);
-  const { window, layers, ...fields } = preset;
+  const { $schema: _schema, window, layers, ...fields } = preset;
+  // A background picture of a preset keeps the name of the preset, so that a link, which does not
+  // hold the picture, can get it again from the preset
+  if (fields.background?.image !== undefined)
+    fields.background = { ...fields.background, [PRESET_MARK]: name } as typeof fields.background;
   const cleared = omit(
     spec,
     groups.flatMap((group) => GROUP_FIELDS[group]),
@@ -146,43 +192,12 @@ export function applyPreset({
 }
 
 /**
- * Checks a preset from a file or from storage. A preset holds only the fields of the groups, a
- * window style and windows, texts and images. Its values must be valid in a spec. Throws a
- * SpecError.
+ * Checks a preset from a file or from storage with the preset schema: the image fields of a spec,
+ * a window style, and windows, texts and images. Throws a SpecError.
  */
 export function checkPreset(input: unknown): Preset {
   if (typeof input !== "object" || input === null || Array.isArray(input))
     throw new SpecError(["(root): a preset is a JSON object"]);
-  const record = input as Record<string, unknown>;
-  const fields: ReadonlyArray<string> = Object.values(GROUP_FIELDS).flat();
-  const issues = Object.keys(record)
-    .filter((key) => !fields.includes(key) && !["$schema", "window", "layers"].includes(key))
-    .map((key) => `${key}: unknown field. A preset holds only image settings and layers`);
-  const window = record.window;
-  if (window !== undefined) {
-    const keys = typeof window === "object" && window !== null ? Object.keys(window) : [];
-    if (
-      keys.length === 0 ||
-      keys.some((key) => !(WINDOW_STYLE_FIELDS as ReadonlyArray<string>).includes(key))
-    )
-      issues.push(`window: an object with only ${WINDOW_STYLE_FIELDS.join(", ")}`);
-  }
-  const layers = record.layers;
-  if (layers !== undefined && !Array.isArray(layers))
-    issues.push("layers: a list of windows, texts and images");
-  if (Array.isArray(layers))
-    layers.forEach((layer, index) => {
-      const type =
-        typeof layer === "object" && layer !== null
-          ? (layer as { type?: unknown }).type
-          : undefined;
-      if (type !== "window" && type !== "text" && type !== "image")
-        issues.push(`layers.${index}: a preset holds only windows, texts and images`);
-    });
-  if (issues.length > 0) throw new SpecError(issues);
-  const { $schema: _schema, ...preset } = record;
-  // The values are valid when a spec with the preset is valid
-  const spec = { layers: [{ type: "window", panes: [{ code: "" }] }] } as SpecInput;
-  parseSpec(applyPreset({ spec, preset: preset as Preset, name: "check" }));
-  return preset as Preset;
+  validatePreset(input);
+  return input as Preset;
 }

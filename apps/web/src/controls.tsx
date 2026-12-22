@@ -34,7 +34,8 @@ export function Segmented<VALUE extends string | number>(props: {
   /** An explanation of the setting, which shows when the pointer is on the label */
   help?: string;
   value: VALUE;
-  options: Array<{ value: VALUE; label: ReactNode }>;
+  /** Each option, with a name for an option whose label is an icon */
+  options: Array<{ value: VALUE; label: ReactNode; name?: string }>;
   disabled?: boolean;
   onChange: (value: VALUE) => void;
 }) {
@@ -50,6 +51,8 @@ export function Segmented<VALUE extends string | number>(props: {
             type="button"
             role="radio"
             aria-checked={option.value === props.value}
+            aria-label={option.name}
+            title={option.name}
             disabled={props.disabled}
             onClick={() => props.onChange(option.value)}
           >

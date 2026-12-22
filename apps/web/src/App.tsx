@@ -50,7 +50,7 @@ import {
   windowsOf,
   withoutMissingParts,
 } from "./spec-edits.ts";
-import { withDefaultPreset } from "./presets.ts";
+import { withDefaultPreset, withPresetPictures } from "./presets.ts";
 import { PresetMenu } from "./preset-menu.tsx";
 import { DEFAULT_SPEC, readSpecFromUrl, writeSpecToUrl } from "./state.ts";
 import { readSharedSpec, receiveLaunchedFiles } from "./share.ts";
@@ -71,7 +71,7 @@ type ExportStatus =
 
 /** Why an export can take some time. The card shows it only when the export is not done soon. */
 function exportHint(spec: SpecInput, format: ImageFormat, scale: number): string {
-  const blur = spec.background === "ambient-blur";
+  const blur = spec.background?.color === "ambient-blur";
   const large = format === "png" && scale >= 4;
   if (blur && large) return "The blurred background takes longer to render at 4x.";
   if (blur) return "The blurred background takes longer to render.";
@@ -307,8 +307,13 @@ export function App() {
     } else {
       // A link with an invalid spec opens the default spec
       // A new image without a link starts with the default preset
+      // The pictures of a preset that the link does not hold come from the presets of this browser
       opened = readSpecFromUrl().then(async (fromUrl) =>
-        openSpec(fromUrl ?? (await withDefaultPreset(DEFAULT_SPEC))).then(noteMissingImages, () => {
+        openSpec(
+          fromUrl
+            ? await withPresetPictures(latestVersion(fromUrl))
+            : await withDefaultPreset(DEFAULT_SPEC),
+        ).then(noteMissingImages, () => {
           if (!fromUrl) return;
           void openSpec(DEFAULT_SPEC).catch(() => {});
           flash(
@@ -363,8 +368,8 @@ export function App() {
 
   // Opens the spec of an image that tin.so made
   const openImageSpec = useCallback(
-    (fromImage: unknown, name: string) =>
-      openSpec(fromImage as SpecInput).then(
+    async (fromImage: unknown, name: string) =>
+      openSpec(await withPresetPictures(latestVersion(fromImage as SpecInput))).then(
         () => {
           setSelected({ windows: [0] });
           flash(`Opened ${name}`);

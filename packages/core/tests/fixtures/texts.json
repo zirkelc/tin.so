@@ -1,19 +1,10 @@
 {
+  "v": 3,
   "theme": "github",
-  "background": "radial-gradient(circle at 50% 45%, #1c1c1c 0%, #0d0d0d 70%)",
-  "texts": [
-    { "text": "Lambdas", "size": 28, "weight": 700 },
+  "background": { "color": "radial-gradient(circle at 50% 45%, #1c1c1c 0%, #0d0d0d 70%)" },
+  "layers": [
     {
-      "text": "tin.so",
-      "position": "bottom",
-      "font": "code",
-      "size": 14,
-      "weight": 400,
-      "opacity": 0.6
-    }
-  ],
-  "windows": [
-    {
+      "type": "window",
       "title": "main.ts",
       "panes": [
         {
@@ -21,6 +12,17 @@
           "code": "const add = (a: number, b: number) => a + b;\nconst double = (n: number) => n * 2;"
         }
       ]
+    },
+    { "type": "text", "text": "Lambdas", "size": 28, "weight": 700 },
+    {
+      "type": "text",
+      "text": "tin.so",
+      "position": "bottom-right",
+      "margin": 16,
+      "font": "code",
+      "size": 14,
+      "weight": 400,
+      "opacity": 0.6
     }
   ]
 }

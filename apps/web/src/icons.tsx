@@ -1,3 +1,4 @@
+import type { LayerPosition } from "@tin.so/core";
 import type { ReactNode } from "react";
 
 // Small line icons for the controls in the image, on a 16 x 16 grid
@@ -261,6 +262,27 @@ export const TextIcon = () => (
     <path d="M6 13h4" />
   </Glyph>
 );
+
+// A frame with a mark in one corner, or with no mark
+/** A point of the image edge, such as top-left, as a square in the frame. Without one, a free place. */
+export const PositionIcon = (props: { position?: LayerPosition }) => {
+  const [vertical, horizontal] = props.position?.split("-") ?? [];
+  const x = horizontal === "left" ? 4.5 : horizontal === "right" ? 8.5 : 6.5;
+  const y = vertical === "top" ? 4.5 : vertical === "bottom" ? 8.5 : 6.5;
+  return (
+    <Glyph>
+      <rect
+        x="2.5"
+        y="2.5"
+        width="11"
+        height="11"
+        rx="2"
+        strokeDasharray={props.position ? undefined : "2 1.5"}
+      />
+      <rect x={x} y={y} width="3" height="3" fill="currentColor" stroke="none" />
+    </Glyph>
+  );
+};
 
 export const TextAlignLeftIcon = () => (
   <Glyph>

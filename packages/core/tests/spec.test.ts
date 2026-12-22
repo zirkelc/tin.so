@@ -33,13 +33,13 @@ function specIssues(input: unknown): Array<string> {
 
 // A spec with one window and one pane with the given fields
 function paneSpec(pane: Record<string, unknown>): unknown {
-  return { windows: [{ panes: [{ ...PANE, ...pane }] }] };
+  return { v: 1, windows: [{ panes: [{ ...PANE, ...pane }] }] };
 }
 
 describe("parseSpec", () => {
   test("should accept a spec without windows", () => {
     // Arrange
-    const input = { width: 400, height: 300, windows: [] };
+    const input = { v: 1, width: 400, height: 300, windows: [] };
 
     // Act
     const spec = parseSpec(input);
@@ -50,17 +50,17 @@ describe("parseSpec", () => {
 
   test("should apply the defaults", () => {
     // Arrange
-    const input = { windows: [{ panes: [{ code: "x" }] }] };
+    const input = { v: 1, windows: [{ panes: [{ code: "x" }] }] };
 
     // Act
     const spec = parseSpec(input);
 
     // Assert
     expect(spec).toEqual({
-      v: 2,
+      v: 3,
       theme: "github",
       mode: "dark",
-      backgroundOpacity: 1,
+      background: { opacity: 1 },
       padding: 64,
       direction: "column",
       gap: 24,
@@ -89,7 +89,7 @@ describe("parseSpec", () => {
 
   test("should reject unknown keys", () => {
     // Arrange
-    const input = { windows: [{ panes: [{ code: "x", lang: "ts" }] }] };
+    const input = { v: 1, windows: [{ panes: [{ code: "x", lang: "ts" }] }] };
 
     // Act
     const parse = () => parseSpec(input);
@@ -100,7 +100,7 @@ describe("parseSpec", () => {
 
   test("should list the valid values of an unknown theme", () => {
     // Arrange
-    const input = { theme: "zenburn", windows: [{ panes: [{ code: "x" }] }] };
+    const input = { v: 1, theme: "zenburn", windows: [{ panes: [{ code: "x" }] }] };
 
     // Act
     let error: SpecError | undefined;
@@ -118,7 +118,7 @@ describe("parseSpec", () => {
 
   test("should reject a window without panes", () => {
     // Arrange
-    const input = { windows: [{ panes: [] }] };
+    const input = { v: 1, windows: [{ panes: [] }] };
 
     // Act
     const parse = () => parseSpec(input);
@@ -129,7 +129,7 @@ describe("parseSpec", () => {
 
   test("should reject an invalid line range", () => {
     // Arrange
-    const input = { windows: [{ panes: [{ code: "x", highlight: ["2..4"] }] }] };
+    const input = { v: 1, windows: [{ panes: [{ code: "x", highlight: ["2..4"] }] }] };
 
     // Act
     const parse = () => parseSpec(input);
@@ -168,7 +168,7 @@ describe("limits", () => {
     "should reject the aspect ratio %s",
     (aspectRatio) => {
       // Arrange
-      const input = { aspectRatio, windows: [{ panes: [{ code: "x" }] }] };
+      const input = { v: 1, aspectRatio, windows: [{ panes: [{ code: "x" }] }] };
 
       // Act
       const parse = () => parseSpec(input);
@@ -180,7 +180,7 @@ describe("limits", () => {
 
   test.each([["5-3"], ["1-30000000"], [30_000_000]])("should reject the highlight %s", (range) => {
     // Arrange
-    const input = { windows: [{ panes: [{ code: "x", highlight: [range] }] }] };
+    const input = { v: 1, windows: [{ panes: [{ code: "x", highlight: [range] }] }] };
 
     // Act
     const parse = () => parseSpec(input);
@@ -197,8 +197,8 @@ describe("input limits", () => {
       "the code of a popover",
       paneSpec({ annotations: [{ line: 1, match: "x", code: "x".repeat(100_001) }] }),
     ],
-    ["the windows", { windows: Array.from({ length: 51 }, () => ({ panes: [PANE] })) }],
-    ["the panes", { windows: [{ panes: Array.from({ length: 21 }, () => PANE) }] }],
+    ["the windows", { v: 1, windows: Array.from({ length: 51 }, () => ({ panes: [PANE] })) }],
+    ["the panes", { v: 1, windows: [{ panes: Array.from({ length: 21 }, () => PANE) }] }],
     [
       "the annotations",
       paneSpec({
@@ -213,7 +213,7 @@ describe("input limits", () => {
     ],
     ["the highlight entries", paneSpec({ highlight: Array.from({ length: 1_001 }, () => 1) })],
     ["the pane title", paneSpec({ title: "a".repeat(201) })],
-    ["the window title", { windows: [{ title: "a".repeat(201), panes: [PANE] }] }],
+    ["the window title", { v: 1, windows: [{ title: "a".repeat(201), panes: [PANE] }] }],
   ])("should reject too many characters or entries in %s", (_, input) => {
     // Act
     const issues = specIssues(input);
@@ -225,6 +225,7 @@ describe("input limits", () => {
   test("should accept the largest number of characters and entries", () => {
     // Arrange
     const input = {
+      v: 1,
       windows: Array.from({ length: 50 }, () => ({
         title: "a".repeat(200),
         panes: Array.from({ length: 20 }, () => PANE),
@@ -255,7 +256,7 @@ describe("input limits", () => {
     ["y", Number.NaN],
   ])("should reject the window position %s: %d", (field, value) => {
     // Arrange
-    const input = { windows: [{ [field]: value, panes: [PANE] }] };
+    const input = { v: 1, windows: [{ [field]: value, panes: [PANE] }] };
 
     // Act
     const issues = specIssues(input);
@@ -282,7 +283,7 @@ describe("input limits", () => {
 
   test("should accept the farthest positions", () => {
     // Arrange
-    const input = { windows: [{ x: -8_192, y: 8_192, panes: [PANE] }] };
+    const input = { v: 1, windows: [{ x: -8_192, y: 8_192, panes: [PANE] }] };
 
     // Act
     const spec = parseSpec(input);
@@ -297,7 +298,7 @@ describe("aspect ratio with a size", () => {
     "should accept an aspect ratio with %o",
     (size) => {
       // Arrange
-      const input = { aspectRatio: "16:9", ...size, windows: [{ panes: [PANE] }] };
+      const input = { v: 1, aspectRatio: "16:9", ...size, windows: [{ panes: [PANE] }] };
 
       // Act
       const spec = parseSpec(input);
@@ -309,7 +310,13 @@ describe("aspect ratio with a size", () => {
 
   test("should reject an aspect ratio with a width and a height", () => {
     // Arrange
-    const input = { aspectRatio: "16:9", width: 1_600, height: 900, windows: [{ panes: [PANE] }] };
+    const input = {
+      v: 1,
+      aspectRatio: "16:9",
+      width: 1_600,
+      height: 900,
+      windows: [{ panes: [PANE] }],
+    };
 
     // Act
     const issues = specIssues(input);
@@ -322,7 +329,7 @@ describe("aspect ratio with a size", () => {
 
   test("should give one message for an aspect ratio in a bad format", () => {
     // Arrange
-    const input = { aspectRatio: "wide", windows: [{ panes: [PANE] }] };
+    const input = { v: 1, aspectRatio: "wide", windows: [{ panes: [PANE] }] };
 
     // Act
     const issues = specIssues(input);
@@ -390,7 +397,7 @@ describe("issue messages", () => {
 
   test("should name a missing required field", () => {
     // Act
-    const issues = specIssues({ windows: [{ panes: [{ title: "a.ts" }] }] });
+    const issues = specIssues({ v: 1, windows: [{ panes: [{ title: "a.ts" }] }] });
 
     // Assert
     expect(issues).toEqual(["windows.0.panes.0.code: required field missing"]);
@@ -398,35 +405,37 @@ describe("issue messages", () => {
 });
 
 describe("spec version", () => {
-  test("should read a spec with windows and without a version as version 1", () => {
+  test("should read a spec with windows and without a version as the latest version", () => {
     // Act
-    const spec = parseSpec({ windows: [{ panes: [PANE] }] });
+    const issues = specIssues({ windows: [{ panes: [PANE] }] });
 
     // Assert
-    expect(spec.v).toBe(2);
-    expect(spec.layers.map((layer) => layer.type)).toEqual(["window"]);
+    expect(issues).toEqual([
+      "layers: required field missing",
+      'windows: unknown field. Version 2 puts windows, texts and images into layers, each with its type. A spec of version 1 needs "v": 1',
+    ]);
   });
 
-  test("should change version 1 into version 2", () => {
+  test("should change version 1 into the latest version", () => {
     // Act
     const spec = parseSpec({ v: 1, windows: [{ panes: [PANE] }] });
 
     // Assert
-    expect(spec.v).toBe(2);
+    expect(spec.v).toBe(3);
   });
 
-  test("should support version 2 as the latest version", () => {
+  test("should support version 3 as the latest version", () => {
     // Assert
-    expect(LATEST_SPEC_VERSION).toBe(2);
+    expect(LATEST_SPEC_VERSION).toBe(3);
   });
 
   test("should ask for an update for a newer version", () => {
     // Act
-    const issues = specIssues({ v: 3, layers: [] });
+    const issues = specIssues({ v: 4, layers: [] });
 
     // Assert
     expect(issues).toEqual([
-      "v: This spec has version 3, but this tin.so supports up to version 2. Update tin.so.",
+      "v: This spec has version 4, but this tin.so supports up to version 3. Update tin.so.",
     ]);
   });
 
@@ -445,6 +454,7 @@ describe("spec version", () => {
 
 describe("mark colors", () => {
   const withMark = (mark: Record<string, unknown>) => ({
+    v: 1,
     windows: [{ panes: [{ code: "a", marks: [{ line: 1, match: "a", ...mark }] }] }],
   });
 
@@ -487,20 +497,20 @@ describe("version from $schema", () => {
 
   test("should read the version of the $schema URL without v", () => {
     // Act
-    const spec = parseSpec({ $schema: schemaUrl(1), windows: [{ panes: [PANE] }] });
+    const spec = parseSpec({ v: 1, $schema: schemaUrl(1), windows: [{ panes: [PANE] }] });
 
     // Assert
-    expect(spec.v).toBe(2);
-    expect(spec.$schema).toBe(schemaUrl(2));
+    expect(spec.v).toBe(3);
+    expect(spec.$schema).toBe(schemaUrl(3));
   });
 
   test("should ask for an update for a newer version in the $schema URL", () => {
     // Act
-    const issues = specIssues({ $schema: schemaUrl(3), layers: [] });
+    const issues = specIssues({ $schema: schemaUrl(4), layers: [] });
 
     // Assert
     expect(issues).toEqual([
-      "$schema: This spec has version 3, but this tin.so supports up to version 2. Update tin.so.",
+      "$schema: This spec has version 4, but this tin.so supports up to version 3. Update tin.so.",
     ]);
   });
 
@@ -514,15 +524,18 @@ describe("version from $schema", () => {
     ]);
   });
 
-  test("should read a $schema URL without a version as version 1", () => {
+  test("should read a $schema URL without a version as the latest version", () => {
     // Act
-    const spec = parseSpec({
+    const issues = specIssues({
       $schema: "https://example.com/spec.json",
       windows: [{ panes: [PANE] }],
     });
 
     // Assert
-    expect(spec.v).toBe(2);
+    expect(issues).toEqual([
+      "layers: required field missing",
+      'windows: unknown field. Version 2 puts windows, texts and images into layers, each with its type. A spec of version 1 needs "v": 1',
+    ]);
   });
 
   test("should stamp the version of the $schema URL", () => {
@@ -538,6 +551,7 @@ describe("extension keys", () => {
   test("should ignore the keys that start with x- in every object", () => {
     // Arrange
     const input = {
+      v: 1,
       "x-editor": { zoom: 2 },
       windows: [
         {
@@ -599,7 +613,7 @@ describe("annotation type", () => {
 describe("pinned ids", () => {
   test.each(PINNED_IDS.themes)("should accept the theme %s", (theme) => {
     // Act
-    const spec = parseSpec({ theme, windows: [{ panes: [PANE] }] });
+    const spec = parseSpec({ v: 1, theme, windows: [{ panes: [PANE] }] });
 
     // Assert
     expect(spec.theme).toBe(RETIRED_THEMES[theme] ?? theme);
@@ -611,7 +625,7 @@ describe("pinned ids", () => {
     ["synthwave-84", "dracula"],
   ])("should open the retired theme %s as %s", (theme, replacement) => {
     // Act
-    const spec = parseSpec({ theme, windows: [{ panes: [PANE] }] });
+    const spec = parseSpec({ v: 1, theme, windows: [{ panes: [PANE] }] });
 
     // Assert
     expect(spec.theme).toBe(replacement);
@@ -620,7 +634,7 @@ describe("pinned ids", () => {
 
   test.each(PINNED_IDS.fonts)("should accept the font %s", (font) => {
     // Act
-    const spec = parseSpec({ font, windows: [{ panes: [PANE] }] });
+    const spec = parseSpec({ v: 1, font, windows: [{ panes: [PANE] }] });
 
     // Assert
     expect(spec.font).toBe(font);
@@ -670,10 +684,10 @@ describe("image background", () => {
     ["ambient-stage"],
   ])("should accept the background %j", (background) => {
     // Act
-    const spec = parseSpec({ background, windows: [{ panes: [PANE] }] });
+    const spec = parseSpec({ v: 1, background, windows: [{ panes: [PANE] }] });
 
     // Assert
-    expect(spec.background).toEqual(background);
+    expect(spec.background.color).toBe(background);
   });
 
   test.each([
@@ -692,7 +706,7 @@ describe("image background", () => {
     ["radial-gradient(at 20% 20%, #123456 10, #abcdef)"],
   ])("should reject the background %j", (background) => {
     // Act
-    const issues = specIssues({ background, windows: [{ panes: [PANE] }] });
+    const issues = specIssues({ v: 1, background, windows: [{ panes: [PANE] }] });
 
     // Assert
     expect(issues.length).toBe(1);
@@ -700,17 +714,17 @@ describe("image background", () => {
 
   test.each([[0], [0.5], [1]])("should accept the background opacity %j", (backgroundOpacity) => {
     // Act
-    const spec = parseSpec({ backgroundOpacity, windows: [{ panes: [PANE] }] });
+    const spec = parseSpec({ v: 1, backgroundOpacity, windows: [{ panes: [PANE] }] });
 
     // Assert
-    expect(spec.backgroundOpacity).toBe(backgroundOpacity);
+    expect(spec.background.opacity).toBe(backgroundOpacity);
   });
 
   test.each([[-0.1], [1.5], ["1"]])(
     "should reject the background opacity %j",
     (backgroundOpacity) => {
       // Act
-      const issues = specIssues({ backgroundOpacity, windows: [{ panes: [PANE] }] });
+      const issues = specIssues({ v: 1, backgroundOpacity, windows: [{ panes: [PANE] }] });
 
       // Assert
       expect(issues.length).toBe(1);
@@ -723,28 +737,29 @@ describe("background image", () => {
 
   test("should accept an image as a data URL", () => {
     // Act
-    const spec = parseSpec({ backgroundImage: PNG, windows: [{ panes: [PANE] }] });
+    const spec = parseSpec({ v: 1, backgroundImage: PNG, windows: [{ panes: [PANE] }] });
 
     // Assert
-    expect(spec.backgroundImage).toBe(PNG);
+    expect(spec.background.image).toBe(PNG);
   });
 
   test("should accept an image from an https URL", () => {
     // Act
     const spec = parseSpec({
+      v: 1,
       backgroundImage: "https://example.com/photo.jpg",
       windows: [{ panes: [PANE] }],
     });
 
     // Assert
-    expect(spec.backgroundImage).toBe("https://example.com/photo.jpg");
+    expect(spec.background.image).toBe("https://example.com/photo.jpg");
   });
 });
 
 describe("removed themes", () => {
   test("should reject a theme that was removed", () => {
     // Act
-    const issues = specIssues({ theme: "candy", windows: [{ panes: [PANE] }] });
+    const issues = specIssues({ v: 1, theme: "candy", windows: [{ panes: [PANE] }] });
 
     // Assert
     expect(issues.length).toBe(1);
@@ -755,6 +770,7 @@ describe("highlight entries with a color", () => {
   test("should accept a line or a range with a color", () => {
     // Act
     const spec = parseSpec({
+      v: 1,
       windows: [
         { panes: [{ code: "x", highlight: [{ lines: 1, color: "#388bfd" }, { lines: "2-3" }] }] },
       ],
@@ -770,6 +786,7 @@ describe("highlight entries with a color", () => {
   test("should reject a color that is not hex", () => {
     // Act
     const issues = specIssues({
+      v: 1,
       windows: [{ panes: [{ code: "x", highlight: [{ lines: 1, color: "blue" }] }] }],
     });
 
@@ -791,6 +808,7 @@ describe("new values", () => {
   test("should accept the mark style wavy, the language ansi and a solid title bar", () => {
     // Act
     const spec = parseSpec({
+      v: 1,
       windows: [
         {
           titleBar: "solid",
@@ -810,16 +828,13 @@ describe("new values", () => {
 describe("texts", () => {
   test("should apply the defaults of a text", () => {
     // Act
-    const spec = parseSpec({ texts: [{ text: "Lambdas" }], windows: [{ panes: [PANE] }] });
+    const spec = parseSpec({ v: 1, texts: [{ text: "Lambdas" }], windows: [{ panes: [PANE] }] });
 
     // Assert
     expect(spec.layers.filter((layer) => layer.type === "text")).toEqual([
       {
         type: "text",
         text: "Lambdas",
-        position: "top",
-        align: "center",
-        offset: 24,
         font: "inter",
         size: 32,
         weight: 600,
@@ -836,7 +851,7 @@ describe("texts", () => {
     [{ text: "x", color: "white" }, "texts.0.color"],
   ])("should reject the text %j", (text, path) => {
     // Act
-    const parse = () => parseSpec({ texts: [text], windows: [{ panes: [PANE] }] });
+    const parse = () => parseSpec({ v: 1, texts: [text], windows: [{ panes: [PANE] }] });
 
     // Assert
     expect(parse).toThrow(path);
@@ -847,7 +862,7 @@ describe("texts", () => {
     const texts = Array.from({ length: SPEC_LIMITS.texts + 1 }, () => ({ text: "x" }));
 
     // Act
-    const parse = () => parseSpec({ texts, windows: [{ panes: [PANE] }] });
+    const parse = () => parseSpec({ v: 1, texts, windows: [{ panes: [PANE] }] });
 
     // Assert
     expect(parse).toThrow(`${SPEC_LIMITS.texts + 1} texts, at most ${SPEC_LIMITS.texts}`);
@@ -859,11 +874,11 @@ describe("images", () => {
 
   test("should apply the defaults of an image", () => {
     // Act
-    const spec = parseSpec({ images: [{ src: LOGO }], windows: [{ panes: [PANE] }] });
+    const spec = parseSpec({ v: 1, images: [{ src: LOGO }], windows: [{ panes: [PANE] }] });
 
     // Assert
     expect(spec.layers.filter((layer) => layer.type === "image")).toEqual([
-      { type: "image", src: LOGO, position: "top", align: "center", offset: 24, opacity: 1 },
+      { type: "image", src: LOGO, opacity: 1 },
     ]);
   });
 
@@ -873,7 +888,7 @@ describe("images", () => {
     [{ src: LOGO, position: "middle" }, "images.0.position"],
   ])("should reject the image %j", (image, path) => {
     // Act
-    const parse = () => parseSpec({ images: [image], windows: [{ panes: [PANE] }] });
+    const parse = () => parseSpec({ v: 1, images: [image], windows: [{ panes: [PANE] }] });
 
     // Assert
     expect(parse).toThrow(path);
@@ -882,6 +897,7 @@ describe("images", () => {
   test("should accept an image from an https URL", () => {
     // Act
     const spec = parseSpec({
+      v: 1,
       images: [{ src: "https://example.com/logo.png" }],
       windows: [{ panes: [PANE] }],
     });
@@ -894,16 +910,17 @@ describe("images", () => {
 
   test("should accept an image without a source, which shows a placeholder", () => {
     // Act
-    const spec = parseSpec({ images: [{ width: 40, height: 20 }], windows: [{ panes: [PANE] }] });
+    const spec = parseSpec({
+      v: 1,
+      images: [{ width: 40, height: 20 }],
+      windows: [{ panes: [PANE] }],
+    });
 
     // Assert
     expect(spec.layers.find((layer) => layer.type === "image")).toEqual({
       type: "image",
       width: 40,
       height: 20,
-      position: "top",
-      align: "center",
-      offset: 24,
       opacity: 1,
     });
   });
@@ -913,7 +930,7 @@ describe("images", () => {
     const src = `data:image/png;base64,${"A".repeat(400_000)}`;
 
     // Act
-    const spec = parseSpec({ images: [{ src, width: 1 }], windows: [{ panes: [PANE] }] });
+    const spec = parseSpec({ v: 1, images: [{ src, width: 1 }], windows: [{ panes: [PANE] }] });
 
     // Assert
     expect(spec.layers.find((layer) => layer.type === "image")).toMatchObject({ src });
@@ -921,7 +938,7 @@ describe("images", () => {
 
   test("should accept a layer order on a window of version 1", () => {
     // Act
-    const spec = parseSpec({ windows: [{ panes: [PANE], z: 3 }] });
+    const spec = parseSpec({ v: 1, windows: [{ panes: [PANE], z: 3 }] });
 
     // Assert
     expect("z" in windowOf(spec)).toBe(false);
@@ -934,7 +951,7 @@ describe("layers", () => {
   test("should apply the defaults of each layer type", () => {
     // Arrange
     const input = {
-      v: 2,
+      v: 3,
       layers: [
         { type: "window", panes: [PANE] },
         { type: "image", src: LOGO },
@@ -958,13 +975,10 @@ describe("layers", () => {
           { code: "x", language: "auto", icon: "auto", highlight: [], annotations: [], marks: [] },
         ],
       },
-      { type: "image", src: LOGO, position: "top", align: "center", offset: 24, opacity: 1 },
+      { type: "image", src: LOGO, opacity: 1 },
       {
         type: "text",
         text: "Title",
-        position: "top",
-        align: "center",
-        offset: 24,
         font: "inter",
         size: 32,
         weight: 600,
@@ -973,12 +987,12 @@ describe("layers", () => {
     ]);
   });
 
-  test("should read a spec with layers and without a version as version 2", () => {
+  test("should read a spec with layers and without a version as the latest version", () => {
     // Act
     const spec = parseSpec({ layers: [{ type: "window", panes: [PANE] }] });
 
     // Assert
-    expect(spec.v).toBe(2);
+    expect(spec.v).toBe(3);
   });
 
   test("should reject a layer without a type", () => {
@@ -1030,7 +1044,7 @@ describe("layer places", () => {
 
   test("should give a text of version 1 with only y the x 0", () => {
     // Arrange
-    const input = { windows: [{ panes: [PANE] }], texts: [{ text: "Title", y: 24 }] };
+    const input = { v: 1, windows: [{ panes: [PANE] }], texts: [{ text: "Title", y: 24 }] };
 
     // Act
     const spec = migrateSpec(input);
@@ -1041,13 +1055,78 @@ describe("layer places", () => {
 
   test("should give a window of version 1 with only x the padding as y", () => {
     // Arrange
-    const input = { padding: 32, windows: [{ x: 100, panes: [PANE] }] };
+    const input = { v: 1, padding: 32, windows: [{ x: 100, panes: [PANE] }] };
 
     // Act
     const spec = migrateSpec(input);
 
     // Assert
     expect(spec.layers[0]).toEqual({ type: "window", x: 100, y: 32, panes: [PANE] });
+  });
+});
+
+describe("layer position and margin", () => {
+  test("should reject a layer with a position and with x and y", () => {
+    // Arrange
+    const input = {
+      v: 3,
+      layers: [{ type: "text", text: "Title", position: "bottom-right", x: 10, y: 10 }],
+    };
+
+    // Act
+    const issues = specIssues(input);
+
+    // Assert
+    expect(issues.length).toBe(1);
+    expect(issues[0]).toMatch(/^layers\.0: give position or x and y, not both/);
+  });
+
+  test.each([[0], [40], [{ top: 8 }], [{ top: 8, right: 0, bottom: 16, left: 4 }]])(
+    "should accept the margin %j",
+    (margin) => {
+      // Act
+      const spec = parseSpec({ v: 3, layers: [{ type: "image", width: 10, margin }] });
+
+      // Assert
+      expect(spec.layers[0]).toMatchObject({ margin });
+    },
+  );
+
+  test.each([[-1], [{ middle: 8 }], ["24"]])("should reject the margin %j", (margin) => {
+    // Act
+    const issues = specIssues({ v: 3, layers: [{ type: "image", width: 10, margin }] });
+
+    // Assert
+    expect(issues.length).toBe(1);
+    expect(issues[0]).toMatch(/^layers\.0\.margin/);
+  });
+
+  test("should explain the position of version 2 in a spec of version 3", () => {
+    // Act
+    const issues = specIssues({ v: 3, layers: [{ type: "text", text: "T", position: "top" }] });
+
+    // Assert
+    expect(issues.length).toBe(1);
+    expect(issues[0]).toMatch(/such as "top-center" or "bottom-right"$/);
+  });
+
+  test("should explain the offset of version 2 in a spec of version 3", () => {
+    // Act
+    const issues = specIssues({ v: 3, layers: [{ type: "text", text: "T", offset: 8 }] });
+
+    // Assert
+    expect(issues).toEqual([
+      "layers.0.offset: unknown field. Version 3 has margin in place of offset: the space around the layer, to the image edges and to the windows",
+    ]);
+  });
+
+  test("should explain a background picture of version 2 in a spec of version 3", () => {
+    // Act
+    const issues = specIssues({ v: 3, backgroundImage: "https://example.com/a.png", layers: [] });
+
+    // Assert
+    expect(issues.length).toBe(1);
+    expect(issues[0]).toMatch(/^backgroundImage: unknown field. Version 3 puts the background/);
   });
 });
 
@@ -1061,7 +1140,7 @@ describe("fields of the other version", () => {
 
     // Assert
     expect(issues).toEqual([
-      "texts: unknown field. Version 2 puts windows, texts and images into layers, each with its type",
+      'texts: unknown field. Version 2 puts windows, texts and images into layers, each with its type. A spec of version 1 needs "v": 1',
     ]);
   });
 
@@ -1087,7 +1166,7 @@ describe("fields of the other version", () => {
 
     // Assert
     expect(issues).toEqual([
-      "layers: unknown field. layers is in version 2: use the $schema URL of version 2, or remove v",
+      "layers: unknown field. layers is in version 2 and later: use the $schema URL of version 3, or remove v",
     ]);
   });
 });
@@ -1102,6 +1181,7 @@ describe("migrateSpec", () => {
   test("should put windows, images and texts into layers in their paint order", () => {
     // Arrange
     const input = {
+      v: 1,
       texts: [{ text: "T" }],
       images: [{ src: "data:image/svg+xml;base64,PHN2Zy8+", width: 1 }],
       windows: [
@@ -1126,6 +1206,7 @@ describe("migrateSpec", () => {
   test("should put a layer with a lower z behind the others", () => {
     // Arrange
     const input = {
+      v: 1,
       texts: [{ text: "T", x: 0, y: 0, z: -1 }],
       windows: [{ title: "A", panes: [PANE] }],
     };
@@ -1141,6 +1222,7 @@ describe("migrateSpec", () => {
   test("should keep the order of the windows that follow direction and gap", () => {
     // Arrange
     const input = {
+      v: 1,
       texts: [{ text: "T", x: 0, y: 0, z: 1 }],
       windows: [
         { title: "A", panes: [PANE], z: 2 },
@@ -1158,6 +1240,7 @@ describe("migrateSpec", () => {
   test("should keep the order of the texts and images above the windows", () => {
     // Arrange
     const input = {
+      v: 1,
       images: [{ src: "data:image/svg+xml;base64,PHN2Zy8+", width: 1 }],
       texts: [{ text: "T", z: -1 }],
       windows: [{ title: "A", panes: [PANE] }],
@@ -1172,7 +1255,7 @@ describe("migrateSpec", () => {
 
   test("should keep the keys of other tools", () => {
     // Arrange
-    const input = { "x-editor": { zoom: 2 }, windows: [{ "x-id": "w1", panes: [PANE] }] };
+    const input = { v: 1, "x-editor": { zoom: 2 }, windows: [{ "x-id": "w1", panes: [PANE] }] };
 
     // Act
     const spec = migrateSpec(input) as Record<string, any>;
@@ -1182,21 +1265,21 @@ describe("migrateSpec", () => {
     expect(spec.layers[0]["x-id"]).toBe("w1");
   });
 
-  test("should name version 2 in the version and in the $schema URL", () => {
+  test("should name the latest version in the version and in the $schema URL", () => {
     // Arrange
-    const input = { $schema: "https://tin.so/schema/v1.json", windows: [{ panes: [PANE] }] };
+    const input = { v: 1, $schema: "https://tin.so/schema/v1.json", windows: [{ panes: [PANE] }] };
 
     // Act
     const spec = migrateSpec(input);
 
     // Assert
-    expect(spec.$schema).toBe("https://tin.so/schema/v2.json");
-    expect(spec.v).toBe(2);
+    expect(spec.$schema).toBe("https://tin.so/schema/v3.json");
+    expect(spec.v).toBe(3);
   });
 
-  test("should return a spec of version 2 as it is", () => {
+  test("should return a spec of the latest version as it is", () => {
     // Arrange
-    const input = { v: 2, "x-note": "a", layers: [{ type: "window", panes: [PANE] }] };
+    const input = { v: 3, "x-note": "a", layers: [{ type: "window", panes: [PANE] }] };
 
     // Act
     const spec = migrateSpec(input);
@@ -1205,9 +1288,67 @@ describe("migrateSpec", () => {
     expect(spec).toBe(input);
   });
 
+  test("should put the position and the align of version 2 into one point", () => {
+    // Arrange
+    const input = {
+      v: 2,
+      layers: [
+        { type: "text", text: "A", position: "bottom", align: "right", offset: 40 },
+        { type: "image", width: 10, align: "left" },
+        { type: "text", text: "B" },
+      ],
+    };
+
+    // Act
+    const spec = migrateSpec(input);
+
+    // Assert
+    expect(spec.layers).toEqual([
+      { type: "text", text: "A", position: "bottom-right" },
+      { type: "image", width: 10, position: "top-left" },
+      { type: "text", text: "B" },
+    ]);
+  });
+
+  test("should keep x, y and the line alignment of a free text of version 2", () => {
+    // Arrange
+    const input = {
+      v: 2,
+      layers: [{ type: "text", text: "A", x: 5, y: 6, position: "bottom", align: "right" }],
+    };
+
+    // Act
+    const spec = migrateSpec(input);
+
+    // Assert
+    expect(spec.layers).toEqual([{ type: "text", text: "A", x: 5, y: 6, align: "right" }]);
+  });
+
+  test("should put the background fields of version 2 into one object", () => {
+    // Arrange
+    const input = {
+      v: 2,
+      background: "#123456",
+      backgroundImage: "https://example.com/a.png",
+      backgroundOpacity: 0.5,
+      layers: [],
+    };
+
+    // Act
+    const spec = migrateSpec(input);
+
+    // Assert
+    expect(spec.background).toEqual({
+      color: "#123456",
+      image: "https://example.com/a.png",
+      opacity: 0.5,
+    });
+    expect("backgroundImage" in spec).toBe(false);
+  });
+
   test("should throw the issues of an invalid spec of version 1 with their paths", () => {
     // Act
-    const migrate = () => migrateSpec({ windows: [{ panes: [{ code: "x", lang: "ts" }] }] });
+    const migrate = () => migrateSpec({ v: 1, windows: [{ panes: [{ code: "x", lang: "ts" }] }] });
 
     // Assert
     expect(migrate).toThrow("windows.0.panes.0.lang: unknown field");

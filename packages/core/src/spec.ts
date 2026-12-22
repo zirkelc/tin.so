@@ -2,8 +2,9 @@ import * as v from "valibot";
 import { CODE_FONT_IDS, DEFAULT_TEXT_FONT, TEXT_FONT_IDS } from "./fonts/index.ts";
 import { isKnownLanguage } from "./highlight/index.ts";
 import { AUTO_ICON, ICON_IDS, NO_ICON } from "./icons/index.ts";
-import { implicitSpecVersion, schemaVersion, withoutExtensions } from "./migrate.ts";
+import { LATEST_SPEC_VERSION, schemaVersion, withoutExtensions } from "./migrate.ts";
 import { v1ToV2 } from "./migrate-v2.ts";
+import { v2ToV3 } from "./migrate-v3.ts";
 import { AMBIENT_ENABLED, isAmbientBackground } from "./ambient.ts";
 import { isCssBackground } from "./gradient.ts";
 import { isImageSource, isImageUrl } from "./image.ts";
@@ -41,9 +42,21 @@ export const SPEC_LIMITS = {
   z: 10_000,
 } as const;
 
-/** A row higher or lower than the windows in the image, where the layer takes space */
-export const LAYER_POSITIONS = ["top", "bottom"] as const;
-export const TEXT_POSITIONS = LAYER_POSITIONS;
+// A row higher or lower than the windows in the image of version 2, where the layer takes space
+const ROW_POSITIONS = ["top", "bottom"] as const;
+/** The places of a text or an image: a corner or the center of the top or the bottom edge */
+export const LAYER_POSITIONS = [
+  "top-left",
+  "top-center",
+  "top-right",
+  "bottom-left",
+  "bottom-center",
+  "bottom-right",
+] as const;
+export const DEFAULT_LAYER_POSITION = "top-center";
+/** The space around a text or an image, in px, on each side without its own value */
+export const DEFAULT_LAYER_MARGIN = 24;
+export const MARGIN_SIDES = ["top", "right", "bottom", "left"] as const;
 export const TEXT_ALIGNS = ["left", "center", "right"] as const;
 export const TEXT_WEIGHTS = [400, 500, 600, 700] as const;
 // The height of a line of a text, as a factor of its size
@@ -359,7 +372,7 @@ const imageFields = {
     size(1),
     "Height in px (default: from the width and the aspect ratio of the image, else the height of the image)",
   ),
-  position: describe(v.optional(v.picklist(LAYER_POSITIONS), "top"), POSITION_DESCRIPTION),
+  position: describe(v.optional(v.picklist(ROW_POSITIONS), "top"), POSITION_DESCRIPTION),
   align: describe(
     v.optional(v.picklist(["left", "center", "right"]), "center"),
     "Alignment of an image in its row higher or lower than the windows: at their left edge, center or right edge",
@@ -386,7 +399,7 @@ const textFields = {
     v.pipe(v.string(), v.minLength(1), v.maxLength(SPEC_LIMITS.textLength)),
     `The text, such as a title, a name or a handle. A line break starts a new line. At most ${SPEC_LIMITS.textLength} characters`,
   ),
-  position: describe(v.optional(v.picklist(LAYER_POSITIONS), "top"), POSITION_DESCRIPTION),
+  position: describe(v.optional(v.picklist(ROW_POSITIONS), "top"), POSITION_DESCRIPTION),
   align: describe(
     v.optional(v.picklist(TEXT_ALIGNS), "center"),
     "Alignment of the text: at the left edge, the center or the right edge of the windows, or of the image without windows that follow direction and gap. With x, the alignment of the lines in the text box",
@@ -427,6 +440,72 @@ const textFields = {
 
 const TextSchemaV1 = v.strictObject({ ...textFields, z: zOrder() });
 
+const POSITION_V3_DESCRIPTION =
+  'Place of the layer in the image: a corner ("top-left", "top-right", "bottom-left", "bottom-right") or the center of the top or the bottom edge ("top-center", "bottom-center"). The margin to the image edges places the layer. The other sides of the margin keep the windows away: the windows move, and an image without a set size grows, when a window would be inside the margin. Layers at one corner stand side by side, the first nearest to the corner. Layers at a center stack in their order. Between two layers at one place, only the larger of the two margins counts. Without position, x and y: "top-center". Do not use position together with x and y';
+
+const MARGIN_DESCRIPTION = `Space around the layer in px, from 0 to 256: one number for all four sides, or an object with top, right, bottom and left (default: ${DEFAULT_LAYER_MARGIN} on each side). The sides at the image edges give the distance to the edges. The other sides keep the windows away. Between two layers at one position, only the larger of their two margins counts`;
+
+const marginValue = () => v.pipe(v.number(), v.minValue(0), v.maxValue(256));
+
+const margin = () =>
+  describe(
+    v.optional(
+      v.union([
+        marginValue(),
+        v.strictObject(
+          Object.fromEntries(
+            MARGIN_SIDES.map((side) => [side, v.optional(marginValue())]),
+          ) as Record<
+            (typeof MARGIN_SIDES)[number],
+            v.OptionalSchema<ReturnType<typeof marginValue>, undefined>
+          >,
+        ),
+      ]),
+    ),
+    MARGIN_DESCRIPTION,
+  );
+
+const layerPosition = () =>
+  describe(v.optional(v.picklist(LAYER_POSITIONS)), POSITION_V3_DESCRIPTION);
+
+const {
+  position: _imagePosition,
+  align: _imageAlign,
+  offset: _imageOffset,
+  ...imageCommon
+} = imageFields;
+
+const imageFieldsV3 = {
+  ...imageCommon,
+  position: layerPosition(),
+  margin: margin(),
+  x: describe(
+    v.optional(position()),
+    `Left edge of the image layer, in px, from -${SPEC_LIMITS.position} to ${SPEC_LIMITS.position}, for a free place in place of position. Give x and y together: a layer with both stays at its place, does not move the windows, and the image does not grow for it`,
+  ),
+};
+
+const {
+  position: _textPosition,
+  align: _textAlign,
+  offset: _textOffset,
+  ...textCommon
+} = textFields;
+
+const textFieldsV3 = {
+  ...textCommon,
+  position: layerPosition(),
+  margin: margin(),
+  align: describe(
+    v.optional(v.picklist(TEXT_ALIGNS)),
+    "Alignment of the lines in the text box: left, center or right (default: the side of position, such as right for bottom-right, else center)",
+  ),
+  x: describe(
+    v.optional(position()),
+    `Left edge of the text in the image, in px, from -${SPEC_LIMITS.position} to ${SPEC_LIMITS.position}, for a free place in place of position. Give x and y together: a text with both stays at its place, does not move the windows, and the image does not grow for it`,
+  ),
+};
+
 /**
  * Versions of the spec format.
  *
@@ -437,45 +516,47 @@ const TextSchemaV1 = v.strictObject({ ...textFields, z: zOrder() });
  *   specs stay valid.
  * - The version is v, or the version of the $schema URL (/schema/v<number>.json) without v. When
  *   both are there, they must be the same. A spec without both is version 1 when it has the windows
- *   list of version 1, else version 2. Older specs have neither, and only version 1 has windows.
+ *   list of version 1, else the latest version. Links and image metadata always hold v, so only
+ *   specs that a person or an agent writes have neither.
  * - Keys that start with "x-" are for other tools. The renderer ignores them in every object.
  * - For a new version, add its schema (with v as a required literal of the new number) to
  *   SPEC_SCHEMAS, a function that changes a valid spec input of the version before into the new
- *   version to MIGRATIONS, and increase LATEST_SPEC_VERSION. The schema of the latest version is
+ *   version to MIGRATIONS, and increase LATEST_SPEC_VERSION (in migrate.ts). The schema of the latest version is
  *   SpecSchema, and the types below come from it.
  */
-export const LATEST_SPEC_VERSION = 2;
+export { LATEST_SPEC_VERSION };
 
 const SCHEMA_URL_DESCRIPTION =
-  "URL of the JSON Schema of the spec, so that an editor can check the spec and complete its fields. Its path names the version, such as /schema/v2.json, which counts as v. The CLI also uses it to tell a spec from other JSON";
+  "URL of the JSON Schema of the spec, so that an editor can check the spec and complete its fields. Its path names the version, such as /schema/v3.json, which counts as v. The CLI also uses it to tell a spec from other JSON";
 
-// The fields of the image, the same in each version
+const BACKGROUND_DESCRIPTION =
+  'Background of the image: a color such as "#1e1e2e", or a CSS gradient such as "linear-gradient(135deg, #2e1065, #a78bfa)" (default: the background of the theme in the mode). A gradient can be linear-gradient or radial-gradient, with layers separated by commas and a color as the last layer, such as "radial-gradient(at 20% 20%, #7c3aed 0px, transparent 50%), #0b0820". For a transparent image, set backgroundOpacity to 0. Ambient backgrounds take their colors from the image: "ambient-theme" (soft glows of the theme colors), "ambient-code" (soft glows of the colors that the code uses most), "ambient-halo" (a round glow of the main theme color from the top center), "ambient-spotlight" (a glow in the middle, behind the windows), "ambient-stage" (a beam of light from the top), "ambient-blur" (a blurred copy of the code behind the window)';
+
+const BACKGROUND_IMAGE_DESCRIPTION =
+  'A picture over the background: an https URL of an SVG, PNG or JPEG image, or a data URL in base64 ("data:image/jpeg;base64,...", "data:image/png;base64,..." or "data:image/svg+xml;base64,..."). It fills the whole image and keeps its aspect ratio, so its edges can be cut off. backgroundOpacity also applies to it. A URL that does not load and a data URL in a link show only the background. The CLI also takes a path to a local file';
+
+const backgroundCss = () =>
+  v.pipe(
+    v.string(),
+    v.check(
+      (css) => isCssBackground(css) || (AMBIENT_ENABLED && isAmbientBackground(css)),
+      'Use a hex color such as "#1e1e2e", or a CSS gradient such as "linear-gradient(135deg, #2e1065, #a78bfa)". Gradients are linear-gradient and radial-gradient, with hex, rgb(), rgba() or transparent colors, several layers separated by commas, and a color as the last layer',
+    ),
+  );
+
+// The fields of the image of versions 1 and 2
 const imageSettings = {
   theme: describe(v.optional(v.picklist(THEME_IDS), DEFAULT_THEME), "Theme of a code editor"),
   mode: describe(
     v.optional(v.picklist(["dark", "light"]), "dark"),
     "Color mode. A theme with only one mode ignores it",
   ),
-  background: describe(
-    v.optional(
-      v.pipe(
-        v.string(),
-        v.check(
-          (css) => isCssBackground(css) || (AMBIENT_ENABLED && isAmbientBackground(css)),
-          'Use a hex color such as "#1e1e2e", or a CSS gradient such as "linear-gradient(135deg, #2e1065, #a78bfa)". Gradients are linear-gradient and radial-gradient, with hex, rgb(), rgba() or transparent colors, several layers separated by commas, and a color as the last layer',
-        ),
-      ),
-    ),
-    'Background of the image: a color such as "#1e1e2e", or a CSS gradient such as "linear-gradient(135deg, #2e1065, #a78bfa)" (default: the background of the theme in the mode). A gradient can be linear-gradient or radial-gradient, with layers separated by commas and a color as the last layer, such as "radial-gradient(at 20% 20%, #7c3aed 0px, transparent 50%), #0b0820". For a transparent image, set backgroundOpacity to 0. Ambient backgrounds take their colors from the image: "ambient-theme" (soft glows of the theme colors), "ambient-code" (soft glows of the colors that the code uses most), "ambient-halo" (a round glow of the main theme color from the top center), "ambient-spotlight" (a glow in the middle, behind the windows), "ambient-stage" (a beam of light from the top), "ambient-blur" (a blurred copy of the code behind the window)',
-  ),
+  background: describe(v.optional(backgroundCss()), BACKGROUND_DESCRIPTION),
   backgroundOpacity: describe(
     v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(1)), 1),
     "Opacity of the image background, from 0 (transparent) to 1",
   ),
-  backgroundImage: describe(
-    v.optional(imageSource()),
-    'A picture over the background: an https URL of an SVG, PNG or JPEG image, or a data URL in base64 ("data:image/jpeg;base64,...", "data:image/png;base64,..." or "data:image/svg+xml;base64,..."). It fills the whole image and keeps its aspect ratio, so its edges can be cut off. backgroundOpacity also applies to it. A URL that does not load and a data URL in a link show only the background. The CLI also takes a path to a local file',
-  ),
+  backgroundImage: describe(v.optional(imageSource()), BACKGROUND_IMAGE_DESCRIPTION),
   padding: describe(
     v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(256)), 64),
     "Space around the windows in px. Popovers can reach into it, up to the edge of the image",
@@ -510,6 +591,44 @@ const imageSettings = {
   height: describe(
     size(16),
     `Height of the image in px, at most ${SPEC_LIMITS.size} (default: fit the windows and the padding). With aspectRatio, it also gives the width. The image cuts off windows outside of it`,
+  ),
+};
+
+const {
+  background: _background,
+  backgroundOpacity: _backgroundOpacity,
+  backgroundImage: _backgroundImage,
+  ...imageCommonSettings
+} = imageSettings;
+
+// The fields of the image of version 3, with one object for the background
+const imageSettingsV3 = {
+  ...imageCommonSettings,
+  background: describe(
+    v.optional(
+      v.strictObject({
+        color: describe(
+          v.optional(backgroundCss()),
+          BACKGROUND_DESCRIPTION.replace(
+            "For a transparent image, set backgroundOpacity to 0. ",
+            "For a transparent image, set opacity to 0. ",
+          ),
+        ),
+        image: describe(
+          v.optional(imageSource()),
+          BACKGROUND_IMAGE_DESCRIPTION.replace(
+            "backgroundOpacity also applies to it",
+            "opacity also applies to it",
+          ),
+        ),
+        opacity: describe(
+          v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(1)), 1),
+          "Opacity of the color and the picture, from 0 (transparent) to 1",
+        ),
+      }),
+      {},
+    ),
+    'Background of the image: { "color": "#1e1e2e" }, a picture over it, and their opacity. Without it, the image has the background of the theme',
   ),
 };
 
@@ -560,13 +679,23 @@ const PLACE_ISSUE = "give both x and y, or neither";
 const hasPlace = (layer: { x?: number; y?: number }) =>
   (layer.x === undefined) === (layer.y === undefined);
 
-const LayerSchema = v.variant(
+// A layer with a position must not also have a fixed place
+const POSITION_ISSUE =
+  "give position or x and y, not both: position places the layer at an edge of the image, x and y at a free place";
+
+const typeIssue = (issue: { received: string }) =>
+  `expected one of ${LAYER_TYPES.map((type) => `"${type}"`).join(", ")}, received ${issue.received}. Check the type, or update tin.so, because a newer version can support it`;
+
+const windowLayer = () =>
+  v.pipe(
+    v.strictObject({ type: layerType("window", "A window with panes of code"), ...windowFields }),
+    v.check((layer) => hasPlace(layer), PLACE_ISSUE),
+  );
+
+const LayerSchemaV2 = v.variant(
   "type",
   [
-    v.pipe(
-      v.strictObject({ type: layerType("window", "A window with panes of code"), ...windowFields }),
-      v.check((layer) => hasPlace(layer), PLACE_ISSUE),
-    ),
+    windowLayer(),
     v.pipe(
       v.strictObject({
         type: layerType("text", "A text, such as a title or a name"),
@@ -582,8 +711,35 @@ const LayerSchema = v.variant(
       v.check((layer) => hasPlace(layer), PLACE_ISSUE),
     ),
   ],
-  (issue) =>
-    `expected one of ${LAYER_TYPES.map((type) => `"${type}"`).join(", ")}, received ${issue.received}. Check the type, or update tin.so, because a newer version can support it`,
+  typeIssue,
+);
+
+// A layer with a fixed place has no position
+const hasOnePlace = (layer: { position?: string; x?: number }) =>
+  layer.position === undefined || layer.x === undefined;
+
+const LayerSchema = v.variant(
+  "type",
+  [
+    windowLayer(),
+    v.pipe(
+      v.strictObject({
+        type: layerType("text", "A text, such as a title or a name"),
+        ...textFieldsV3,
+      }),
+      v.check((layer) => hasPlace(layer), PLACE_ISSUE),
+      v.check((layer) => hasOnePlace(layer), POSITION_ISSUE),
+    ),
+    v.pipe(
+      v.strictObject({
+        type: layerType("image", "An image, such as a logo: SVG, PNG or JPEG"),
+        ...imageFieldsV3,
+      }),
+      v.check((layer) => hasPlace(layer), PLACE_ISSUE),
+      v.check((layer) => hasOnePlace(layer), POSITION_ISSUE),
+    ),
+  ],
+  typeIssue,
 );
 
 // The most layers of each type
@@ -603,7 +759,7 @@ const SpecV2Schema = v.pipe(
     ...imageSettings,
     layers: describe(
       v.pipe(
-        v.array(LayerSchema),
+        v.array(LayerSchemaV2),
         v.rawCheck(({ dataset, addIssue }) => {
           if (!dataset.typed) return;
           for (const [type, max, name] of TYPE_LIMITS) {
@@ -626,15 +782,131 @@ const SpecV2Schema = v.pipe(
   ),
 );
 
+const SpecV3Schema = v.pipe(
+  v.strictObject({
+    $schema: describe(v.optional(v.pipe(v.string(), v.url())), SCHEMA_URL_DESCRIPTION),
+    v: describe(
+      v.optional(v.literal(3), 3),
+      "Version of the spec format: 3. Without v, the version of the $schema URL counts. A spec with layers and without both is the latest version",
+    ),
+    ...imageSettingsV3,
+    layers: describe(
+      v.pipe(
+        v.array(LayerSchema),
+        v.rawCheck(({ dataset, addIssue }) => {
+          if (!dataset.typed) return;
+          for (const [type, max, name] of TYPE_LIMITS) {
+            const count = dataset.value.filter((layer) => layer.type === type).length;
+            if (count > max) addIssue({ message: `${count} ${name}, at most ${max}` });
+          }
+        }),
+      ),
+      `The windows, texts and images of the image, each with its type. The list is the paint order: the first layer is at the back, and the last layer is in front. Windows without x and y follow direction and gap in the order of the list, and texts and images at one position stand side by side or stack in the order of the list. At most ${SPEC_LIMITS.windows} windows, ${SPEC_LIMITS.texts} texts and ${SPEC_LIMITS.images} images. An image without windows shows only its background, texts and images`,
+    ),
+  }),
+  v.forward(
+    v.partialCheck(
+      [["aspectRatio"], ["width"], ["height"]],
+      (spec) =>
+        spec.aspectRatio === undefined || spec.width === undefined || spec.height === undefined,
+      SIZE_ISSUE,
+    ),
+    ["aspectRatio"],
+  ),
+);
+
 /** The schema of the latest spec version */
-export const SpecSchema = SpecV2Schema;
+export const SpecSchema = SpecV3Schema;
+
+const PRESET_SCHEMA_URL_DESCRIPTION =
+  "URL of the JSON Schema of the preset, so that an editor can check the preset and complete its fields. Its path names the spec version of the fields, such as /schema/preset/v3.json. A preset without it is of the latest version";
+
+// The fields of a window that the window style of a preset sets
+const { frame, titleBar, tabs, controls, background: windowBackground } = windowFields;
+
+/**
+ * The schema of a preset of version 3: image settings to apply to other images. It has the image
+ * fields of a spec, the style of all windows, and layers to add. All fields are optional.
+ */
+const PresetV3Schema = v.pipe(
+  v.strictObject({
+    $schema: describe(v.optional(v.pipe(v.string(), v.url())), PRESET_SCHEMA_URL_DESCRIPTION),
+    ...imageSettingsV3,
+    window: describe(
+      v.optional(v.strictObject({ frame, titleBar, tabs, controls, background: windowBackground })),
+      "The style of each window of the image: frame, title bar, tabs, controls and window color",
+    ),
+    layers: describe(
+      v.optional(
+        v.pipe(
+          v.array(LayerSchema),
+          v.rawCheck(({ dataset, addIssue }) => {
+            if (!dataset.typed) return;
+            for (const [type, max, name] of TYPE_LIMITS) {
+              const count = dataset.value.filter((layer) => layer.type === type).length;
+              if (count > max) addIssue({ message: `${count} ${name}, at most ${max}` });
+            }
+          }),
+        ),
+      ),
+      "Windows, texts and images that the preset adds to the image, in the order of the spec layers. They replace the layers of an earlier preset",
+    ),
+  }),
+  v.forward(
+    v.partialCheck(
+      [["aspectRatio"], ["width"], ["height"]],
+      (preset) =>
+        preset.aspectRatio === undefined ||
+        preset.width === undefined ||
+        preset.height === undefined,
+      SIZE_ISSUE,
+    ),
+    ["aspectRatio"],
+  ),
+);
+
+/** The schema of a preset of the latest version */
+export const PresetSchema = PresetV3Schema;
+
+/** The preset schema of each spec version that has one, by its number */
+export const PRESET_SCHEMAS: Record<number, v.GenericSchema> = { 3: PresetV3Schema };
+
+/**
+ * Validates a preset with the schema of the latest version, after it removes the keys of other
+ * tools. Throws a SpecError that lists every issue.
+ */
+export function validatePreset(input: unknown): void {
+  const version = presetSchemaVersion(input);
+  if (version !== undefined && version !== LATEST_SPEC_VERSION)
+    throw new SpecError([
+      `$schema: This preset has version ${version}, but this tin.so reads presets of version ${LATEST_SPEC_VERSION}. ${version > LATEST_SPEC_VERSION ? "Update tin.so." : "Change the preset into the fields of the latest version."}`,
+    ]);
+  validate(PresetSchema, withCurrentTheme(withoutExtensions(input)));
+}
+
+// The path of a preset schema URL ends with the version, such as /schema/preset/v3.json
+const PRESET_SCHEMA_VERSION = /\/schema\/preset\/v(\d+)\.json$/;
+
+// The version that the $schema URL of a preset names, or undefined without such a URL
+function presetSchemaVersion(input: unknown): number | undefined {
+  if (typeof input !== "object" || input === null || !("$schema" in input)) return undefined;
+  const url = (input as { $schema: unknown }).$schema;
+  if (typeof url !== "string" || !URL.canParse(url)) return undefined;
+  const match = PRESET_SCHEMA_VERSION.exec(new URL(url).pathname);
+  return match ? Number(match[1]) : undefined;
+}
 
 /** The schema of each version, by its number */
-export const SPEC_SCHEMAS: Record<number, v.GenericSchema> = { 1: SpecV1Schema, 2: SpecV2Schema };
+export const SPEC_SCHEMAS: Record<number, v.GenericSchema> = {
+  1: SpecV1Schema,
+  2: SpecV2Schema,
+  3: SpecV3Schema,
+};
 
 // Changes a valid spec input of a version into the next version, by the number of the version before
 const MIGRATIONS: Record<number, (spec: Record<string, unknown>) => Record<string, unknown>> = {
   1: v1ToV2,
+  2: v2ToV3,
 };
 
 /** The spec as a user writes it, with optional fields */
@@ -656,6 +928,8 @@ export type WindowInput = Extract<LayerInput, { type: "window" }>;
 export type TextInput = Extract<LayerInput, { type: "text" }>;
 export type ImageInput = Extract<LayerInput, { type: "image" }>;
 export type LayerPosition = (typeof LAYER_POSITIONS)[number];
+export type MarginInput = NonNullable<TextInput["margin"]>;
+export type BackgroundSpec = Spec["background"];
 
 export class SpecError extends Error {
   readonly issues: Array<string>;
@@ -671,10 +945,28 @@ export class SpecError extends Error {
 const VERSION_HINTS: Array<[RegExp, string]> = [
   [
     /^(windows|texts|images)$/,
-    "Version 2 puts windows, texts and images into layers, each with its type",
+    'Version 2 puts windows, texts and images into layers, each with its type. A spec of version 1 needs "v": 1',
   ],
   [/^layers\.\d+\.z$/, "Version 2 has no z: a later layer in layers is in front"],
-  [/^layers$/, "layers is in version 2: use the $schema URL of version 2, or remove v"],
+  [/^layers$/, "layers is in version 2 and later: use the $schema URL of version 3, or remove v"],
+  [
+    /^layers\.\d+\.offset$/,
+    "Version 3 has margin in place of offset: the space around the layer, to the image edges and to the windows",
+  ],
+  [/^layers\.\d+\.align$/, "Version 3 places an image with position only, such as bottom-right"],
+  [
+    /^(backgroundImage|backgroundOpacity)$/,
+    'Version 3 puts the background into one object: "background": { "color": "#1e1e2e", "image": "...", "opacity": 1 }',
+  ],
+];
+
+// The hints for a wrong value of a field that changed in version 3, by its path
+const VALUE_HINTS: Array<[RegExp, string]> = [
+  [
+    /^layers\.\d+\.position$/,
+    'In version 3, position is a place of the image, such as "top-center" or "bottom-right"',
+  ],
+  [/^background$/, 'In version 3, background is an object, such as { "color": "#1e1e2e" }'],
 ];
 
 function formatIssue(issue: v.BaseIssue<unknown>): string {
@@ -686,14 +978,16 @@ function formatIssue(issue: v.BaseIssue<unknown>): string {
   }
   if (issue.type === "strict_object" && issue.input === undefined)
     return `${path}: required field missing`;
+  const valueHint = VALUE_HINTS.find(([pattern]) => pattern.test(path))?.[1];
   if (issue.type === "picklist" && issue.expected)
-    return `${path}: expected one of ${issue.expected}, received ${issue.received}. Check the value, or update tin.so, because a newer version can support it`;
+    return `${path}: expected one of ${issue.expected}, received ${issue.received}. ${valueHint ?? "Check the value, or update tin.so, because a newer version can support it"}`;
+  if (valueHint) return `${path}: ${issue.message}. ${valueHint}`;
   return `${path}: ${issue.message}`;
 }
 
 /**
  * The version of a spec input: v, or the version of the $schema URL without v. A spec without
- * both is version 1 when it has windows, else version 2.
+ * both is of the latest version.
  */
 function readVersion(input: unknown): number {
   const fromSchema = schemaVersion(input);
@@ -702,7 +996,7 @@ function readVersion(input: unknown): number {
       ? (input as { v: unknown }).v
       : undefined;
   if (field === undefined) {
-    const version = fromSchema ?? implicitSpecVersion(input);
+    const version = fromSchema ?? LATEST_SPEC_VERSION;
     if (version < 1)
       throw new SpecError([`$schema: the URL names version ${version}, but versions start at 1`]);
     return checkSupported(version, "$schema");
@@ -734,9 +1028,9 @@ function withCurrentTheme(input: unknown): unknown {
   return { ...input, theme: RETIRED_THEMES[theme] };
 }
 
-// Validates a spec with the schema of a version. Throws a SpecError that lists every issue.
-function validate(version: number, input: unknown): unknown {
-  const result = v.safeParse(SPEC_SCHEMAS[version]!, input);
+// Validates an input with a schema. Throws a SpecError that lists every issue.
+function validate(schema: v.GenericSchema, input: unknown): unknown {
+  const result = v.safeParse(schema, input);
   if (!result.success) throw new SpecError(result.issues.map(formatIssue));
   return result.output;
 }
@@ -756,9 +1050,9 @@ function migrate(version: number, input: unknown): unknown {
 export function parseSpec(input: unknown): Spec {
   const cleaned = withCurrentTheme(withoutExtensions(input));
   const version = readVersion(cleaned);
-  if (version === LATEST_SPEC_VERSION) return validate(version, cleaned) as Spec;
-  validate(version, cleaned);
-  return validate(LATEST_SPEC_VERSION, migrate(version, cleaned)) as Spec;
+  if (version === LATEST_SPEC_VERSION) return validate(SpecSchema, cleaned) as Spec;
+  validate(SPEC_SCHEMAS[version]!, cleaned);
+  return validate(SpecSchema, migrate(version, cleaned)) as Spec;
 }
 
 /**
@@ -768,7 +1062,7 @@ export function parseSpec(input: unknown): Spec {
  */
 export function migrateSpec(input: unknown): SpecInput {
   const version = readVersion(withoutExtensions(input));
-  validate(version, withCurrentTheme(withoutExtensions(input)));
+  validate(SPEC_SCHEMAS[version]!, withCurrentTheme(withoutExtensions(input)));
   if (version === LATEST_SPEC_VERSION) return input as SpecInput;
   return migrate(version, input) as SpecInput;
 }

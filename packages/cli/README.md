@@ -35,7 +35,7 @@ tin main.ts --aspect-ratio 16:9
 tin main.ts --heading "Lambdas"
 
 # A logo at the bottom right of the image
-tin main.ts --image logo.svg --image-width 48 --image-position bottom-right
+tin main.ts --image logo.svg --image-height 28 --image-position bottom-right
 
 # A JSON spec, for popovers, highlights and styles
 tin spec.json
@@ -63,7 +63,7 @@ Each run prints the file and an `Edit:` link. With `--copy` and no `-o`, it copi
 | `tin themes`           | Lists the themes                                                                               |
 | `tin languages`        | Lists the languages                                                                            |
 | `tin fonts`            | Lists the fonts                                                                                |
-| `tin schema`           | Prints the JSON Schema of the spec                                                             |
+| `tin schema`           | Prints the JSON Schema of the spec, or of a preset with `--preset`                             |
 | `tin skill`            | Prints the tin skill and how to add it to a coding agent                                       |
 | `tin help [command]`   | Shows the help of tin, or of a command. `tin <command> --help` is the same                     |
 | `tin --version`        | Prints the version of tin. `tin -v` is the same                                                |
@@ -87,15 +87,18 @@ A file with the name of a command needs a path, such as `./themes`.
 | `--background-opacity <0-1>`                | The opacity of the background, from 0 (transparent) to 1 (default)                                                                                                                                                                                                                                                                                 |
 | `--line-numbers`                            | Shows line numbers                                                                                                                                                                                                                                                                                                                                 |
 | `--aspect-ratio <w:h>`                      | `16:9` for X, `1.91:1` for LinkedIn, `1:1`, `4:5`, `9:16`                                                                                                                                                                                                                                                                                          |
-| `--heading <text>`                          | A heading in a row higher than the windows in the image. With a spec, it is a new text layer before the first text of the spec, or at the end                                                                                                                                                                                                      |
-| `--heading-position <place>`                | Puts the heading in a row higher or lower than the windows in the image, at their left edge, center or right edge. It does not cover the windows. The places are `top-left`, `top-center`, `top-right`, `bottom-left`, `bottom-center` or `bottom-right` (default: `top-center`).                                                                  |
-| `--image <path>`                            | An SVG, PNG or JPEG file in a row higher than the windows in the image. With a spec, it is a new image layer after the last image of the spec, or before the first text, or at the end. The path is relative to the current directory                                                                                                              |
-| `--image-position <place>`                  | Puts the image at a place like `--heading-position` (default: `top-center`)                                                                                                                                                                                                                                                                        |
+| `--heading <text>`                          | A heading at the top of the image. With a spec, it is a new text layer before the first text of the spec, or at the end                                                                                                                                                                                                                            |
+| `--heading-position <place>`                | Puts the heading at a point of the image edge: `top-left`, `top-center` (default), `top-right`, `bottom-left`, `bottom-center` or `bottom-right`, such as `bottom-right` for a handle. The windows stay out of its margin                                                                                                                          |
+| `--heading-margin <px>`                     | The space around the heading (default: 24): to the image edges, and to the windows, which move or make the image larger only when they would be inside it                                                                                                                                                                                          |
+| `--image <path>`                            | An SVG, PNG or JPEG file at the top of the image. With a spec, it is a new image layer after the last image of the spec, or before the first text, or at the end. The path is relative to the current directory                                                                                                                                    |
+| `--image-position <place>`                  | Puts the image at a point of the image edge like `--heading-position`, such as `bottom-right` for a logo. A heading at the same corner stands next to it                                                                                                                                                                                           |
+| `--image-margin <px>`                       | The space around the image, like `--heading-margin`                                                                                                                                                                                                                                                                                                |
 | `--image-width <px>`, `--image-height <px>` | The size of the image. With one of them, the other follows the aspect ratio of the image. With both, the image takes that size and can stretch                                                                                                                                                                                                     |
 | `--tabs`                                    | A tab with the file icon and name above each pane                                                                                                                                                                                                                                                                                                  |
 | `--no-title-bar`                            | Hides the title bar with the window controls                                                                                                                                                                                                                                                                                                       |
 | `--no-frame`                                | No window. The code goes directly on the background, for a theme that allows it, such as `vercel`. The editor themes always show the window                                                                                                                                                                                                        |
 | `--controls <gray\|color>`                  | The colors of the window controls (default: gray)                                                                                                                                                                                                                                                                                                  |
+| `--window-background <color>`               | The color of the windows, as a hex color such as `#1e1e2e` (default: the color of the theme)                                                                                                                                                                                                                                                       |
 | `--split <row\|column>`                     | Panes side by side or below each other (default: row)                                                                                                                                                                                                                                                                                              |
 | `--windows`                                 | Each file in its own window                                                                                                                                                                                                                                                                                                                        |
 | `--direction <column\|row>`                 | Windows below each other or side by side (default: column)                                                                                                                                                                                                                                                                                         |
@@ -129,14 +132,14 @@ tin preset show brand
 tin preset remove brand
 ```
 
-- A preset holds groups of settings: `theme`, `mode` (dark or light), `background` (background, opacity, background picture), `font`, `spacing` (padding, gap, direction), `size` (aspect ratio, width, height), `window` (frame, title bar, tabs, controls, line numbers) and `layers` (texts and images, such as a handle or a logo). `tin preset save` never keeps the windows of the input, which hold the code.
+- A preset holds groups of settings: `theme`, `mode` (dark or light), `background` (background, opacity, background picture), `font`, `spacing` (padding, gap, direction), `size` (aspect ratio, width, height), `window` (frame, title bar, tabs, controls, window color, line numbers) and `layers` (texts and images, such as a handle or a logo). `tin preset save` never keeps the windows of the input, which hold the code.
 - Without `--only`, a preset keeps each group that has a value. When a preset applies, it sets all fields of its groups, so a field of such a group that the preset does not have goes back to its default. The groups that it does not hold stay as they are.
 - The order is: the spec, then the preset, then the options. So a preset changes the settings of a spec or of an image that tin made. `--heading` and `--image` add a text or an image next to those of the preset.
 - The window style of a preset comes from the first window, and applies to each window of the image.
 - `save` reads the settings from the options, or from an input and the options. `-` reads a spec from stdin. Without an input, it reads no stdin. A saved preset never gets the settings of the default preset. A preset with the same name is replaced.
 - `tin preset default` without a name prints the default preset. When you remove the default preset, there is no default preset.
 - The texts and images of a preset get the key `"x-preset": "<name>"` in the spec. When a preset with texts or images applies to an image that already has texts or images of a preset, it replaces them. So `tin image.png --preset brand` does not add a second logo.
-- Each preset is a folder `$XDG_CONFIG_HOME/tin/presets/<name>/`, else `~/.config/tin/presets/<name>/`, with a `preset.json` and its pictures as files (`background.<ext>`, `image-1.<ext>`). A picture from an https URL stays a URL. The default preset is in `config.json` in the folder above. A preset name has lowercase letters, digits and dashes.
+- Each preset is a folder `$XDG_CONFIG_HOME/tin/presets/<name>/`, else `~/.config/tin/presets/<name>/`, with a `preset.json` and its pictures as files (`background.<ext>`, `image-1.<ext>`). The `"$schema"` of `preset.json` is `https://tin.so/schema/preset/v3.json`, so an editor such as VS Code checks the file and completes its fields. `tin schema --preset` prints this schema. A picture from an https URL stays a URL. The default preset is in `config.json` in the folder above. A preset name has lowercase letters, digits and dashes.
 
 ## Specs
 
@@ -145,7 +148,7 @@ A spec is JSON that describes the whole image: its layers (windows, texts and im
 ```bash
 tin -o hover.png <<'EOF'
 {
-  "$schema": "https://tin.so/schema/v2.json",
+  "$schema": "https://tin.so/schema/v3.json",
   "layers": [
     {
       "type": "window",
@@ -163,13 +166,13 @@ tin -o hover.png <<'EOF'
 EOF
 ```
 
-The order of `layers` is the paint order: a later layer is in front of an earlier one. It is also the flow order: windows without `x` and `y` follow `direction` and `gap` in this order, and texts and images with a `position` stack in this order. A spec of version 1, with the lists `windows`, `texts` and `images`, still works: `tin` changes it into version 2 for the image and the link.
+The order of `layers` is the paint order: a later layer is in front of an earlier one. It is also the flow order: windows without `x` and `y` follow `direction` and `gap` in this order. Texts and images at one point of the image edge (`position`) stack in this order at a center point, and stand side by side in a corner, the first nearest to the corner. `--image` goes before `--heading`, so a logo and a heading in the same corner have the logo in the corner. A spec of an older version still works when its `$schema` URL or `v` gives the version: `tin` changes it into the latest version for the image and the link. A spec without both is of the latest version.
 
 `tin schema` prints the full JSON Schema, with a description, a default and the limits of each field. The [`@tin.so/core`](https://www.npmjs.com/package/@tin.so/core) README has an overview.
 
 ## Images
 
-In a spec, the `src` of an image and the `backgroundImage` can be a path to an SVG, PNG or JPEG file, relative to the spec file (or to the current directory for a spec from stdin), or an https URL. A spec from the metadata of an image reads no files: give its images as data URLs or URLs. The CLI loads a URL before it renders, and stops with an error when the URL does not load. The editor link keeps the URLs, but not the data of image files: there, an image from a file shows a placeholder of its size.
+In a spec, the `src` of an image and the `image` of the `background` can be a path to an SVG, PNG or JPEG file, relative to the spec file (or to the current directory for a spec from stdin), or an https URL. A spec from the metadata of an image reads no files: give its images as data URLs or URLs. The CLI loads a URL before it renders, and stops with an error when the URL does not load. The editor link keeps the URLs, but not the data of image files: there, an image from a file shows a placeholder of its size.
 
 ## Environment
 

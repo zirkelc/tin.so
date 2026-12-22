@@ -90,8 +90,9 @@ const isJson = (value: unknown): value is Json =>
 
 /**
  * Applies a change to each image layer of a spec (the images of version 1 or the layers of type
- * image of version 2) and to its background image. A background change that gives undefined
- * removes the background image.
+ * image of version 2 and later) and to its background picture (the backgroundImage of version 2
+ * and the image of the background of version 3). A background change that gives undefined
+ * removes the background picture and keeps the other background fields.
  */
 async function mapImages(
   spec: unknown,
@@ -115,6 +116,12 @@ async function mapImages(
     const src = await change.background(spec.backgroundImage);
     if (src === undefined) delete out.backgroundImage;
     else out.backgroundImage = src;
+  }
+  const background = spec.background;
+  if (isJson(background) && background.image !== undefined) {
+    const { image, ...rest } = background;
+    const src = await change.background(image);
+    out.background = src === undefined ? rest : { ...rest, image: src };
   }
   return out;
 }

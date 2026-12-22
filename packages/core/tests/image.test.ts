@@ -125,7 +125,7 @@ describe("loadImageUrls", () => {
 
   test("should keep the URL of an image that does not load", async () => {
     // Arrange
-    const spec = { images: [{ src: URL_SRC }], windows: [] };
+    const spec = { v: 1, images: [{ src: URL_SRC }], windows: [] };
 
     // Act
     const loaded = await loadImageUrls(spec, async () => undefined);

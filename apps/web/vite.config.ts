@@ -1,6 +1,13 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { LATEST_SPEC_VERSION, specJsonSchema, specSchemaUrl } from "@tin.so/core";
+import {
+  LATEST_SPEC_VERSION,
+  PRESET_SCHEMA_VERSIONS,
+  presetJsonSchema,
+  presetSchemaUrl,
+  specJsonSchema,
+  specSchemaUrl,
+} from "@tin.so/core";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite-plus";
 import { playwright } from "vite-plus/test/browser-playwright";
@@ -12,15 +19,21 @@ const SITE_DEFAULTS = {
 
 type Site = typeof SITE_DEFAULTS;
 
-// The JSON Schema of each spec version on the site, at the path of its URL, for editors and agents.
-// The schema of an older version stays, so that the specs that name it keep their checks.
-const SCHEMA_FILES = Array.from({ length: LATEST_SPEC_VERSION }, (_, i) => {
-  const version = i + 1;
-  return {
-    path: new URL(specSchemaUrl(version)).pathname.slice(1),
-    source: `${JSON.stringify(specJsonSchema(version), null, 2)}\n`,
-  };
+// The JSON Schema of each spec version and of its presets on the site, at the path of its URL, for
+// editors and agents. The schema of an older version stays, so that the files that name it keep
+// their checks.
+const schemaFile = (url: string, schema: unknown) => ({
+  path: new URL(url).pathname.slice(1),
+  source: `${JSON.stringify(schema, null, 2)}\n`,
 });
+const SCHEMA_FILES = [
+  ...Array.from({ length: LATEST_SPEC_VERSION }, (_, i) =>
+    schemaFile(specSchemaUrl(i + 1), specJsonSchema(i + 1)),
+  ),
+  ...PRESET_SCHEMA_VERSIONS.map((version) =>
+    schemaFile(presetSchemaUrl(version), presetJsonSchema(version)),
+  ),
+];
 
 function specSchemaFile(): Plugin {
   return {

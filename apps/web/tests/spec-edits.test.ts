@@ -3,6 +3,7 @@ import { describe, expect, test } from "vite-plus/test";
 import {
   addImage,
   imageToBackground,
+  withBackground,
   replaceImage,
   alignItems,
   centerItems,
@@ -1345,25 +1346,6 @@ describe("copyItems", () => {
 });
 
 describe("readCopiedItems", () => {
-  test("should read the copied items of an older editor as layers", () => {
-    // Arrange
-    const text = JSON.stringify({
-      texts: [{ text: "T", x: 1, y: 2 }],
-      windows: [{ panes: [{ code: "a" }] }],
-    });
-
-    // Act
-    const result = readCopiedItems(text);
-
-    // Assert
-    expect(result).toEqual({
-      layers: [
-        { type: "window", panes: [{ code: "a" }] },
-        { type: "text", text: "T", x: 1, y: 2 },
-      ],
-    });
-  });
-
   test.each([
     "const a = 1;",
     "{}",
@@ -1372,6 +1354,7 @@ describe("readCopiedItems", () => {
     '{"windows":[{"panes":[]}]}',
     '{"texts":[{"text":""}]}',
     '{"texts":[{"text":"Hi"}],"windows":[{"panes":[]}]}',
+    '{"texts":[{"text":"T"}],"windows":[{"panes":[{"code":"a"}]}]}',
   ])("should read nothing from %s", (text) => {
     // Act
     const result = readCopiedItems(text);
@@ -1702,7 +1685,7 @@ describe("texts", () => {
   };
   const textBox = (x: number, y: number) => ({ x, y, width: 100, height: 40 });
 
-  test("should give the texts above and below the windows their places with the windows", () => {
+  test("should keep the texts at the image edge when the windows get their places", () => {
     // Arrange
     const spec = {
       layers: [
@@ -1722,13 +1705,11 @@ describe("texts", () => {
     const result = positionWindows(spec, scene);
 
     // Assert
-    expect(textsIn(result)).toEqual([
-      { text: "Title", x: 164, y: 41 },
-      { text: "Free", x: 5, y: 6 },
-    ]);
+    expect(textsIn(result)).toEqual([{ text: "Title" }, { text: "Free", x: 5, y: 6 }]);
+    expect([result.width, result.height]).toEqual([428, 384]);
   });
 
-  test("should give an image without a position its place with the windows", () => {
+  test("should keep an image at the image edge when the windows get their places", () => {
     // Arrange
     const spec = {
       layers: [
@@ -1747,18 +1728,16 @@ describe("texts", () => {
     const result = positionWindows(spec, scene);
 
     // Assert
-    expect(imagesIn(result)).toEqual([
-      { src: "data:image/png;base64,AA", height: 40, x: 164, y: 41 },
-    ]);
+    expect(imagesIn(result)).toEqual([{ src: "data:image/png;base64,AA", height: 40 }]);
   });
 
-  test("should move a text and give the windows and the other texts their places", () => {
+  test("should move a text, give the windows their places and keep the other texts at the edge", () => {
     // Arrange
     const spec = {
       layers: [
         { type: "window" as const, ...window },
         { type: "text", text: "Title" },
-        { type: "text", text: "Name", position: "bottom" as const },
+        { type: "text", text: "Name", position: "bottom-center" as const },
       ],
     } satisfies SpecInput;
     const scene = {
@@ -1774,7 +1753,7 @@ describe("texts", () => {
     // Assert
     expect(textsIn(result)).toEqual([
       { text: "Title", x: 21, y: 10 },
-      { text: "Name", position: "bottom", x: 164, y: 344 },
+      { text: "Name", position: "bottom-center" },
     ]);
     expect(windowsIn(result)[0]).toEqual({ ...window, x: 64, y: 120 });
     expect([result.width, result.height]).toEqual([428, 444]);
@@ -1889,7 +1868,7 @@ describe("image layers", () => {
     const spec = {
       layers: [
         { type: "window" as const, ...window },
-        { type: "image", src: LOGO, position: "top" as const },
+        { type: "image", src: LOGO, position: "top-left" as const },
       ],
     } satisfies SpecInput;
     const scene = {
@@ -1903,8 +1882,30 @@ describe("image layers", () => {
     const result = moveLayerTo(spec, scene, { kind: "image", index: 0 }, { x: 10, y: 12 });
 
     // Assert
-    expect(imagesIn(result)).toEqual([{ src: LOGO, position: "top", x: 10, y: 12 }]);
+    expect(imagesIn(result)).toEqual([{ src: LOGO, x: 10, y: 12 }]);
     expect(windowsIn(result)[0]).toEqual({ ...window, x: 64, y: 120 });
+  });
+
+  test("should take an image off its point of the image edge when it moves", () => {
+    // Arrange
+    const spec = {
+      layers: [
+        { type: "window" as const, ...window },
+        { type: "image", src: LOGO, position: "bottom-right" as const, margin: 8 },
+      ],
+    } satisfies SpecInput;
+    const scene = {
+      width: 428,
+      height: 444,
+      windows: [sceneWindow],
+      images: [{ x: 364, y: 400, width: 40, height: 20 }],
+    };
+
+    // Act
+    const result = moveItems(spec, scene, [{ kind: "image", index: 0 }], { dx: -354, dy: -388 });
+
+    // Assert
+    expect(imagesIn(result)).toEqual([{ src: LOGO, margin: 8, x: 10, y: 12 }]);
   });
 
   test("should duplicate a layer a little below and right of it", () => {
@@ -1952,6 +1953,19 @@ describe("replaceImage", () => {
 
     // Assert
     expect(imagesIn(result)).toEqual([{ src: NEW, x: 10, y: 20, height: 30 }]);
+  });
+
+  test("should take the image out of its preset, which no longer has its picture", () => {
+    // Arrange
+    const spec = {
+      layers: [{ type: "image", src: LOGO, height: 30, "x-preset": "brand" }],
+    } as unknown as SpecInput;
+
+    // Act
+    const result = replaceImage(spec, scene, 0, NEW);
+
+    // Assert
+    expect(imagesIn(result)).toEqual([{ src: NEW, height: 30 }]);
   });
 
   test("should keep only the width when the image has a width, so that the new ratio applies", () => {
@@ -2136,6 +2150,46 @@ describe("groups of windows, texts and images", () => {
   });
 });
 
+describe("withBackground", () => {
+  const PICTURE = "data:image/png;base64,AAAA";
+
+  test("should remove the mark of a preset when the picture changes", () => {
+    // Arrange
+    const spec = {
+      background: { image: PICTURE, opacity: 0.5, "x-preset": "brand" },
+      layers: [],
+    } as SpecInput;
+
+    // Act
+    const result = withBackground(spec, { image: "https://example.com/a.png" });
+
+    // Assert
+    expect(result.background).toEqual({ image: "https://example.com/a.png", opacity: 0.5 });
+  });
+
+  test("should keep the mark of a preset when only the color changes", () => {
+    // Arrange
+    const spec = { background: { image: PICTURE, "x-preset": "brand" }, layers: [] } as SpecInput;
+
+    // Act
+    const result = withBackground(spec, { color: "#101010" });
+
+    // Assert
+    expect(result.background).toEqual({ image: PICTURE, "x-preset": "brand", color: "#101010" });
+  });
+
+  test("should remove a background without fields", () => {
+    // Arrange
+    const spec: SpecInput = { background: { opacity: 0.5 }, layers: [] };
+
+    // Act
+    const result = withBackground(spec, { opacity: 1 });
+
+    // Assert
+    expect("background" in result).toBe(false);
+  });
+});
+
 describe("imageToBackground", () => {
   test("should make the image of a layer the background image and remove the layer", () => {
     // Arrange
@@ -2152,7 +2206,7 @@ describe("imageToBackground", () => {
     const result = imageToBackground(spec, 1);
 
     // Assert
-    expect(result.backgroundImage).toBe(src);
+    expect(result.background?.image).toBe(src);
     expect(result.layers).toEqual(spec.layers.slice(0, 2));
   });
 

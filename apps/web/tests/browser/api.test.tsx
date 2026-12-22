@@ -53,7 +53,7 @@ describe("window.tin", () => {
     expect(window.tin.getSpec()).toEqual(SPEC);
     await expect.element(codeField(1)).toHaveValue('print("hello")');
     // A link carries the version of the spec
-    await expect.poll(() => specInUrl()).toEqual({ v: 2, ...SPEC });
+    await expect.poll(() => specInUrl()).toEqual({ v: 3, ...SPEC });
   });
 
   test("should reject an invalid spec and keep the current spec", async () => {

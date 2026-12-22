@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: brand-preset
+expected_outcome: |
+  A tin preset named brand in the config folder of the working directory, with the theme vitesse, the
+  background color #141413, the aspect ratio 16:9, padding 64, and the logo as an image layer at the
+  top-left point of the image edge. The logo does not move the windows. A sample image uses the preset.
+context:
+  scaffold_script: place-files.sh

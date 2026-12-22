@@ -21,7 +21,8 @@ import { ImageFileError, readImageFile } from "./image-file.ts";
 import { ImageUrlField } from "./image-url-field.tsx";
 import THEME_PREVIEWS from "./theme-previews.json";
 
-export type Background = SpecInput["background"];
+// The color of the background: a CSS color, a CSS gradient or an ambient background
+export type Background = NonNullable<SpecInput["background"]>["color"];
 
 type Tab = "gradient" | "mesh" | "color" | "custom" | "ambient";
 
@@ -202,7 +203,20 @@ export function BackgroundPicker(props: {
 
   return (
     <div ref={ref} className="field background-field">
-      <span className="field-label">Background</span>
+      <div className="background-label">
+        <span className="field-label">Background</span>
+        {value !== undefined && (
+          <button
+            type="button"
+            className="background-reset"
+            aria-label="Use the theme background"
+            title="Use the background of the theme"
+            onClick={() => choose(undefined)}
+          >
+            Theme default
+          </button>
+        )}
+      </div>
       <button
         type="button"
         className="background-trigger"

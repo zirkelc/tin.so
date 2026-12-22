@@ -55,7 +55,7 @@ const IHDR_END = PNG_SIGNATURE.length + 8 + 13 + 4;
 
 /**
  * Makes the metadata of a spec. The link opens the spec in the editor at the app URL. A spec
- * without a version gets version 1.
+ * without a version gets the version of its $schema URL or of its fields.
  */
 export async function createImageMetadata(
   spec: unknown,

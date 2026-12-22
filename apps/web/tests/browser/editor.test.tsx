@@ -14,6 +14,7 @@ import {
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { DEFAULT_SPEC } from "../../src/state.ts";
+import { listPresets } from "../../src/presets.ts";
 import {
   codeField,
   mountApp,
@@ -136,7 +137,7 @@ describe("preview", () => {
 
     // Assert
     // A link carries the version of the spec
-    await expect.poll(() => specInUrl()).toEqual({ v: 2, ...DEFAULT_SPEC });
+    await expect.poll(() => specInUrl()).toEqual({ v: 3, ...DEFAULT_SPEC });
   });
 
   test("should write typed code into the spec in the URL fragment", async () => {
@@ -456,7 +457,7 @@ describe("theme", () => {
   test("should restore the theme and the background when the mouse leaves the list", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ ...DEFAULT_SPEC, background: "#123456" });
+    await window.tin.setSpec({ ...DEFAULT_SPEC, background: { color: "#123456" } });
     await themeTrigger().click();
     await page.getByRole("option", { name: "Nord", exact: true }).hover();
     await expect.poll(async () => (await specInUrl())?.theme).toBe("nord");
@@ -466,7 +467,7 @@ describe("theme", () => {
 
     // Assert
     await expect.poll(async () => (await specInUrl())?.theme).toBe(DEFAULT_THEME);
-    expect((await specInUrl())?.background).toBe("#123456");
+    expect((await specInUrl())?.background?.color).toBe("#123456");
   });
 
   test("should keep a theme that was clicked after a preview", async () => {
@@ -560,7 +561,7 @@ describe("background", () => {
     await page.getByRole("button", { name, exact: true }).click();
 
     // Assert
-    await expect.poll(async () => (await specInUrl())?.background).toBe(expected);
+    await expect.poll(async () => (await specInUrl())?.background?.color).toBe(expected);
     await expect.element(backgroundTrigger()).toHaveAttribute("aria-label", `Background: ${name}`);
   });
 
@@ -582,24 +583,24 @@ describe("background", () => {
     await page.getByRole("button", { name, exact: true }).click();
 
     // Assert
-    await expect.poll(async () => (await specInUrl())?.background).toBe(expected);
+    await expect.poll(async () => (await specInUrl())?.background?.color).toBe(expected);
   });
 
   test("should preview a background preset under the mouse and restore it after", async () => {
     // Arrange
     const twilight = BACKGROUNDS.find((preset) => preset.id === "twilight")!.css;
     await mountApp();
-    await window.tin.setSpec({ ...DEFAULT_SPEC, background: twilight });
+    await window.tin.setSpec({ ...DEFAULT_SPEC, background: { color: twilight } });
     await backgroundTrigger().click();
     const coral = page.getByRole("button", { name: "Coral" });
 
     // Act
     await coral.hover();
-    await expect.poll(async () => (await specInUrl())?.background).toBe(CORAL);
+    await expect.poll(async () => (await specInUrl())?.background?.color).toBe(CORAL);
     await page.getByRole("textbox", { name: "CSS gradient" }).hover();
 
     // Assert
-    await expect.poll(async () => (await specInUrl())?.background).toBe(twilight);
+    await expect.poll(async () => (await specInUrl())?.background?.color).toBe(twilight);
     await expect.element(coral).toHaveAttribute("aria-pressed", "false");
   });
 
@@ -616,7 +617,7 @@ describe("background", () => {
 
     // Assert
     const next = gradients[at + 1]!;
-    await expect.poll(async () => (await specInUrl())?.background).toBe(next.css);
+    await expect.poll(async () => (await specInUrl())?.background?.color).toBe(next.css);
     expect(document.activeElement?.getAttribute("aria-label")).toBe(next.name);
   });
 
@@ -631,7 +632,7 @@ describe("background", () => {
     await userEvent.keyboard("{ArrowDown}");
 
     // Assert
-    await expect.poll(async () => (await specInUrl())?.background).toBe(gradients[3]!.css);
+    await expect.poll(async () => (await specInUrl())?.background?.color).toBe(gradients[3]!.css);
   });
 
   test("should restore the background with Escape after an arrow key preview", async () => {
@@ -640,13 +641,13 @@ describe("background", () => {
     await backgroundTrigger().click();
     page.getByRole("button", { name: "Coral" }).element().focus();
     await userEvent.keyboard("{ArrowDown}");
-    await expect.poll(async () => (await specInUrl())?.background).not.toBe(undefined);
+    await expect.poll(async () => (await specInUrl())?.background?.color).not.toBe(undefined);
 
     // Act
     await userEvent.keyboard("{Escape}");
 
     // Assert
-    await expect.poll(async () => (await specInUrl())?.background).toBe(undefined);
+    await expect.poll(async () => (await specInUrl())?.background?.color).toBe(undefined);
   });
 
   test("should keep a background preset that was clicked after a preview", async () => {
@@ -661,7 +662,7 @@ describe("background", () => {
     await page.getByRole("textbox", { name: "CSS gradient" }).hover();
 
     // Assert
-    await expect.poll(async () => (await specInUrl())?.background).toBe(CORAL);
+    await expect.poll(async () => (await specInUrl())?.background?.color).toBe(CORAL);
     await expect.element(coral).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -682,7 +683,7 @@ describe("background", () => {
     await page.getByRole("button", { name, exact: true }).click();
 
     // Assert
-    await expect.poll(async () => (await specInUrl())?.background).toBe(expected);
+    await expect.poll(async () => (await specInUrl())?.background?.color).toBe(expected);
     await expect.element(backgroundTrigger()).toHaveAttribute("aria-label", `Background: ${label}`);
   });
 
@@ -696,7 +697,7 @@ describe("background", () => {
     await userEvent.keyboard("{Home}");
 
     // Assert
-    await expect.poll(async () => (await specInUrl())?.backgroundOpacity).toBe(0);
+    await expect.poll(async () => (await specInUrl())?.background?.opacity).toBe(0);
     await expect
       .element(backgroundTrigger())
       .toHaveAttribute("aria-label", "Background: Transparent");
@@ -725,7 +726,7 @@ describe("background", () => {
 
     // Assert
     await expect
-      .poll(async () => (await specInUrl())?.background)
+      .poll(async () => (await specInUrl())?.background?.color)
       .toBe("linear-gradient(90deg, #112233, #445566)");
     await expect.element(field).toHaveAttribute("aria-invalid", "false");
   });
@@ -733,7 +734,7 @@ describe("background", () => {
   test("should keep the background for a CSS gradient that is not valid", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ ...DEFAULT_SPEC, background: CORAL });
+    await window.tin.setSpec({ ...DEFAULT_SPEC, background: { color: CORAL } });
     await backgroundTrigger().click();
     const field = page.getByRole("textbox", { name: "CSS gradient" });
 
@@ -742,7 +743,7 @@ describe("background", () => {
 
     // Assert
     await expect.element(field).toHaveAttribute("aria-invalid", "true");
-    expect((await specInUrl())?.background).toBe(CORAL);
+    expect((await specInUrl())?.background?.color).toBe(CORAL);
   });
 
   test.each(["Gradient", "Mesh"])(
@@ -800,14 +801,14 @@ describe("background", () => {
     await userEvent.fill(page.getByRole("spinbutton", { name: "B" }), "51");
 
     // Assert
-    await expect.poll(async () => (await specInUrl())?.background).toBe("#112233");
+    await expect.poll(async () => (await specInUrl())?.background?.color).toBe("#112233");
     await expect.element(backgroundTrigger()).toHaveAttribute("aria-label", "Background: Custom");
   });
 
   test("should set a custom color with the saturation and brightness square", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ ...DEFAULT_SPEC, background: "#800000" });
+    await window.tin.setSpec({ ...DEFAULT_SPEC, background: { color: "#800000" } });
     await backgroundTrigger().click();
     await page.getByRole("button", { name: "Custom", exact: true }).click();
     const square = page.getByRole("slider", { name: "Saturation and brightness" });
@@ -817,14 +818,14 @@ describe("background", () => {
     await userEvent.keyboard("{Shift>}{ArrowUp}{/Shift}");
 
     // Assert
-    await expect.poll(async () => (await specInUrl())?.background).toBe("#9a0000");
+    await expect.poll(async () => (await specInUrl())?.background?.color).toBe("#9a0000");
     await expect.element(square).toHaveAttribute("aria-valuetext", "#9a0000");
   });
 
-  test("should reset the background and keep the opacity when the theme changes", async () => {
+  test("should keep a chosen background and the opacity when the theme changes", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ ...DEFAULT_SPEC, background: "#000000", backgroundOpacity: 0.5 });
+    await window.tin.setSpec({ ...DEFAULT_SPEC, background: { color: "#000000", opacity: 0.5 } });
 
     // Act
     await themeTrigger().click();
@@ -832,8 +833,23 @@ describe("background", () => {
 
     // Assert
     await expect.poll(async () => (await specInUrl())?.theme).toBe("nord");
-    expect((await specInUrl())?.background).toBe(undefined);
-    expect((await specInUrl())?.backgroundOpacity).toBe(0.5);
+    expect((await specInUrl())?.background?.color).toBe("#000000");
+    expect((await specInUrl())?.background?.opacity).toBe(0.5);
+  });
+
+  test("should reset a chosen background to the background of the theme", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec({ ...DEFAULT_SPEC, background: { color: "#000000" } });
+
+    // Act
+    await page.getByRole("button", { name: "Use the theme background" }).click();
+
+    // Assert
+    await expect.poll(async () => (await specInUrl())?.background?.color).toBe(undefined);
+    await expect
+      .element(page.getByRole("button", { name: "Use the theme background" }))
+      .not.toBeInTheDocument();
   });
 
   test.each([
@@ -855,7 +871,7 @@ describe("background", () => {
   test("should show the background as a color bar below the theme", async () => {
     // Act
     await mountApp();
-    await window.tin.setSpec({ ...DEFAULT_SPEC, background: "#123456", backgroundOpacity: 0.5 });
+    await window.tin.setSpec({ ...DEFAULT_SPEC, background: { color: "#123456", opacity: 0.5 } });
 
     // Assert
     const bar = () => document.querySelector<HTMLElement>(".background-bar > span");
@@ -870,7 +886,7 @@ describe("background", () => {
   test("should show a background of a spec that the list does not have", async () => {
     // Act
     await mountApp();
-    await window.tin.setSpec({ ...DEFAULT_SPEC, background: "#123456" });
+    await window.tin.setSpec({ ...DEFAULT_SPEC, background: { color: "#123456" } });
 
     // Assert
     await expect.element(backgroundTrigger()).toHaveAttribute("aria-label", "Background: Custom");
@@ -2763,6 +2779,51 @@ describe("layer settings", () => {
       .toEqual([["Hello\nworld", 48]]);
   });
 
+  test("should give a text a margin at a point of the image edge, and a free place again", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(SETTINGS);
+    await expect.poll(() => document.querySelectorAll(".layer-row").length).toBe(2);
+    row("Title").click();
+    const settings = page.getByRole("group", { name: "Settings of text 1" });
+    await settings.getByRole("radio", { name: "Top center" }).click();
+    await expect.poll(() => textsIn(window.tin.getSpec())).toEqual([{ text: "Title" }]);
+
+    // Act
+    await settings.getByRole("spinbutton", { name: "Margin" }).fill("40");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => textsIn(window.tin.getSpec())).toEqual([{ text: "Title", margin: 40 }]);
+    await settings.getByRole("radio", { name: "Free place" }).click();
+
+    // Assert
+    await expect
+      .poll(() => {
+        const [text] = textsIn(window.tin.getSpec()) ?? [];
+        return [text?.position, typeof text?.x, typeof text?.y];
+      })
+      .toEqual([undefined, "number", "number"]);
+  });
+
+  test("should put a text at a point of the image edge from its settings", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(SETTINGS);
+    await expect.poll(() => document.querySelectorAll(".layer-row").length).toBe(2);
+    row("Title").click();
+    const settings = page.getByRole("group", { name: "Settings of text 1" });
+
+    // Act
+    await settings.getByRole("radio", { name: "Bottom right" }).click();
+
+    // Assert
+    await expect
+      .poll(() => textsIn(window.tin.getSpec()))
+      .toEqual([{ text: "Title", position: "bottom-right" }]);
+    await expect
+      .element(settings.getByRole("radio", { name: "Bottom right" }))
+      .toHaveAttribute("aria-checked", "true");
+  });
+
   test("should take a size that is typed one key at a time", async () => {
     // Arrange
     await mountApp();
@@ -3086,7 +3147,7 @@ describe("image layers", () => {
       .upload(new File([SVG], "photo.svg", { type: "image/svg+xml" }));
 
     // Assert
-    await expect.poll(async () => window.tin.getSpec().backgroundImage).toBe(SVG_URL);
+    await expect.poll(async () => window.tin.getSpec().background?.image).toBe(SVG_URL);
     await expect.element(page.getByRole("button", { name: "Background: Image" })).toBeVisible();
   });
 
@@ -3251,7 +3312,7 @@ describe("image layers", () => {
     await userEvent.keyboard("{Enter}");
 
     // Assert
-    await expect.poll(() => window.tin.getSpec().backgroundImage).toBe(url);
+    await expect.poll(() => window.tin.getSpec().background?.image).toBe(url);
     await expect.poll(() => document.querySelector(`image[href="${SVG_URL}"]`)).not.toBe(null);
   });
 });
@@ -3675,7 +3736,7 @@ describe("presets", () => {
   const WINDOW: SpecInput["layers"][number] = { type: "window", panes: [{ code: "b" }] };
   const SPEC: SpecInput = {
     theme: "nord",
-    background: "#101010",
+    background: { color: "#101010" },
     padding: 32,
     layers: [
       { type: "window", panes: [{ code: "a" }] },
@@ -3694,10 +3755,79 @@ describe("presets", () => {
     await expect.element(dialog).not.toBeInTheDocument();
   }
 
-  async function applyPreset(name: string) {
+  // Applies a preset, with a change of the checkboxes of the apply dialog
+  async function applyPreset(name: string, toggle: Array<string> = []) {
     await page.getByRole("button", { name: "Presets" }).click();
     await page.getByRole("button", { name: `Apply ${name}` }).click();
+    const dialog = page.getByRole("dialog", { name: `Apply ${name}` });
+    for (const label of toggle) await dialog.getByRole("checkbox", { name: label }).click();
+    await dialog.getByRole("button", { name: "Apply", exact: true }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
   }
+
+  test("should show the settings and the layers of a preset, all checked, before it applies", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(SPEC);
+    await saveAsPreset("Brand", ["Text: @me"]);
+
+    // Act
+    await page.getByRole("button", { name: "Presets" }).click();
+    await page.getByRole("button", { name: "Apply Brand" }).click();
+
+    // Assert
+    const dialog = page.getByRole("dialog", { name: "Apply Brand" });
+    const boxes = dialog.getByRole("checkbox").all();
+    expect(boxes.map((box) => box.element().getAttribute("aria-label"))).toEqual([
+      "Theme",
+      "Background",
+      "Text: @me",
+    ]);
+    expect(boxes.map((box) => (box.element() as HTMLInputElement).checked)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+  });
+
+  test("should apply only the checked settings and layers of a preset", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(SPEC);
+    await saveAsPreset("Brand", ["Text: @me"]);
+    await window.tin.setSpec({ layers: [WINDOW] });
+
+    // Act
+    await applyPreset("Brand", ["Background"]);
+
+    // Assert
+    await expect
+      .poll(() => window.tin.getSpec())
+      .toEqual({
+        theme: "nord",
+        layers: [WINDOW, { type: "text", text: "@me", "x-preset": "Brand" }],
+      });
+  });
+
+  test("should keep the image when the apply dialog closes without an apply", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(SPEC);
+    await saveAsPreset("Brand");
+    await window.tin.setSpec({ layers: [WINDOW] });
+    await page.getByRole("button", { name: "Presets" }).click();
+    await page.getByRole("button", { name: "Apply Brand" }).click();
+
+    // Act
+    await page
+      .getByRole("dialog", { name: "Apply Brand" })
+      .getByRole("button", { name: "Cancel" })
+      .click();
+
+    // Assert
+    await expect.element(page.getByRole("dialog", { name: "Apply Brand" })).not.toBeInTheDocument();
+    expect(window.tin.getSpec()).toEqual({ layers: [WINDOW] });
+  });
 
   test("should save the theme and the background as a preset and apply them to another image", async () => {
     // Arrange
@@ -3712,7 +3842,7 @@ describe("presets", () => {
     // Assert
     await expect
       .poll(() => window.tin.getSpec())
-      .toEqual({ theme: "nord", background: "#101010", layers: [WINDOW] });
+      .toEqual({ theme: "nord", background: { color: "#101010" }, layers: [WINDOW] });
   });
 
   test("should save only the checked groups", async () => {
@@ -3766,7 +3896,7 @@ describe("presets", () => {
   test("should save a background opacity without a background color", async () => {
     // Arrange
     await mountApp();
-    await window.tin.setSpec({ backgroundOpacity: 0.5, layers: [WINDOW] });
+    await window.tin.setSpec({ background: { opacity: 0.5 }, layers: [WINDOW] });
     await saveAsPreset("Half", ["Theme"]);
     await window.tin.setSpec({ layers: [WINDOW] });
 
@@ -3776,7 +3906,7 @@ describe("presets", () => {
     // Assert
     await expect
       .poll(() => window.tin.getSpec())
-      .toEqual({ backgroundOpacity: 0.5, layers: [WINDOW] });
+      .toEqual({ background: { opacity: 0.5 }, layers: [WINDOW] });
   });
 
   test("should save a checked window with its code", async () => {
@@ -3860,7 +3990,7 @@ describe("presets", () => {
     // Assert
     await expect
       .poll(() => window.tin.getSpec())
-      .toEqual({ ...DEFAULT_SPEC, theme: "nord", background: "#101010" });
+      .toEqual({ ...DEFAULT_SPEC, theme: "nord", background: { color: "#101010" } });
   });
 
   test("should delete a preset", async () => {
@@ -3875,5 +4005,59 @@ describe("presets", () => {
 
     // Assert
     await expect.element(page.getByRole("button", { name: "Apply Brand" })).not.toBeInTheDocument();
+  });
+
+  test("should fill in the picture of a preset that a link does not hold", async () => {
+    // Arrange
+    const logo = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>')}`;
+    await mountApp();
+    await window.tin.setSpec({ layers: [WINDOW, { type: "image", src: logo, width: 40 }] });
+    await saveAsPreset("Brand", ["Image 1"]);
+    const link = {
+      layers: [WINDOW, { type: "image", width: 40, height: 20, "x-preset": "Brand" }],
+    };
+    window.history.replaceState(null, "", `#spec=${await encodeSpec(link)}`);
+
+    // Act
+    await remountApp();
+
+    // Assert
+    await expect
+      .poll(() => imagesIn(window.tin.getSpec())?.map((image) => image.src))
+      .toEqual([logo]);
+  });
+
+  test("should fill in the background picture of a preset that a link does not hold", async () => {
+    // Arrange
+    const picture = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>')}`;
+    await mountApp();
+    await window.tin.setSpec({ background: { image: picture }, layers: [WINDOW] });
+    await saveAsPreset("Brand");
+    const link = { background: { "x-preset": "Brand" }, layers: [WINDOW] };
+    window.history.replaceState(null, "", `#spec=${await encodeSpec(link)}`);
+
+    // Act
+    await remountApp();
+
+    // Assert
+    await expect.poll(() => window.tin.getSpec().background?.image).toBe(picture);
+  });
+
+  test("should scale a large picture down when a preset saves it", async () => {
+    // Arrange
+    const canvas = document.createElement("canvas");
+    canvas.width = 4_000;
+    canvas.height = 100;
+    const photo = canvas.toDataURL("image/png");
+    await mountApp();
+    await window.tin.setSpec({ layers: [WINDOW, { type: "image", src: photo, width: 400 }] });
+
+    // Act
+    await saveAsPreset("Brand", ["Image 1"]);
+
+    // Assert
+    const [stored] = await listPresets();
+    const image = stored!.preset.layers!.find((layer) => layer.type === "image");
+    expect(imageSize(image!.src as string)).toEqual({ width: 2_048, height: 51 });
   });
 });

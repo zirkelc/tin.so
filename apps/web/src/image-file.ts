@@ -35,6 +35,29 @@ export async function readImageFile(file: Blob): Promise<ImageFile> {
   return { src, ...size };
 }
 
+// The longer side of a PNG or JPEG picture that a preset keeps. A larger picture would fill the
+// storage of the browser, and an image seldom shows it larger.
+export const MAX_PICTURE_SIDE = 2_048;
+
+/**
+ * A PNG or JPEG data URL with its longer side at most MAX_PICTURE_SIDE, scaled down with its
+ * aspect ratio. An SVG, a URL and a smaller picture stay as they are.
+ */
+export async function fitPicture(src: string): Promise<string> {
+  const type = /^data:(image\/png|image\/jpeg);base64,/.exec(src)?.[1];
+  const size = type ? imageSize(src) : undefined;
+  if (!type || !size || Math.max(size.width, size.height) <= MAX_PICTURE_SIDE) return src;
+  const scale = MAX_PICTURE_SIDE / Math.max(size.width, size.height);
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(size.width * scale);
+  canvas.height = Math.round(size.height * scale);
+  canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL(type, 0.9);
+}
+
 /** The first image file of a list of files, such as a drop or a paste */
 export function firstImageFile(files: FileList | Array<File> | undefined): File | undefined {
   return [...(files ?? [])].find((file) => file.type.startsWith("image/"));

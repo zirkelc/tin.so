@@ -56,7 +56,7 @@ Open [tin.so](https://tin.so), type or paste your code into the window, and save
 
 - Move and resize windows, panes and popovers with the mouse. A moved window, text or image and the edges of a resized window snap to the center of the image and to the edges and centers of the other windows, texts, images and popovers. While you move a window, a text or an image, lines show its distances in pixels to the four edges of the image.
 - Select several windows, texts and images with Shift-click or a box, then move them as a group, align them, or distribute three or more of them. Center one window, text or image in the image with the buttons in its toolbar.
-- Change the order of overlapping windows, texts and images, as in Figma. The same order sets the order of the windows in the flow, and of the texts and images in their rows.
+- Change the order of overlapping windows, texts and images, as in Figma. The same order sets the order of the windows in the flow, and of the texts and images at one point of the image edge: stacked at a center point, side by side in a corner.
 - Duplicate, copy and paste windows, texts and images, also between browser tabs.
 - Remove all windows, also the last one. The image keeps its size, and the "Add window" button below it adds a new window.
 - Fit a window or a popover to its code from its context menu or with a double-click on a resize handle. A window also has a toolbar button for it. Give all panes of a window the same size with its toolbar button, or fit two panes to their code with a double-click on the divider between them.
@@ -109,7 +109,8 @@ A popover points to a word in the code and looks like the hover card of an edito
 - Gradients, meshes and solid colors, from near black to white, a color picker, and your own CSS gradients.
 - Ambient backgrounds from the image: glows of the colors of the theme or of the code, a blurred copy of the code, and a halo, a spotlight or a stage in the main color of the theme.
 - An opacity slider, down to a transparent image.
-- A picture as the background: upload an SVG, PNG or JPEG or enter its https URL in the Custom tab of the background panel, or right-click an image layer and choose "Use as background", which moves the picture from the layer to the background. The picture fills the image and keeps its aspect ratio, so its edges can be cut off. In a spec, it is `backgroundImage`, and in a spec file for the CLI it can be a path to a file.
+- A background that you chose stays when you change the theme. "Theme default" next to the Background label goes back to the background of the theme.
+- A picture as the background: upload an SVG, PNG or JPEG or enter its https URL in the Custom tab of the background panel, or right-click an image layer and choose "Use as background", which moves the picture from the layer to the background. The picture fills the image and keeps its aspect ratio, so its edges can be cut off. In a spec, it is `background.image`, and in a spec file for the CLI it can be a path to a file.
 
 ### Sizes for social media
 
@@ -141,8 +142,10 @@ A popover points to a word in the code and looks like the hover card of an edito
 
 - Add a text, such as a title, and edit it directly in the image. Shift+Enter starts a new line, and Enter or Esc ends the edit. While you type, a centered text keeps its center and a right-aligned text keeps its right edge.
 - Set the font (Inter, Geist or the code font), the size, the weight, the alignment, the opacity and the color of a text, from the solid colors of the backgrounds or any color from the color picker.
-- `--heading "Title"` in the CLI puts a title at the top of the image. `--heading-position` puts it in a row higher or lower than the windows, at their left edge, center or right edge: `top-left`, `top-center`, `top-right`, `bottom-left`, `bottom-center` or `bottom-right`.
-- In a spec, a text is a layer with `"type": "text"`: without `x` and `y`, it goes in a row higher or lower than the windows, and the image grows for it.
+- Put a text or an image at a point of the image edge with the Position buttons in its settings: `top-left`, `top-center` (the default), `top-right`, `bottom-left`, `bottom-center` or `bottom-right`, for example a handle or a logo at the bottom right. Its margin (24 px by default) is the space to the image edges and to the windows: the windows move, or the image grows, only when a window would be inside the margin. Free keeps the layer where you move it, and a move makes the place free.
+- Several texts and images at one point: at a center point, they stack in the order of the layer list, and in a corner, they stand side by side, the first nearest to the corner. Between two of them, only the larger of their two margins counts.
+- `--heading "Title"` in the CLI puts a title at the top of the image. `--heading-position` puts it at another point, such as `bottom-right` for a handle, and `--heading-margin` sets its margin.
+- In a spec, a text is a layer with `"type": "text"`: `position` and `margin` place it at the image edge, or `x` and `y` at a free place. `align` aligns its lines, by default to the side of its position. A layer with `position` and also `x` and `y` is an error.
 
 ### Images
 
@@ -154,8 +157,8 @@ A popover points to a word in the code and looks like the hover card of an edito
 - Load an image from an https URL with the Image URL field in the settings of the image. The browser can load it only when its server allows other sites to load it. If it does not, the editor asks you to download the image and upload the file.
 - Resize an image at its corner and set its opacity.
 - Replace its file with a double-click on it or in its settings, and it keeps its place and its width or height. The other side follows the new file.
-- `--image logo.svg` in the CLI adds an image file, with `--image-width` or `--image-height` for its size, and `--image-position` for its place, with the same values as `--heading-position`.
-- In a spec, an image is a layer with `"type": "image"`: without `x` and `y`, it goes in a row higher or lower than the windows, as a text does. Its `src` is a data URL or an https URL, and in the CLI also a path to a file. An image without `src` shows a placeholder, which is square unless the spec sets its width and its height.
+- `--image logo.svg` in the CLI adds an image file, with `--image-width` or `--image-height` for its size, `--image-position` for its point of the image edge, with the same values as `--heading-position`, and `--image-margin` for its margin.
+- In a spec, an image is a layer with `"type": "image"`, with `position` and `margin` or `x` and `y`, as a text. Its `src` is a data URL or an https URL, and in the CLI also a path to a file. An image without `src` shows a placeholder, which is square unless the spec sets its width and its height.
 
 ### Texts and images together
 
@@ -164,14 +167,14 @@ A popover points to a word in the code and looks like the hover card of an edito
 
 ### Layers
 
-- One list of all windows, texts and images, with the front layer at the top. Drag a row, or use its arrow buttons, to put a layer in front or behind. Shift-click or ⌘-click selects several rows. The context menu of a window, a text or an image also has Bring to front, Bring forward, Send backward and Send to back, and so does the menu of a selected group when you right-click one of its windows. A spec keeps this order in its `layers` list, from the back to the front. Windows without a fixed place take their place in the flow from it, and texts and images without a fixed place stack in their row in this order.
-- A selected window, text or image opens its settings in the list. A text has its text, font, weight, size, color, alignment and opacity there, and an image has its file or URL, width, height and opacity. The popovers of a window are below it, and a popover is painted in front of its window. Of the windows after it, only a window that overlaps its window hides it. A text or an image after it is in front of it.
+- One list of all windows, texts and images, with the front layer at the top. Drag a row, or use its arrow buttons, to put a layer in front or behind. Shift-click or ⌘-click selects several rows. The context menu of a window, a text or an image also has Bring to front, Bring forward, Send backward and Send to back, and so does the menu of a selected group when you right-click one of its windows. A spec keeps this order in its `layers` list, from the back to the front. Windows without a fixed place take their place in the flow from it, and texts and images at one point of the image edge stack in this order, or stand side by side in a corner.
+- A selected window, text or image opens its settings in the list. A text has its text, font, weight, size, color, alignment, position, margin and opacity there, and an image has its file or URL, width, height, position, margin and opacity. The popovers of a window are below it, and a popover is painted in front of its window. Of the windows after it, only a window that overlaps its window hides it. A text or an image after it is in front of it.
 
 ### Presets
 
-- Save the settings of the image as a named preset with "Save as preset…" in the Presets menu of the toolbar. Select which settings the preset keeps: the theme, the mode (dark or light, apart from the theme, so that a preset can work in both modes), the background, the font, the spacing, the size, the window style with the line numbers, and each layer: a window with its code, a text or an image (for example a handle or a logo). The dialog shows only the settings that the image has, and all layers in the order of the layer list.
-- Apply a preset from the same menu. Each group of settings that the preset holds replaces the same group in the image, and the other groups stay. The window style of the first window goes to all windows. The layers of the preset are added to the image and replace the layers that an earlier preset added, so the image never gets a second logo. Undo removes the whole preset in one step.
-- Make a preset the default preset with its star: a new image starts with it. A link opens without it. The presets stay in the browser (IndexedDB), with their pictures. The CLI has its own presets: `tin preset save` can read an image that the editor exported.
+- Save the settings of the image as a named preset with "Save as preset…" in the Presets menu of the toolbar. Select which settings the preset keeps: the theme, the mode (dark or light, apart from the theme, so that a preset can work in both modes), the background, the font, the spacing, the size, the window style with the window color and the line numbers, and each layer: a window with its code, a text or an image (for example a handle or a logo). The dialog shows only the settings that the image has, and all layers in the order of the layer list.
+- Apply a preset from the same menu. A dialog shows the settings and the layers of the preset, all checked: uncheck what the image keeps. Each checked group of settings replaces the same group in the image, and the other groups stay. The window style of the first window, with its color, goes to all windows. The layers of the preset are added to the image and replace the layers that an earlier preset added, so the image never gets a second logo. Undo removes the whole preset in one step.
+- Make a preset the default preset with its star: a new image starts with it. A link opens without it. The presets stay in the browser (IndexedDB), with their pictures. A PNG or JPEG picture with a side longer than 2048 px is scaled down when the preset saves it. A link does not hold uploaded pictures, but when it opens in a browser that has the preset, the images and the background of the preset get their pictures from it. The CLI has its own presets: `tin preset save` can read an image that the editor exported.
 
 ### Export
 
@@ -182,7 +185,7 @@ A popover points to a word in the code and looks like the hover card of an edito
 ### Share
 
 - Copy a link that opens the same image in the editor. The image is in the URL fragment, so it never goes to a server.
-- A link holds the URLs of images, but not the files that you uploaded, so that it stays short. An uploaded image shows a placeholder of the same size when the link opens, and a double-click on the placeholder uploads the file again. An uploaded background picture is not in the link either, so the link shows only the background behind it. The same applies to the link in an exported image.
+- A link holds the URLs of images, but not the files that you uploaded, so that it stays short. An uploaded image shows a placeholder of the same size when the link opens, and a double-click on the placeholder uploads the file again. An uploaded background picture is not in the link either, so the link shows only the background behind it. A browser that has the preset that added a picture gets the picture back from the preset (see Presets). The same applies to the link in an exported image.
 - Undo and redo the last 100 changes.
 
 ### Install as an app
@@ -265,15 +268,15 @@ tin link main.ts --open
 | `tin themes`           | Lists the themes                                                                               |
 | `tin languages`        | Lists the languages                                                                            |
 | `tin fonts`            | Lists the fonts                                                                                |
-| `tin schema`           | Prints the JSON Schema of the spec                                                             |
+| `tin schema`           | Prints the JSON Schema of the spec, or of a preset with `--preset`                             |
 | `tin skill`            | Prints the agent skill and how to add it                                                       |
 | `tin help [command]`   | Shows the help of tin, or of a command. `tin <command> --help` is the same                     |
 | `tin --version`        | Prints the version of tin. `tin -v` is the same                                                |
 
 - Render several files in one image: one pane per file, or one window per file with `--windows`.
 - Pipe code from the clipboard or another command, and copy the image back with `--copy`.
-- Options set the theme, mode, font, background, padding, line numbers and aspect ratio, and add a heading (`--heading`) or an image such as a logo (`--image`).
-- Save your image settings as a preset (theme, mode, background, font, spacing, size, window style, a handle or a logo) with `tin preset save`, and apply it with `--preset`, or make it the default preset. The texts and images of a preset replace the texts and images that an earlier preset added, so the image never gets a second logo.
+- Options set the theme, mode, font, background, window color, padding, line numbers and aspect ratio, and add a heading (`--heading`) or an image such as a logo (`--image`), at a point of the image edge, such as a corner (`--heading-position`, `--image-position`), with a margin (`--heading-margin`, `--image-margin`).
+- Save your image settings as a preset (theme, mode, background, font, spacing, size, window style with the window color, a handle or a logo) with `tin preset save`, and apply it with `--preset`, or make it the default preset. The texts and images of a preset replace the texts and images that an earlier preset added, so the image never gets a second logo.
 - The CLI prints the saved file and an editor link, or JSON with `--json`. With `--copy` and no `-o`, it copies the image and saves no file.
 - Each PNG or SVG holds its spec, so that the editor and the CLI can open it again. `--no-metadata` leaves the spec out.
 - An error names the closest option, theme or font, and an invalid spec gives a list of all its problems.
@@ -310,7 +313,7 @@ A spec is JSON that describes the whole image: its layers (windows, texts and im
 
 ```json
 {
-  "$schema": "https://tin.so/schema/v2.json",
+  "$schema": "https://tin.so/schema/v3.json",
   "layers": [
     {
       "type": "window",
@@ -331,8 +334,8 @@ A spec is JSON that describes the whole image: its layers (windows, texts and im
 }
 ```
 
-- [`packages/core/src/spec.ts`](packages/core/src/spec.ts) defines the spec. Its JSON Schema is at `https://tin.so/schema/v2.json`, and `tin schema` prints it. A spec file with `"$schema"` gets checks and completion in editors such as VS Code. The schema of version 1 stays at `https://tin.so/schema/v1.json`, so old spec files keep their checks.
-- The spec has a version, so old links and image files keep working when the spec changes. The web editor and the CLI change a spec of version 1 (the lists `windows`, `texts` and `images` with a `z` order) into version 2.
+- [`packages/core/src/spec.ts`](packages/core/src/spec.ts) defines the spec and the preset. The JSON Schema of the spec is at `https://tin.so/schema/v3.json`, and `tin schema` prints it. The JSON Schema of a preset is at `https://tin.so/schema/preset/v3.json`, and `tin schema --preset` prints it. Each preset that the editor or the CLI saves has this URL in `"$schema"`. A spec file with `"$schema"` gets checks and completion in editors such as VS Code. The schemas of the older versions stay at `https://tin.so/schema/v1.json` and `https://tin.so/schema/v2.json`, so old spec files keep their checks.
+- The spec has a version, so old links and image files keep working when the spec changes. The `$schema` URL or the field `v` gives the version, and a spec without both is of the latest version. The web editor and the CLI change a spec of an older version into the latest version: version 1 has the lists `windows`, `texts` and `images` with a `z` order, and version 2 has texts and images in rows next to the windows and the separate fields `backgroundImage` and `backgroundOpacity`.
 - Keys that start with `x-` hold data of other tools. The renderer ignores them.
 
 The [spec reference of the skill](skills/tin/references/spec.md) explains every field with examples.
@@ -359,4 +362,5 @@ TODO (not shown on GitHub)
 - [PWA: share images to the installed app](https://github.com/zirkelc/tin.so/issues/30)
 - Hidden watermark: a weak pattern in the pixels of a PNG that marks it as made with tin.so (about 32 bits: a marker and a version, no user or image ID). Phase 1 survives JPEG at the same size (8×8 DCT blocks, repeated bits, a `tin detect` command and a check on drop in the editor), about 1 to 2 days. Phase 2 survives scaling, cropping and screenshots (a sync pattern or a scale search), about a week, with an open result. Risk: noise or banding in the smooth gradients and flat panels of code images. The privacy notice must mention it. A cheap alternative is an optional visible "tin.so" text in a corner.
 - [Saved preferences in the web editor and the CLI](https://github.com/zirkelc/tin.so/issues/31)
+- [Custom theme builder: own colors for the window and the token kinds](https://github.com/zirkelc/tin.so/issues/41)
 -->

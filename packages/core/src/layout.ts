@@ -43,7 +43,12 @@ import {
   type Spec,
   SPEC_LIMITS,
   SpecError,
+  DEFAULT_LAYER_MARGIN,
+  DEFAULT_LAYER_POSITION,
+  LAYER_POSITIONS,
   type LayerPosition,
+  MARGIN_SIDES,
+  type MarginInput,
   TEXT_LINE_HEIGHT,
   type ImageSpec,
   type TextSpec,
@@ -186,7 +191,7 @@ export type TextBox = Rect & {
   lineHeight: number;
   color: string;
   opacity: number;
-  align: TextSpec["align"];
+  align: "left" | "center" | "right";
 };
 
 /** An image layer, such as a logo. An image without data (src) shows a placeholder. */
@@ -883,31 +888,6 @@ function bounds(windows: Array<WindowBox>): {
   };
 }
 
-/** The right and bottom edge of an extent together with more boxes */
-function withRects(
-  edges: { right: number; bottom: number },
-  boxes: Array<Rect>,
-): { right: number; bottom: number } {
-  return {
-    right: Math.max(edges.right, ...boxes.map((box) => box.x + box.width)),
-    bottom: Math.max(edges.bottom, ...boxes.map((box) => box.y + box.height)),
-  };
-}
-
-/** The edges of bounds together with more boxes */
-function withBounds(
-  edges: { left: number; top: number; right: number; bottom: number },
-  boxes: Array<Rect>,
-): { left: number; top: number; right: number; bottom: number } {
-  if (boxes.length === 0) return edges;
-  return {
-    left: Math.min(edges.left, ...boxes.map((box) => box.x)),
-    top: Math.min(edges.top, ...boxes.map((box) => box.y)),
-    right: Math.max(edges.right, ...boxes.map((box) => box.x + box.width)),
-    bottom: Math.max(edges.bottom, ...boxes.map((box) => box.y + box.height)),
-  };
-}
-
 function withoutFixedPopovers(window: WindowBox): WindowBox {
   return {
     ...window,
@@ -974,7 +954,7 @@ function textBox(
     size: number;
     color?: string;
     opacity: number;
-    align: TextSpec["align"];
+    align: "left" | "center" | "right";
   },
   base: SceneBase,
 ): TextBox {
@@ -1035,71 +1015,204 @@ function imageBoxSize(
 
 type LayerKind = "window" | "image" | "text";
 
+/** The space around a text or an image on each side */
+type Margin = Record<(typeof MARGIN_SIDES)[number], number>;
+
+/** The margin of a layer from one number for all sides, or from the sides that the spec gives */
+function resolveMargin(margin: MarginInput | undefined): Margin {
+  if (typeof margin === "number")
+    return { top: margin, right: margin, bottom: margin, left: margin };
+  const side = (value: number | undefined) => value ?? DEFAULT_LAYER_MARGIN;
+  return {
+    top: side(margin?.top),
+    right: side(margin?.right),
+    bottom: side(margin?.bottom),
+    left: side(margin?.left),
+  };
+}
+
+type Edge = "top" | "bottom";
+type Side = "left" | "center" | "right";
+
+/** The alignment of the lines of a text at a position: the side of the position */
+function sideAlign(position: LayerPosition | undefined): "left" | "center" | "right" {
+  const side = position?.split("-")[1] as Side | undefined;
+  return side ?? "center";
+}
+
 /** A text or an image before the layout places it, with the fields that place it */
 type LayerDraft = {
   kind: "text" | "image";
   index: number;
-  position: LayerPosition;
-  align: TextSpec["align"];
-  offset: number;
+  // A layer with x and y has no position
+  position?: LayerPosition;
+  margin: Margin;
   x?: number;
   y?: number;
   box: TextBox | ImageBox;
 };
 
-/** A layer above or below the windows, where it takes space */
-function inFlow(draft: LayerDraft): boolean {
+/** A layer at a position of the image, which keeps the windows out of its margin */
+function atPosition(draft: LayerDraft): boolean {
   return draft.x === undefined && draft.y === undefined;
 }
 
-/** The left edge of a layer with an alignment between two edges */
-function alignedX(draft: LayerDraft, left: number, right: number): number {
-  const { width } = draft.box;
-  if (draft.align === "left") return left;
-  if (draft.align === "right") return right - width;
-  return (left + right) / 2 - width / 2;
+/**
+ * The layers of one position, placed relative to each other: side by side from a corner, or
+ * stacked at a center. Between two layers, only the larger of their two margins counts.
+ */
+type PositionGroup = {
+  edge: Edge;
+  side: Side;
+  drafts: Array<LayerDraft>;
+  // The place of each layer from the top left corner of the group
+  offsets: Array<{ x: number; y: number }>;
+  width: number;
+  height: number;
+  // The margin to the top or the bottom edge of the image, and the margin to the windows
+  outer: number;
+  inner: number;
+  // The margins at the left and the right of the group
+  start: number;
+  end: number;
+};
+
+function positionGroup(position: LayerPosition, drafts: Array<LayerDraft>): PositionGroup {
+  const [edge, side] = position.split("-") as [Edge, Side];
+  const first = drafts[0]!;
+  const last = drafts.at(-1)!;
+  if (side === "center") {
+    const width = Math.max(...drafts.map((draft) => draft.box.width));
+    let y = 0;
+    const offsets = drafts.map((draft, i) => {
+      if (i > 0) y += Math.max(drafts[i - 1]!.margin.bottom, draft.margin.top);
+      const offset = { x: (width - draft.box.width) / 2, y };
+      y += draft.box.height;
+      return offset;
+    });
+    return {
+      edge,
+      side,
+      drafts,
+      offsets,
+      width,
+      height: y,
+      outer: edge === "top" ? first.margin.top : last.margin.bottom,
+      inner: edge === "top" ? last.margin.bottom : first.margin.top,
+      start: Math.max(...drafts.map((draft) => draft.margin.left)),
+      end: Math.max(...drafts.map((draft) => draft.margin.right)),
+    };
+  }
+  // From the corner inward: the margin of a layer toward the corner, and the one away from it
+  const toCorner = side === "left" ? "left" : "right";
+  const away = side === "left" ? "right" : "left";
+  const height = Math.max(...drafts.map((draft) => draft.box.height));
+  let distance = 0;
+  const fromCorner = drafts.map((draft, i) => {
+    if (i > 0) distance += Math.max(drafts[i - 1]!.margin[away], draft.margin[toCorner]);
+    const start = distance;
+    distance += draft.box.width;
+    return start;
+  });
+  const width = distance;
+  const offsets = drafts.map((draft, i) => ({
+    x: side === "left" ? fromCorner[i]! : width - fromCorner[i]! - draft.box.width,
+    y: (height - draft.box.height) / 2,
+  }));
+  const outerSide = edge === "top" ? "top" : "bottom";
+  const innerSide = edge === "top" ? "bottom" : "top";
+  return {
+    edge,
+    side,
+    drafts,
+    offsets,
+    width,
+    height,
+    outer: Math.max(...drafts.map((draft) => draft.margin[outerSide])),
+    inner: Math.max(...drafts.map((draft) => draft.margin[innerSide])),
+    start: side === "left" ? first.margin.left : last.margin.left,
+    end: side === "left" ? last.margin.right : first.margin.right,
+  };
 }
 
-/**
- * Places the layers of the top and the bottom from the edges of a block: the top layers stack
- * down from the top edge, and the bottom layers from the bottom edge, each after its offset.
- */
-function stackLayers<BOX extends Rect>(
-  drafts: Array<LayerDraft>,
-  edges: { top: number; bottom: number; left: number; right: number },
-): Array<BOX> {
-  let top = edges.top;
-  let bottom = edges.bottom;
-  return drafts.map((draft) => {
-    const x = alignedX(draft, edges.left, edges.right);
-    if (draft.position === "top") {
-      const placed = { ...draft.box, x, y: top };
-      top += draft.box.height + draft.offset;
-      return placed as unknown as BOX;
-    }
-    const placed = { ...draft.box, x, y: bottom + draft.offset };
-    bottom = placed.y + draft.box.height;
-    return placed as unknown as BOX;
+/** The layers at each position, in the order of the positions */
+function positionGroups(drafts: Array<LayerDraft>): Array<PositionGroup> {
+  return LAYER_POSITIONS.flatMap((position) => {
+    const members = drafts.filter((draft) => draft.position === position);
+    return members.length > 0 ? [positionGroup(position, members)] : [];
   });
 }
 
 /**
- * The height of the layers at the edges of an image without windows between them. The offset of a
- * layer is its space to the windows, so only the larger offset stays between the top and the bottom
- * layers, and none at the edges of the image.
+ * The space from an edge of the image to the windows that the layers at that edge need: their
+ * margin to the edge, their height and their margin to the windows. Undefined without layers there.
  */
-function edgeStackHeight(drafts: Array<LayerDraft>): number {
-  const top = drafts.filter((draft) => draft.position === "top");
-  const bottom = drafts.filter((draft) => draft.position === "bottom");
-  const lastTop = top.at(-1)?.offset ?? 0;
-  const firstBottom = bottom[0]?.offset ?? 0;
-  const between = top.length > 0 && bottom.length > 0 ? Math.max(lastTop, firstBottom) : 0;
-  return stackHeight(top) - lastTop + stackHeight(bottom) - firstBottom + between;
+function edgeRoom(groups: Array<PositionGroup>, edge: Edge): number | undefined {
+  const row = groups.filter((group) => group.edge === edge);
+  if (row.length === 0) return undefined;
+  return Math.max(...row.map((group) => group.outer + group.height + group.inner));
 }
 
-/** The height of the layers of a position, with the offset of each layer */
-function stackHeight(drafts: Array<LayerDraft>): number {
-  return drafts.reduce((sum, draft) => sum + draft.box.height + draft.offset, 0);
+/**
+ * The width of the image that the layers of each edge need, so that a group at a corner and a
+ * group at the center of the same edge do not overlap. The center group stays in the center.
+ */
+function groupsWidth(groups: Array<PositionGroup>): number {
+  let width = 0;
+  for (const edge of ["top", "bottom"] as const) {
+    const at = (side: Side) => groups.find((group) => group.edge === edge && group.side === side);
+    const left = at("left");
+    const center = at("center");
+    const right = at("right");
+    if (center) {
+      const reach = (group: PositionGroup | undefined, gap: number) =>
+        group ? group.start + group.width + Math.max(gap, center.start) : center.start;
+      const half = Math.max(reach(left, left?.end ?? 0), reach(right, right?.start ?? 0));
+      width = Math.max(width, 2 * half + center.width);
+    } else {
+      const between = left && right ? Math.max(left.end, right.start) : 0;
+      width = Math.max(
+        width,
+        (left ? left.start + left.width + (right ? 0 : left.end) : 0) +
+          between +
+          (right ? right.width + right.end + (left ? 0 : right.start) : 0),
+      );
+    }
+  }
+  return width;
+}
+
+/**
+ * The height of an image without windows between its layers: the layers at the top and at the
+ * bottom with their margins, and only the larger of their margins to each other
+ */
+function groupsHeight(groups: Array<PositionGroup>): number {
+  const row = (edge: Edge) => groups.filter((group) => group.edge === edge);
+  const body = (edge: Edge) => Math.max(0, ...row(edge).map((group) => group.outer + group.height));
+  const inner = (edge: Edge) => Math.max(0, ...row(edge).map((group) => group.inner));
+  return body("top") + body("bottom") + Math.max(inner("top"), inner("bottom"));
+}
+
+/** Places the layers of each group at its edge of the image */
+function placeGroups(
+  groups: Array<PositionGroup>,
+  size: { width: number; height: number },
+): Map<LayerDraft, Rect> {
+  const placed = new Map<LayerDraft, Rect>();
+  for (const group of groups) {
+    const x =
+      group.side === "left"
+        ? group.start
+        : group.side === "right"
+          ? size.width - group.end - group.width
+          : (size.width - group.width) / 2;
+    const y = group.edge === "top" ? group.outer : size.height - group.outer - group.height;
+    group.drafts.forEach((draft, i) => {
+      const offset = group.offsets[i]!;
+      placed.set(draft, { ...draft.box, x: x + offset.x, y: y + offset.y });
+    });
+  }
+  return placed;
 }
 
 /**
@@ -1158,7 +1271,7 @@ export async function layout(input: unknown, options: LayoutOptions = {}): Promi
   const font = resolveFont({ spec, theme });
   const frame = getFrame(theme);
   // Without a background in the spec, the image gets the background preset of the theme for the mode
-  const css = spec.background ?? themeBackground(theme, mode)?.css;
+  const css = spec.background.color ?? themeBackground(theme, mode)?.css;
   const syntax = getSyntax(theme, mode);
   const windowColor = getFrameColors(theme, mode).background;
   // An ambient background starts as its base color. The code mesh needs the highlighted code first.
@@ -1184,10 +1297,10 @@ export async function layout(input: unknown, options: LayoutOptions = {}): Promi
       ...getFrameColors(theme, mode),
       ...(baseColor && { backdrop: { from: baseColor, to: baseColor } }),
     },
-    background: spec.backgroundOpacity > 0,
-    backgroundOpacity: spec.backgroundOpacity,
+    background: spec.background.opacity > 0,
+    backgroundOpacity: spec.background.opacity,
     customBackground: custom,
-    backgroundImage: imageData(spec.backgroundImage),
+    backgroundImage: imageData(spec.background.image),
     ambientBlur: ambient === "ambient-blur",
     font,
     text: textMetrics(font, FONT_SIZE, LINE_HEIGHT),
@@ -1233,10 +1346,15 @@ export async function layout(input: unknown, options: LayoutOptions = {}): Promi
     base.text,
   );
 
-  // The texts and images above and below the windows of the flow move the windows down, and the
-  // image grows for them. Without windows in the flow, they are at the edges of the image.
+  // The texts and images at a position keep the windows of the flow out of their margins: the
+  // windows move, and the image grows. Without windows in the flow, the layers size the image.
   const imageSpecs = spec.layers.filter((layer): layer is ImageSpec => layer.type === "image");
   const textSpecs = spec.layers.filter((layer): layer is TextSpec => layer.type === "text");
+  // A layer with x and y has a fixed place and no position
+  const placeOf = (layer: { position?: LayerPosition; x?: number; y?: number }) =>
+    layer.x === undefined && layer.y === undefined
+      ? (layer.position ?? DEFAULT_LAYER_POSITION)
+      : undefined;
   const layerDrafts = refs.flatMap(({ kind, index }): Array<LayerDraft> => {
     if (kind === "window") return [];
     if (kind === "image") {
@@ -1245,9 +1363,8 @@ export async function layout(input: unknown, options: LayoutOptions = {}): Promi
         {
           kind: "image",
           index,
-          position: image.position,
-          align: image.align,
-          offset: image.offset,
+          position: placeOf(image),
+          margin: resolveMargin(image.margin),
           x: image.x,
           y: image.y,
           box: {
@@ -1265,37 +1382,33 @@ export async function layout(input: unknown, options: LayoutOptions = {}): Promi
       {
         kind: "text",
         index,
-        position: text.position,
-        align: text.align,
-        offset: text.offset,
+        position: placeOf(text),
+        margin: resolveMargin(text.margin),
         x: text.x,
         y: text.y,
-        box: { ...textBox(text, base), x: text.x ?? 0, y: text.y ?? 0 },
+        box: {
+          ...textBox({ ...text, align: text.align ?? sideAlign(placeOf(text)) }, base),
+          x: text.x ?? 0,
+          y: text.y ?? 0,
+        },
       },
     ];
   });
-  // The texts and images of one position stack in their order in the spec
-  const anchored = layerDrafts.filter(inFlow);
-  let stacked: Array<Rect> = [];
-  if (flow.length > 0 && anchored.length > 0) {
-    const above = stackHeight(anchored.filter((draft) => draft.position === "top"));
-    flow = flow.map((window) => shiftWindow(window, 0, above));
-    // The layers align at the edges of the windows. Below the windows, they start below the
-    // popovers that go out of their window, so that they do not cover them.
+  const groups = positionGroups(layerDrafts.filter(atPosition));
+  const topRoom = edgeRoom(groups, "top");
+  const bottomRoom = edgeRoom(groups, "bottom");
+  // The space above and below the windows of the flow: the padding, or the room of the layers at
+  // that edge. Popovers that go out of their window keep the layers away too.
+  let topSpace = spec.padding;
+  let bottomSpace = spec.padding;
+  if (flow.length > 0) {
     const own = bounds(flow.map(withoutPopovers));
     const reach = bounds(flow.map(withoutFixedPopovers));
-    stacked = stackLayers(anchored, {
-      ...own,
-      top: own.top - above,
-      bottom: Math.max(own.bottom, reach.bottom),
-    });
-    // A layer wider than the windows must keep the padding at the left
-    const left = Math.min(...stacked.map((box) => box.x));
-    if (left < spec.padding) {
-      const dx = spec.padding - left;
-      flow = flow.map((window) => shiftWindow(window, dx, 0));
-      stacked = stacked.map((box) => shiftRect(box, dx, 0));
-    }
+    if (topRoom !== undefined)
+      topSpace = Math.max(spec.padding, Math.max(0, own.top - reach.top) + topRoom);
+    if (bottomRoom !== undefined)
+      bottomSpace = Math.max(spec.padding, Math.max(0, reach.bottom - own.bottom) + bottomRoom);
+    flow = flow.map((window) => shiftWindow(window, 0, topSpace - spec.padding));
   }
   const fixed = new Map(
     drafts.flatMap((draft, index) => {
@@ -1313,20 +1426,23 @@ export async function layout(input: unknown, options: LayoutOptions = {}): Promi
   // and the image grows only when a popover below its line would leave it. A popover with a fixed
   // place never changes the image, which cuts off what of it is outside.
   const placed = [...flow, ...fixed.values()];
-  const windowsExtent = withRects(extent(placed.map(withoutPopovers)), stacked);
-  const allExtent = withRects(extent(placed.map(withoutFixedPopovers)), stacked);
+  const windowsExtent = extent(placed.map(withoutPopovers));
+  const allExtent = extent(placed.map(withoutFixedPopovers));
+  const flowBottom = bounds(flow.map(withoutPopovers)).bottom;
   const natural = {
-    width: Math.max(windowsExtent.right + spec.padding, allExtent.right),
-    height: Math.max(windowsExtent.bottom + spec.padding, allExtent.bottom),
+    width: Math.max(windowsExtent.right + spec.padding, allExtent.right, groupsWidth(groups)),
+    height: Math.max(
+      windowsExtent.bottom + spec.padding,
+      allExtent.bottom,
+      flow.length > 0 ? flowBottom + bottomSpace : 0,
+    ),
   };
-  // Without windows that follow direction and gap, the layers at the edges stack inside the
-  // padding, so that the image fits them and has the padding on each side
+  // Without windows that follow direction and gap, the layers at the edges give the image its
+  // size. An image without them has the padding on each side.
   if (flow.length === 0) {
-    natural.width = Math.max(
-      natural.width,
-      2 * spec.padding + Math.max(0, ...anchored.map((draft) => draft.box.width)),
-    );
-    natural.height = Math.max(natural.height, 2 * spec.padding + edgeStackHeight(anchored));
+    const empty = groups.length === 0 ? 2 * spec.padding : 0;
+    natural.width = Math.max(natural.width, empty);
+    natural.height = Math.max(natural.height, groupsHeight(groups), empty);
   }
 
   // A set size is the size of the image, and the image cuts off what is outside of it
@@ -1355,51 +1471,43 @@ export async function layout(input: unknown, options: LayoutOptions = {}): Promi
   // Their popovers do not count for the center, so a window stays in place while its popover moves.
   // The windows move only as far as needed to keep their padding and the popovers below their
   // lines in the image.
-  const own = withBounds(bounds(flow.map(withoutPopovers)), stacked);
-  const all = withBounds(bounds(flow.map(withoutFixedPopovers)), stacked);
+  // The space at the start and the end is the padding, or the room of the layers above and below.
+  const own = bounds(flow.map(withoutPopovers));
+  const all = bounds(flow.map(withoutFixedPopovers));
   const center = (
     size: number,
     naturalSize: number,
     windowsEnd: number,
     edges: { start: number; end: number; popoverStart: number; popoverEnd: number },
+    space: { start: number; end: number },
   ) => {
-    const min = Math.max(spec.padding - edges.start, -edges.popoverStart);
-    const max = Math.min(size - spec.padding - edges.end, size - edges.popoverEnd);
+    const min = Math.max(space.start - edges.start, -edges.popoverStart);
+    const max = Math.min(size - space.end - edges.end, size - edges.popoverEnd);
     if (min > max) return (size - naturalSize) / 2;
-    return Math.min(max, Math.max(min, (size - windowsEnd - spec.padding) / 2));
+    return Math.min(max, Math.max(min, (size - windowsEnd - space.end) / 2));
   };
-  const dx = center(width, natural.width, windowsExtent.right, {
-    start: own.left,
-    end: own.right,
-    popoverStart: all.left,
-    popoverEnd: all.right,
-  });
-  const dy = center(height, natural.height, windowsExtent.bottom, {
-    start: own.top,
-    end: own.bottom,
-    popoverStart: all.top,
-    popoverEnd: all.bottom,
-  });
+  const dx = center(
+    width,
+    natural.width,
+    windowsExtent.right,
+    { start: own.left, end: own.right, popoverStart: all.left, popoverEnd: all.right },
+    { start: spec.padding, end: spec.padding },
+  );
+  const dy = center(
+    height,
+    natural.height,
+    Math.max(windowsExtent.bottom, flowBottom + bottomSpace - spec.padding),
+    { start: own.top, end: own.bottom, popoverStart: all.top, popoverEnd: all.bottom },
+    { start: topSpace, end: bottomSpace },
+  );
   const shifted = flow.map((window) => shiftWindow(window, dx, dy));
   const windows = drafts.map((_, index) => fixed.get(index) ?? shifted.shift()!);
 
-  // The layers at the edges of the image, when no window follows direction and gap
-  const edgeLayers =
-    flow.length === 0
-      ? stackLayers<Rect>(anchored, {
-          top: spec.padding,
-          bottom:
-            height -
-            spec.padding -
-            stackHeight(anchored.filter((draft) => draft.position === "bottom")),
-          left: spec.padding,
-          right: width - spec.padding,
-        })
-      : stacked.map((box) => shiftRect(box, dx, dy));
   const images: Array<ImageBox> = [];
   const texts: Array<TextBox> = [];
+  const atEdges = placeGroups(groups, { width, height });
   for (const draft of layerDrafts) {
-    const box = inFlow(draft) ? edgeLayers.shift()! : draft.box;
+    const box = atEdges.get(draft) ?? draft.box;
     if (draft.kind === "image") images[draft.index] = box as ImageBox;
     else texts[draft.index] = box as TextBox;
   }

@@ -70,6 +70,7 @@ describe("layout", () => {
 
     // Act
     const scene = await layout({
+      v: 1,
       padding: 32,
       windows: [{ titleBar: false, panes: [{ code: `${code}\n${code}` }] }],
     });
@@ -84,8 +85,9 @@ describe("layout", () => {
 
   test("should use the font of the theme when the spec has no font", async () => {
     // Act
-    const themed = await layout({ theme: "vercel", windows: [{ panes: [{ code: "x" }] }] });
+    const themed = await layout({ v: 1, theme: "vercel", windows: [{ panes: [{ code: "x" }] }] });
     const chosen = await layout({
+      v: 1,
       theme: "vercel",
       font: "fira-code",
       windows: [{ panes: [{ code: "x" }] }],
@@ -98,7 +100,7 @@ describe("layout", () => {
 
   test("should apply the minimum frame width", async () => {
     // Act
-    const scene = await layout({ padding: 64, windows: [{ panes: [{ code: "x" }] }] });
+    const scene = await layout({ v: 1, padding: 64, windows: [{ panes: [{ code: "x" }] }] });
 
     // Assert
     expect(scene.width).toBe(520);
@@ -111,6 +113,7 @@ describe("layout", () => {
 
     // Act
     const scene = await layout({
+      v: 1,
       padding: 16,
       windows: [{ frame: false, panes: [{ code: "x".repeat(10) }] }],
     });
@@ -131,6 +134,7 @@ describe("layout", () => {
 
     // Act
     const scene = await layout({
+      v: 1,
       windows: [
         { panes: [{ code: "x".repeat(100) }] },
         { frame: false, panes: [{ code: "short" }] },
@@ -148,6 +152,7 @@ describe("layout", () => {
 
     // Act
     const scene = await layout({
+      v: 1,
       windows: [{ frame: false, split: "column", panes: [{ code: "x", size: 71 }] }],
     });
 
@@ -158,6 +163,7 @@ describe("layout", () => {
   test("should give stacked windows the same width", async () => {
     // Act
     const scene = await layout({
+      v: 1,
       windows: [{ panes: [{ code: "x".repeat(100) }] }, { panes: [{ code: "short" }] }],
     });
 
@@ -170,6 +176,7 @@ describe("layout", () => {
   test("should give split panes the same height and the extra width to the last pane", async () => {
     // Act
     const scene = await layout({
+      v: 1,
       windows: [
         {
           tabs: true,
@@ -193,6 +200,7 @@ describe("layout", () => {
   test("should infer the language from the pane title", async () => {
     // Act
     const scene = await layout({
+      v: 1,
       windows: [
         {
           panes: [
@@ -212,6 +220,7 @@ describe("annotations", () => {
   test("should place the popover below the matched text", async () => {
     // Arrange
     const spec = {
+      v: 1,
       padding: 32,
       windows: [
         {
@@ -243,6 +252,7 @@ describe("annotations", () => {
   test("should keep the padding of the spec at the sides of a popover, and 4 px less above and below its code", async () => {
     // Arrange
     const spec = {
+      v: 1,
       windows: [
         {
           panes: [
@@ -268,6 +278,7 @@ describe("annotations", () => {
   test("should pick the given occurrence of the match", async () => {
     // Arrange
     const spec = {
+      v: 1,
       windows: [
         {
           panes: [
@@ -289,6 +300,7 @@ describe("annotations", () => {
     // Arrange
     const popover = Array.from({ length: 20 }, (_, index) => `line ${index}`).join("\n");
     const spec = {
+      v: 1,
       padding: 32,
       windows: [{ panes: [{ code: "x", annotations: [{ line: 1, match: "x", code: popover }] }] }],
     };
@@ -304,6 +316,7 @@ describe("annotations", () => {
   test("should keep the image size for a popover with a place below the image", async () => {
     // Arrange
     const spec = (annotations: Array<Record<string, unknown>>) => ({
+      v: 1,
       windows: [{ panes: [{ code: "const a = 1;", annotations }] }],
     });
     const before = await layout(spec([]));
@@ -321,6 +334,7 @@ describe("annotations", () => {
   test("should keep the image size for a popover with a place right of the image", async () => {
     // Arrange
     const spec = (annotations: Array<Record<string, unknown>>) => ({
+      v: 1,
       windows: [{ panes: [{ code: "const a = 1;", annotations }] }],
     });
     const before = await layout(spec([]));
@@ -338,6 +352,7 @@ describe("annotations", () => {
   test("should not grow the image for a popover inside the padding", async () => {
     // Arrange
     const spec = (annotations: Array<Record<string, unknown>>) => ({
+      v: 1,
       padding: 64,
       windows: [{ panes: [{ code: "const a = 1;\nconst b = 2;", annotations }] }],
     });
@@ -358,6 +373,7 @@ describe("annotations", () => {
   test("should reject a match that is not in the line", async () => {
     // Arrange
     const spec = {
+      v: 1,
       windows: [{ panes: [{ code: "abc", annotations: [{ line: 1, match: "x", code: "y" }] }] }],
     };
 
@@ -372,6 +388,7 @@ describe("annotations", () => {
 describe("popovers without a match", () => {
   const scene = (annotation: Record<string, unknown>, code = "const a = b;\n  const c = a;") =>
     layout({
+      v: 1,
       padding: 32,
       windows: [
         { titleBar: false, panes: [{ code, annotations: [{ code: "x", ...annotation }] }] },
@@ -431,6 +448,7 @@ describe("annotations in split panes", () => {
     // Arrange
     const popover = "x".repeat(60);
     const at = (annotations: Array<{ line: number; match: string; code: string }>) => ({
+      v: 1,
       windows: [{ panes: [{ code: "a b", annotations }, { code: "next" }] }],
     });
 
@@ -449,6 +467,7 @@ describe("window parts", () => {
   test("should put the tabs below the title bar", async () => {
     // Act
     const scene = await layout({
+      v: 1,
       windows: [{ title: "Plans", tabs: true, panes: [{ title: "a.ts", code: "a" }] }],
     });
 
@@ -463,7 +482,7 @@ describe("window parts", () => {
 
   test("should give the title bar the same height without tabs", async () => {
     // Act
-    const scene = await layout({ windows: [{ panes: [{ title: "a.ts", code: "a" }] }] });
+    const scene = await layout({ v: 1, windows: [{ panes: [{ title: "a.ts", code: "a" }] }] });
 
     // Assert
     const window = scene.windows[0]!;
@@ -474,6 +493,7 @@ describe("window parts", () => {
   test("should not give the pane title to the title bar when the pane has a tab", async () => {
     // Act
     const scene = await layout({
+      v: 1,
       windows: [{ tabs: true, panes: [{ title: "a.ts", code: "a" }] }],
     });
 
@@ -487,6 +507,7 @@ describe("window parts", () => {
 
     // Act
     const scene = await layout({
+      v: 1,
       windows: [{ frame: false, tabs: true, panes: [{ title: "a.ts", code: "a" }] }],
     });
 
@@ -508,7 +529,10 @@ describe("icons", () => {
     ["none", "main.ts", undefined],
   ])("should resolve the icon %s of %s to %s", async (icon, title, expected) => {
     // Act
-    const scene = await layout({ windows: [{ tabs: true, panes: [{ title, icon, code: "x" }] }] });
+    const scene = await layout({
+      v: 1,
+      windows: [{ tabs: true, panes: [{ title, icon, code: "x" }] }],
+    });
 
     // Assert
     expect(scene.windows[0]!.panes[0]!.icon?.id).toBe(expected);
@@ -516,7 +540,7 @@ describe("icons", () => {
 
   test("should reject an unknown icon", async () => {
     // Act
-    const result = layout({ windows: [{ panes: [{ icon: "cobol", code: "x" }] }] });
+    const result = layout({ v: 1, windows: [{ panes: [{ icon: "cobol", code: "x" }] }] });
 
     // Assert
     await expect(result).rejects.toThrow(SpecError);
@@ -527,6 +551,7 @@ describe("marks", () => {
   test("should split the tokens at the edges of a mark and style the marked part", async () => {
     // Act
     const scene = await layout({
+      v: 1,
       windows: [
         {
           panes: [
@@ -560,6 +585,7 @@ describe("marks", () => {
   test("should give the marked part its text color and fill", async () => {
     // Act
     const scene = await layout({
+      v: 1,
       windows: [
         {
           panes: [
@@ -593,6 +619,7 @@ describe("marks", () => {
   test("should style and color the marked part of a popover", async () => {
     // Act
     const scene = await layout({
+      v: 1,
       windows: [
         {
           panes: [
@@ -629,6 +656,7 @@ describe("marks", () => {
   test("should reject a mark whose text is not in the line", async () => {
     // Act
     const result = layout({
+      v: 1,
       windows: [{ panes: [{ code: "a", marks: [{ line: 1, match: "b", style: "emphasis" }] }] }],
     });
 
@@ -640,29 +668,29 @@ describe("marks", () => {
 describe("an image without windows", () => {
   test("should have the size of the spec", async () => {
     // Act
-    const scene = await layout({ width: 400, height: 300, windows: [] });
+    const scene = await layout({ v: 1, width: 400, height: 300, windows: [] });
 
     // Assert
     expect([scene.width, scene.height]).toEqual([400, 300]);
     expect(scene.windows.length).toBe(0);
   });
 
-  test("should fit its text and the padding", async () => {
+  test("should fit its text and the margin of the text", async () => {
     // Arrange
-    const spec = { padding: 20, windows: [], texts: [{ text: "Title" }] };
+    const spec = { v: 1, padding: 20, windows: [], texts: [{ text: "Title" }] };
 
     // Act
     const scene = await layout(spec);
 
     // Assert
     const text = scene.texts[0]!;
-    expect([text.x, text.y]).toEqual([20, 20]);
-    expect([scene.width, scene.height]).toEqual([Math.ceil(text.width + 40), text.height + 40]);
+    expect(text.y).toBe(24);
+    expect([scene.width, scene.height]).toEqual([Math.ceil(text.width + 48), text.height + 48]);
   });
 
   test("should be the padding without windows and layers", async () => {
     // Act
-    const scene = await layout({ padding: 20, windows: [] });
+    const scene = await layout({ v: 1, padding: 20, windows: [] });
 
     // Assert
     expect([scene.width, scene.height]).toEqual([40, 40]);
@@ -671,6 +699,7 @@ describe("an image without windows", () => {
 
 describe("sizes and positions", () => {
   const twoPanes = (sizes: Array<number | undefined>) => ({
+    v: 1,
     padding: 0,
     windows: [
       {
@@ -693,10 +722,11 @@ describe("sizes and positions", () => {
   test("should give the size of the code of a window with set sizes", async () => {
     // Arrange
     const code = "const answer = 42;";
-    const fitted = await layout({ padding: 0, windows: [{ panes: [{ code }, { code }] }] });
+    const fitted = await layout({ v: 1, padding: 0, windows: [{ panes: [{ code }, { code }] }] });
 
     // Act
     const scene = await layout({
+      v: 1,
       padding: 0,
       windows: [{ width: 900, height: 300, panes: [{ code, size: 100 }, { code }] }],
     });
@@ -716,6 +746,7 @@ describe("sizes and positions", () => {
   test("should cut off the code of a pane that is smaller than its code", async () => {
     // Act
     const scene = await layout({
+      v: 1,
       windows: [{ panes: [{ code: "a very long line of code", size: 40 }, { code: "x" }] }],
     });
 
@@ -726,6 +757,7 @@ describe("sizes and positions", () => {
   test("should give a window the size of the spec", async () => {
     // Act
     const scene = await layout({
+      v: 1,
       padding: 10,
       windows: [{ width: 700, height: 300, panes: [{ code: "x" }] }],
     });
@@ -739,6 +771,7 @@ describe("sizes and positions", () => {
   test("should put a window with a position at that position", async () => {
     // Act
     const scene = await layout({
+      v: 1,
       width: 1_000,
       height: 600,
       windows: [{ x: 120, y: 80, width: 400, height: 200, panes: [{ code: "x" }] }],
@@ -754,6 +787,7 @@ describe("sizes and positions", () => {
   test("should grow the image to the aspect ratio and center the windows", async () => {
     // Act
     const scene = await layout({
+      v: 1,
       aspectRatio: "1:1",
       padding: 0,
       windows: [{ width: 600, height: 200, panes: [{ code: "x" }] }],
@@ -767,6 +801,7 @@ describe("sizes and positions", () => {
   test("should take the height from the width and the aspect ratio", async () => {
     // Act
     const scene = await layout({
+      v: 1,
       aspectRatio: "16:9",
       width: 1_600,
       windows: [{ panes: [{ code: "x" }] }],
@@ -779,6 +814,7 @@ describe("sizes and positions", () => {
   test("should reject an aspect ratio that makes the image larger than the largest size", async () => {
     // Act
     const error = await layoutError({
+      v: 1,
       aspectRatio: "1:10",
       padding: 0,
       windows: [{ width: 2_000, height: 100, panes: [{ code: "x" }] }],
@@ -793,6 +829,7 @@ describe("sizes and positions", () => {
   test("should take the width from the height and the aspect ratio", async () => {
     // Act
     const scene = await layout({
+      v: 1,
       aspectRatio: "2:1",
       height: 400,
       windows: [{ panes: [{ code: "x" }] }],
@@ -805,6 +842,7 @@ describe("sizes and positions", () => {
   test("should cut off windows that do not fit into the size from the width and the ratio", async () => {
     // Act
     const scene = await layout({
+      v: 1,
       aspectRatio: "1:1",
       width: 300,
       padding: 0,
@@ -819,6 +857,7 @@ describe("sizes and positions", () => {
   test("should reject a width from the height and the ratio above the largest size", async () => {
     // Act
     const error = await layoutError({
+      v: 1,
       aspectRatio: "10:1",
       height: 1_000,
       windows: [{ panes: [{ code: "x" }] }],
@@ -833,6 +872,7 @@ describe("sizes and positions", () => {
 
 describe("popover place and size", () => {
   const spec = (annotation: Record<string, unknown>) => ({
+    v: 1,
     windows: [
       {
         panes: [
@@ -862,6 +902,7 @@ describe("popover place and size", () => {
     const code =
       'export const plans = ["free", "pro", "team", "enterprise"] as const satisfies Array<string>;\nexport type Plan = (typeof plans)[number];';
     const wide = (offsetY: number) => ({
+      v: 1,
       aspectRatio: "16:9",
       padding: 32,
       windows: [
@@ -933,7 +974,7 @@ describe("popover place and size", () => {
 });
 
 describe("trailing lines", () => {
-  const spec = { windows: [{ panes: [{ code: "a\n\n" }] }] };
+  const spec = { v: 1, windows: [{ panes: [{ code: "a\n\n" }] }] };
 
   test("should remove empty lines at the end of the code", async () => {
     // Act
@@ -956,6 +997,7 @@ describe("image size", () => {
   test("should keep a set size and cut off a window outside of it", async () => {
     // Act
     const scene = await layout({
+      v: 1,
       padding: 20,
       width: 300,
       height: 200,
@@ -973,7 +1015,7 @@ describe("largest image size", () => {
     const code = Array.from({ length: 5_000 }, (_, index) => `line ${index}`).join("\n");
 
     // Act
-    const error = await layoutError({ windows: [{ panes: [{ code, language: "text" }] }] });
+    const error = await layoutError({ v: 1, windows: [{ panes: [{ code, language: "text" }] }] });
 
     // Assert
     expect(error.issues.length).toBe(1);
@@ -987,7 +1029,7 @@ describe("largest image size", () => {
     const code = "x".repeat(20_000);
 
     // Act
-    const error = await layoutError({ windows: [{ panes: [{ code, language: "text" }] }] });
+    const error = await layoutError({ v: 1, windows: [{ panes: [{ code, language: "text" }] }] });
 
     // Assert
     expect(error.issues.length).toBe(1);
@@ -998,7 +1040,7 @@ describe("largest image size", () => {
 
   test("should reject a window at a far position", async () => {
     // Act
-    const error = await layoutError({ windows: [{ x: 8_192, panes: [{ code: "x" }] }] });
+    const error = await layoutError({ v: 1, windows: [{ x: 8_192, panes: [{ code: "x" }] }] });
 
     // Assert
     expect(error.issues.length).toBe(1);
@@ -1011,6 +1053,7 @@ describe("largest image size", () => {
 
     // Act
     const error = await layoutError({
+      v: 1,
       windows: [{ panes: [{ code: "x", annotations: [annotation] }] }],
     });
 
@@ -1025,6 +1068,7 @@ describe("largest image size", () => {
 
     // Act
     const scene = await layout({
+      v: 1,
       width: 800,
       windows: [{ panes: [{ code, language: "text" }] }],
     });
@@ -1036,6 +1080,7 @@ describe("largest image size", () => {
   test("should accept an image of the largest size", async () => {
     // Act
     const scene = await layout({
+      v: 1,
       width: 8_192,
       height: 8_192,
       windows: [{ panes: [{ code: "x" }] }],
@@ -1054,7 +1099,7 @@ describe("space above the code", () => {
     ["no title bar", { titleBar: false }, 16],
   ])("should start the first line at its space below %s", async (_, window, expected) => {
     // Arrange
-    const spec = { windows: [{ ...window, panes: [{ title: "a.ts", code: "x" }] }] };
+    const spec = { v: 1, windows: [{ ...window, panes: [{ title: "a.ts", code: "x" }] }] };
 
     // Act
     const scene = await layout(spec);
@@ -1067,6 +1112,7 @@ describe("space above the code", () => {
   test("should keep the space of a pane below another pane in a column split", async () => {
     // Arrange
     const spec = {
+      v: 1,
       windows: [{ split: "column" as const, panes: [{ code: "a" }, { code: "b" }] }],
     };
 
@@ -1083,8 +1129,9 @@ describe("space above the code", () => {
     const pane = { title: "a.ts", code: "x\ny" };
 
     // Act
-    const transparent = (await layout({ windows: [{ panes: [pane] }] })).windows[0]!;
-    const solid = (await layout({ windows: [{ titleBar: "solid", panes: [pane] }] })).windows[0]!;
+    const transparent = (await layout({ v: 1, windows: [{ panes: [pane] }] })).windows[0]!;
+    const solid = (await layout({ v: 1, windows: [{ titleBar: "solid", panes: [pane] }] }))
+      .windows[0]!;
 
     // Assert
     const firstLine = (window: typeof solid) =>
@@ -1118,7 +1165,7 @@ describe("windows without a frame", () => {
     allowWindowsWithoutFrame();
 
     // Act
-    const scene = await layout({ windows: [{ frame: false, panes: [{ code: "a" }] }] });
+    const scene = await layout({ v: 1, windows: [{ frame: false, panes: [{ code: "a" }] }] });
 
     // Assert
     expect(scene.windows[0]!.frame).toBe(false);
@@ -1129,43 +1176,68 @@ describe("windows without a frame", () => {
 describe("texts", () => {
   const window = { width: 600, height: 200, panes: [{ code: "x" }] };
 
-  test("should put a text at the top above the windows and grow the image for it", async () => {
+  test("should put a text at the top and keep the windows out of its margin", async () => {
     // Act
     const scene = await layout({
+      v: 3,
       padding: 40,
-      texts: [{ text: "Lambdas", size: 32, offset: 24 }],
-      windows: [window],
+      layers: [
+        { type: "text", text: "Lambdas", size: 32 },
+        { type: "window", ...window },
+      ],
     });
 
     // Assert
     const text = scene.texts[0]!;
-    expect({ y: text.y, height: text.height }).toEqual({ y: 40, height: 40 });
+    expect({ y: text.y, height: text.height }).toEqual({ y: 24, height: 40 });
     expect(text.x + text.width / 2).toBe(340);
-    expect(scene.windows[0]!.y).toBe(104);
-    expect({ width: scene.width, height: scene.height }).toEqual({ width: 680, height: 344 });
+    expect(scene.windows[0]!.y).toBe(88);
+    expect({ width: scene.width, height: scene.height }).toEqual({ width: 680, height: 328 });
+  });
+
+  test("should keep the windows at the padding when the margin of a text fits into it", async () => {
+    // Act
+    const scene = await layout({
+      v: 3,
+      padding: 100,
+      layers: [
+        { type: "text", text: "Lambdas", size: 32, margin: 8 },
+        { type: "window", ...window },
+      ],
+    });
+
+    // Assert
+    expect(scene.texts[0]!.y).toBe(8);
+    expect(scene.windows[0]!.y).toBe(100);
+    expect(scene.height).toBe(400);
   });
 
   test("should put a text at the bottom below the windows", async () => {
     // Act
     const scene = await layout({
+      v: 3,
       padding: 40,
-      texts: [{ text: "tin.so", position: "bottom", size: 32, offset: 24 }],
-      windows: [window],
+      layers: [
+        { type: "text", text: "tin.so", position: "bottom-center", size: 32 },
+        { type: "window", ...window },
+      ],
     });
 
     // Assert
     expect(scene.windows[0]!.y).toBe(40);
     expect(scene.texts[0]!.y).toBe(264);
-    expect(scene.height).toBe(344);
+    expect(scene.height).toBe(328);
   });
 
   test("should put a text at the bottom below a popover that goes out of its window", async () => {
     // Act
     const scene = await layout({
+      v: 3,
       padding: 40,
-      texts: [{ text: "tin.so", position: "bottom", size: 32, offset: 24 }],
-      windows: [
+      layers: [
+        { type: "text", text: "tin.so", position: "bottom-center", size: 32 },
         {
+          type: "window",
           height: 120,
           panes: [{ code: "x", annotations: [{ line: 1, code: "a\nb\nc\nd\ne\nf\ng" }] }],
         },
@@ -1178,20 +1250,59 @@ describe("texts", () => {
     expect(scene.texts[0]!.y).toBe(popover.y + popover.height + 24);
   });
 
-  test("should stack the texts at the top in their order", async () => {
+  test("should stack the texts at a center point in their order with the larger margin between them", async () => {
     // Act
     const scene = await layout({
+      v: 3,
       padding: 0,
-      texts: [
-        { text: "Title", size: 32, offset: 8 },
-        { text: "Subtitle", size: 16, offset: 24 },
+      layers: [
+        { type: "text", text: "Title", size: 32, margin: 8 },
+        { type: "text", text: "Subtitle", size: 16, margin: 24 },
+        { type: "window", ...window },
       ],
-      windows: [window],
     });
 
     // Assert
-    expect(scene.texts.map((text) => text.y)).toEqual([0, 48]);
-    expect(scene.windows[0]!.y).toBe(92);
+    expect(scene.texts.map((text) => text.y)).toEqual([8, 72]);
+    expect(scene.windows[0]!.y).toBe(116);
+  });
+
+  test("should put the layers of a corner side by side from the corner", async () => {
+    // Act
+    const scene = await layout({
+      v: 3,
+      padding: 40,
+      layers: [
+        { type: "window", ...window },
+        { type: "image", src: LOGO, position: "bottom-right", margin: 16 },
+        { type: "text", text: "tin.so", size: 32, position: "bottom-right", margin: 16 },
+      ],
+    });
+
+    // Assert
+    const [image] = scene.images;
+    const [text] = scene.texts;
+    expect(image!.x + image!.width).toBe(scene.width - 16);
+    expect(text!.x + text!.width).toBe(image!.x - 16);
+    expect(text!.y + text!.height).toBe(scene.height - 16);
+    expect(image!.y + image!.height / 2).toBe(text!.y + text!.height / 2);
+    expect(scene.height).toBe(40 + 200 + 16 + 40 + 16);
+  });
+
+  test("should align the lines of a text with the side of its position", async () => {
+    // Act
+    const scene = await layout({
+      v: 3,
+      layers: [
+        { type: "window", ...window },
+        { type: "text", text: "One\nTwo", position: "top-left" },
+        { type: "text", text: "One\nTwo", position: "top-right", align: "center" },
+      ],
+    });
+
+    // Assert
+    expect(scene.texts.map((text) => text.align)).toEqual(["left", "center"]);
+    expect(scene.texts[0]!.x).toBe(24);
   });
 
   test("should grow the image for a text that is wider than the windows and keep it centered", async () => {
@@ -1200,6 +1311,7 @@ describe("texts", () => {
 
     // Act
     const scene = await layout({
+      v: 1,
       padding: 20,
       texts: [{ text: long, size: 48 }],
       windows: [{ width: 100, height: 100, panes: [{ code: "x" }] }],
@@ -1207,41 +1319,32 @@ describe("texts", () => {
 
     // Assert
     const text = scene.texts[0]!;
-    expect(text.x).toBe(20);
-    expect(scene.width).toBe(Math.ceil(text.width + 40));
+    expect(text.x).toBe(24);
+    expect(scene.width).toBe(Math.ceil(text.width + 48));
     expect(scene.windows[0]!.x + 50).toBeCloseTo(text.x + text.width / 2, 6);
   });
 
-  test("should align a text with the left edge of the windows", async () => {
+  test("should center the windows in the space below the texts for an aspect ratio", async () => {
     // Act
     const scene = await layout({
-      padding: 40,
-      texts: [{ text: "Lambdas", align: "left" }],
-      windows: [window],
-    });
-
-    // Assert
-    expect(scene.texts[0]!.x).toBe(40);
-  });
-
-  test("should center the texts and the windows together for an aspect ratio", async () => {
-    // Act
-    const scene = await layout({
+      v: 3,
       aspectRatio: "1:1",
       padding: 0,
-      texts: [{ text: "Lambdas", size: 40, offset: 50 }],
-      windows: [window],
+      layers: [
+        { type: "text", text: "Lambdas", size: 40, margin: 50 },
+        { type: "window", ...window },
+      ],
     });
 
     // Assert
     expect({ width: scene.width, height: scene.height }).toEqual({ width: 600, height: 600 });
-    expect(scene.texts[0]!.y).toBe(150);
-    expect(scene.windows[0]!.y).toBe(250);
+    expect(scene.texts[0]!.y).toBe(50);
+    expect(scene.windows[0]!.y).toBe(150 + (600 - 150 - 200) / 2);
   });
 
   test("should keep a text with a position there without a change of the image", async () => {
     // Arrange
-    const spec = { padding: 40, windows: [window] };
+    const spec = { v: 1, padding: 40, windows: [window] };
     const without = await layout(spec);
 
     // Act
@@ -1259,6 +1362,7 @@ describe("texts", () => {
   test("should put the texts at the edges of the image when all windows have a position", async () => {
     // Act
     const scene = await layout({
+      v: 1,
       width: 800,
       height: 600,
       padding: 30,
@@ -1270,12 +1374,13 @@ describe("texts", () => {
     });
 
     // Assert
-    expect(scene.texts.map((text) => text.y)).toEqual([30, 600 - 30 - 25]);
+    expect(scene.texts.map((text) => text.y)).toEqual([24, 600 - 24 - 25]);
   });
 
   test("should give each line of a text its own row", async () => {
     // Act
     const scene = await layout({
+      v: 1,
       texts: [{ text: "One\nTwo", size: 20 }],
       windows: [window],
     });
@@ -1290,7 +1395,7 @@ describe("texts", () => {
     ["light", "#0a0a0a"],
   ])("should give a text without a color the text color of the %s mode", async (mode, color) => {
     // Act
-    const scene = await layout({ mode, texts: [{ text: "Lambdas" }], windows: [window] });
+    const scene = await layout({ v: 1, mode, texts: [{ text: "Lambdas" }], windows: [window] });
 
     // Assert
     expect(scene.texts[0]!.color).toBe(color);
@@ -1299,6 +1404,7 @@ describe("texts", () => {
   test("should give a text with the code font the font of the image", async () => {
     // Act
     const scene = await layout({
+      v: 1,
       font: "fira-code",
       texts: [{ text: "Lambdas", font: "code" }],
       windows: [window],
@@ -1311,6 +1417,7 @@ describe("texts", () => {
   test("should make a bold text wider than a regular text", async () => {
     // Act
     const scene = await layout({
+      v: 1,
       texts: [
         { text: "Lambdas", weight: 400, x: 0, y: 0 },
         { text: "Lambdas", weight: 700, x: 0, y: 100 },
@@ -1332,7 +1439,7 @@ describe("images", () => {
 
   test("should give an image with only a height the width of its aspect ratio", async () => {
     // Act
-    const scene = await layout({ images: [{ src: LOGO, height: 30 }], windows: [window] });
+    const scene = await layout({ v: 1, images: [{ src: LOGO, height: 30 }], windows: [window] });
 
     // Assert
     expect({ width: scene.images[0]!.width, height: scene.images[0]!.height }).toEqual({
@@ -1344,14 +1451,17 @@ describe("images", () => {
   test("should put an image above the windows and grow the image for it", async () => {
     // Act
     const scene = await layout({
+      v: 3,
       padding: 20,
-      images: [{ src: LOGO, position: "top", offset: 10 }],
-      windows: [window],
+      layers: [
+        { type: "image", src: LOGO, margin: 10 },
+        { type: "window", ...window },
+      ],
     });
 
     // Assert
-    expect(scene.images[0]!.y).toBe(20);
-    expect(scene.windows[0]!.y).toBe(50);
+    expect(scene.images[0]!.y).toBe(10);
+    expect(scene.windows[0]!.y).toBe(40);
   });
 
   test("should reject an image whose size it cannot read", async () => {
@@ -1379,6 +1489,7 @@ describe("layer order", () => {
   test("should paint the windows, then the images, then the texts", async () => {
     // Act
     const scene = await layout({
+      v: 1,
       texts: [{ text: "T" }],
       images: [{ src: LOGO }],
       windows: [window, window],
@@ -1417,6 +1528,7 @@ describe("layer order", () => {
   test("should paint the layers of version 1 in the order of z", async () => {
     // Act
     const scene = await layout({
+      v: 1,
       texts: [{ text: "T", x: 0, y: 0, z: -1 }],
       images: [{ src: LOGO, x: 0, y: 0, z: 5 }],
       windows: [window, { ...window, z: 2 }],
@@ -1436,6 +1548,7 @@ describe("layer places", () => {
   test("should reject a place that is not above or below the windows", async () => {
     // Act
     const error = await layoutError({
+      v: 1,
       images: [{ src: LOGO, position: "bottom-right" }],
       windows: [{ panes: [{ code: "x" }] }],
     });

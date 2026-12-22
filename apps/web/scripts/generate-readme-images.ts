@@ -19,7 +19,7 @@ import {
 } from "@tin.so/core/node";
 
 const OUT = new URL("../../../docs/images/", import.meta.url);
-const SCHEMA = "https://tin.so/schema/v2.json";
+const SCHEMA = "https://tin.so/schema/v3.json";
 
 await initPng(() =>
   readFile(createRequire(import.meta.url).resolve("@resvg/resvg-wasm/index_bg.wasm")),
@@ -101,10 +101,10 @@ const SPECS: Record<string, object> = {
   // A title and a subtitle above the window, and a name below it, in other fonts, sizes and colors
   texts: {
     theme: "tokyo-night",
-    background: BACKGROUNDS.find((preset) => preset.id === "obsidian")!.css,
+    background: { color: BACKGROUNDS.find((preset) => preset.id === "obsidian")!.css },
     layers: [
       { type: "window", controls: "color", panes: [{ title: "retry.ts", code: retry }] },
-      { type: "text", text: "Retry with backoff", size: 44, weight: 700, offset: 12 },
+      { type: "text", text: "Retry with backoff", size: 44, weight: 700, margin: { bottom: 8 } },
       {
         type: "text",
         text: "Three tries, and the wait doubles each time",
@@ -115,8 +115,7 @@ const SPECS: Record<string, object> = {
       {
         type: "text",
         text: "@zirkelc",
-        position: "bottom",
-        align: "right",
+        position: "bottom-right",
         font: "code",
         size: 18,
         weight: 500,
@@ -127,7 +126,7 @@ const SPECS: Record<string, object> = {
   // A large faded copy of the icon behind the window, and a logo above it
   images: {
     theme: "nord",
-    background: "linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%)",
+    background: { color: "linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%)" },
     layers: [
       { type: "image", src: icon, width: 200, x: 300, y: 180, opacity: 0.25 },
       {
@@ -140,7 +139,7 @@ const SPECS: Record<string, object> = {
           },
         ],
       },
-      { type: "image", src: wordmark, height: 40, align: "left" },
+      { type: "image", src: wordmark, height: 40, position: "top-left" },
     ],
   },
   // Line highlights, text styles, text colors and highlighter fills
@@ -195,7 +194,7 @@ const SPECS: Record<string, object> = {
   // with a title, a title bar with a tab, only a tab, and no title bar
   windows: {
     theme: "dracula",
-    background: "ambient-theme",
+    background: { color: "ambient-theme" },
     direction: "row",
     layers: [
       {
@@ -273,7 +272,7 @@ const SPECS: Record<string, object> = {
   social: {
     theme: "catppuccin",
     aspectRatio: "16:9",
-    background: "linear-gradient(135deg, #1e1b4b 0%, #7c3aed 55%, #f472b6 100%)",
+    background: { color: "linear-gradient(135deg, #1e1b4b 0%, #7c3aed 55%, #f472b6 100%)" },
     layers: [
       {
         type: "window",
@@ -352,7 +351,7 @@ const GROUPS: Array<{ name: string; tiles: Array<{ spec: object }>; perRow: numb
     name,
     perRow: PER_ROW,
     tiles: BACKGROUNDS.filter((preset) => preset.kind === kind).map((preset) => ({
-      spec: { background: preset.css, width: 160, height: 100, padding: 0, layers: [] },
+      spec: { background: { color: preset.css }, width: 160, height: 100, padding: 0, layers: [] },
     })),
   })),
   {
@@ -361,7 +360,7 @@ const GROUPS: Array<{ name: string; tiles: Array<{ spec: object }>; perRow: numb
     tiles: AMBIENT_BACKGROUNDS.map((background) => ({
       spec: {
         theme: "dracula",
-        background,
+        background: { color: background },
         width: 480,
         height: 300,
         layers: [{ type: "window", panes: [{ title: "greet.ts", code: ambientSnippet }] }],
