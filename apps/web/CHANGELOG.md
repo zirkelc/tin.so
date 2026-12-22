@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.6.2](https://github.com/zirkelc/tin.so/compare/web-v2.6.1...web-v2.6.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **web:** load Cloudflare Web Analytics on the language, theme, legal and privacy pages ([54835f5](https://github.com/zirkelc/tin.so/commit/54835f56e56cadddd8df015ab37b7d94f4798fc0))
+
 ## [2.6.1](https://github.com/zirkelc/tin.so/compare/web-v2.6.0...web-v2.6.1) (2026-12-22)
 
 
