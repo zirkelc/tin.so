@@ -61,16 +61,17 @@
         come from the requests on the server.
       </p>
       <p>
-        The editor also loads the script of Cloudflare Web Analytics. When you open the editor, the
-        script sends to Cloudflare: the address of the page without the part after the
+        Each page of this website, the editor included, also loads the script of Cloudflare Web
+        Analytics. When you open a page, the script sends to Cloudflare: the address of the page
+        without the part after the
         <code>#</code>, the referrer, the size of the browser window, the name and version of your
         browser, and how long the page took to load. Cloudflare gets your IP address with the
         request, but does not use it to identify you. The script sets no cookies, stores nothing in
         your browser, and does not follow you to other websites. We see only totals, such as the
         number of page views and the sources of the visits. The legal basis is our legitimate
-        interest in knowing how many people use the editor and how fast it loads (Art. 6(1)(f)
-        GDPR). The data processing agreement with Cloudflare also covers this data. If your browser
-        blocks the script, the editor works the same.
+        interest in knowing how many people use the editor and the other pages and how fast they
+        load (Art. 6(1)(f) GDPR). The data processing agreement with Cloudflare also covers this
+        data. If your browser blocks the script, the editor and the pages work the same.
       </p>
 
       <h2>Settings in your browser</h2>
@@ -115,5 +116,11 @@
         <a href="/legal">Legal notice</a>
       </footer>
     </main>
+    <!-- Cloudflare Web Analytics: no cookies and no local storage, see privacy.html -->
+    <script
+      defer
+      src="https://static.cloudflareinsights.com/beacon.min.js"
+      data-cf-beacon='{"token": "5f286363403e45b19ae538836e0503a5", "spa": false}'
+    ></script>
   </body>
 </html>

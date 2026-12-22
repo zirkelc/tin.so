@@ -5,6 +5,16 @@
 
 export const SITE_URL = "https://tin.so";
 
+/**
+ * The script of Cloudflare Web Analytics, as each page of the site loads it at the end of its
+ * body. It sets no cookies and stores nothing in the browser, see privacy.html.
+ */
+export const WEB_ANALYTICS = `<script
+      defer
+      src="https://static.cloudflareinsights.com/beacon.min.js"
+      data-cf-beacon='{"token": "5f286363403e45b19ae538836e0503a5", "spa": false}'
+    ></script>`;
+
 export type Link = { slug: string; name: string };
 
 export type Image = { src: string; width: number; height: number };
@@ -99,6 +109,7 @@ ${options.body}
         <a href="/legal">Legal notice</a>
       </footer>
     </main>
+    ${WEB_ANALYTICS}
   </body>
 </html>
 `;

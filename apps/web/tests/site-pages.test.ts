@@ -1,5 +1,6 @@
+import { readFile } from "node:fs/promises";
 import { describe, expect, test } from "vite-plus/test";
-import { languagePage, sitemap } from "../src/site-pages.ts";
+import { languagePage, sitemap, WEB_ANALYTICS } from "../src/site-pages.ts";
 
 const PYTHON = {
   slug: "python",
@@ -58,4 +59,25 @@ describe("sitemap", () => {
     expect(xml).toContain("<url><loc>https://tin.so/</loc></url>");
     expect(xml).toContain("<url><loc>https://tin.so/languages/python</loc></url>");
   });
+});
+
+describe("web analytics", () => {
+  test("should load the Web Analytics script on a generated page", () => {
+    // Act
+    const html = languagePage(PYTHON, SITE);
+
+    // Assert
+    expect(html).toContain(WEB_ANALYTICS);
+  });
+
+  test.each(["index.html", "legal.html", "privacy.html"])(
+    "should load the same Web Analytics script on %s",
+    async (file) => {
+      // Act
+      const html = await readFile(new URL(`../${file}`, import.meta.url), "utf8");
+
+      // Assert
+      expect(html).toContain(WEB_ANALYTICS);
+    },
+  );
 });
