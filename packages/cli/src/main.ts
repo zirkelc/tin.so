@@ -641,6 +641,14 @@ async function withImageFiles(spec: unknown, dir: string | null): Promise<unknow
   };
 }
 
+/**
+ * Code without its trailing empty lines and spaces. The renderer leaves them out, but the web
+ * editor keeps them so that the user can type there, so a link with them opens a larger image.
+ */
+function withoutTrailingLines(code: string): string {
+  return code.replace(/\s+$/, "");
+}
+
 async function specFromFiles(files: Array<string>, values: SourceValues, io: Io): Promise<Source> {
   // A PNG is never code, and only one input can give the spec of the image
   const png = files.find((file) => extname(file).toLowerCase() === ".png");
@@ -651,7 +659,7 @@ async function specFromFiles(files: Array<string>, values: SourceValues, io: Io)
   const panes = await Promise.all(
     files.map(async (file) => ({
       title: basename(file),
-      code: await readFile(resolve(io.cwd, file), "utf8"),
+      code: withoutTrailingLines(await readFile(resolve(io.cwd, file), "utf8")),
     })),
   );
   const spec = {
@@ -674,7 +682,7 @@ function specFromCode(code: string, values: SourceValues): Source {
   const pane = {
     ...(values.title !== undefined && { title: values.title }),
     ...(language !== undefined && { language }),
-    code,
+    code: withoutTrailingLines(code),
   };
   const name = values.title ? basename(values.title, extname(values.title)) : "tin";
   return { spec: { layers: [windowFromOptions(values, [pane])] }, name };

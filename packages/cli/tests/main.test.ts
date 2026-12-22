@@ -145,6 +145,32 @@ describe("render", () => {
     expect(layersOf(spec, "window")[0].background).toBe("#1f1e1d");
   });
 
+  test("should leave out the trailing empty lines of a file, so that the editor link has the size of the image", async () => {
+    // Arrange
+    const io = createIo();
+
+    // Act
+    const code = await main(["main.ts", "--json"], io);
+
+    // Assert
+    expect(code).toBe(0);
+    const spec = (await readLink(JSON.parse(io.output()).link)) as any;
+    expect(layersOf(spec, "window")[0].panes[0].code).toBe('import plans from "./plans.toml";');
+  });
+
+  test("should leave out the trailing empty lines of code from stdin", async () => {
+    // Arrange
+    const io = createIo("x = 1\n\n");
+
+    // Act
+    const code = await main(["-", "--language", "python", "--json"], io);
+
+    // Assert
+    expect(code).toBe(0);
+    const spec = (await readLink(JSON.parse(io.output()).link)) as any;
+    expect(layersOf(spec, "window")[0].panes[0].code).toBe("x = 1");
+  });
+
   test("should put each file in its own window", async () => {
     // Arrange
     const io = createIo();
@@ -645,7 +671,7 @@ describe("render --code", () => {
     expect(pngSize(png)).toEqual({ width: result.width, height: result.height });
     const spec = (await readLink(result.link)) as any;
     expect(layersOf(spec, "window")).toEqual([
-      { tabs: true, panes: [{ title: "main.ts", code: "const a = 1;\n" }] },
+      { tabs: true, panes: [{ title: "main.ts", code: "const a = 1;" }] },
     ]);
   });
 
@@ -659,7 +685,7 @@ describe("render --code", () => {
     // Assert
     expect(code).toBe(0);
     const spec = (await readLink(JSON.parse(io.output()).link)) as any;
-    expect(layersOf(spec, "window")[0].panes[0].code).toBe("  const a = 1;\n");
+    expect(layersOf(spec, "window")[0].panes[0].code).toBe("  const a = 1;");
   });
 
   test("should set the language of code without a title", async () => {
@@ -809,7 +835,7 @@ describe("link", () => {
     expect(code).toBe(0);
     const spec = (await readLink(io.output().trim())) as any;
     expect(layersOf(spec, "window")[0].panes).toEqual([
-      { title: "plans.toml", code: "[free]\nprice = 0\n" },
+      { title: "plans.toml", code: "[free]\nprice = 0" },
     ]);
   });
 });
@@ -846,7 +872,7 @@ describe("default command", () => {
     expect(result.file).toBe(join(cwd, "main.png"));
     const spec = (await readLink(result.link)) as any;
     expect(layersOf(spec, "window")).toEqual([
-      { panes: [{ title: "main.ts", code: "const a = 1;\n" }] },
+      { panes: [{ title: "main.ts", code: "const a = 1;" }] },
     ]);
   });
 
@@ -952,7 +978,7 @@ describe("spec detection", () => {
     const result = JSON.parse(io.output());
     expect(result.file).toBe(join(cwd, "tin.png"));
     const spec = (await readLink(result.link)) as any;
-    expect(layersOf(spec, "window")[0].panes).toEqual([{ language: "json", code: text }]);
+    expect(layersOf(spec, "window")[0].panes).toEqual([{ language: "json", code: text.trimEnd() }]);
   });
 
   test("should take the language of JSON on stdin from the title", async () => {
@@ -1015,7 +1041,7 @@ describe("spec detection", () => {
     expect(result.file).toBe(join(cwd, "package.png"));
     const spec = (await readLink(result.link)) as any;
     expect(layersOf(spec, "window")[0].panes).toEqual([
-      { title: "package.json", code: '{ "name": "tin.so" }\n' },
+      { title: "package.json", code: '{ "name": "tin.so" }' },
     ]);
   });
 
