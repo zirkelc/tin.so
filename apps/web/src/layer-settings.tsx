@@ -421,7 +421,11 @@ export function LayerSettings(props: {
         <Segmented
           label="Align"
           value={textAlign(text)}
-          options={ALIGN_ITEMS.map((item) => ({ value: item.align!, label: item.icon }))}
+          options={ALIGN_ITEMS.map((item) => ({
+            value: item.align!,
+            label: item.icon,
+            name: item.label,
+          }))}
           onChange={(align) => change<TextInput>((old) => ({ ...old, align }))}
         />
         <PlaceInputs layer={text} layerRef={ref} scene={scene} onChange={onChange} />

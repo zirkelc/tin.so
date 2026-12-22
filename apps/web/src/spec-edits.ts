@@ -507,10 +507,11 @@ export function textAlign(text: TextInput): "left" | "center" | "right" {
 
 /**
  * A text or an image at a free place. The place takes the place of a position at the image edge,
- * because a spec refuses a layer with both.
+ * because a spec refuses a layer with both. The margin goes too, because it applies only at a
+ * point of the image edge.
  */
 function atPlace<LAYER extends PlacedInput>(layer: LAYER, place: { x: number; y: number }): LAYER {
-  const { position: _position, ...rest } = layer;
+  const { position: _position, margin: _margin, ...rest } = layer;
   return { ...rest, x: Math.round(place.x), y: Math.round(place.y) } as LAYER;
 }
 

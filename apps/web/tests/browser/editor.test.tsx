@@ -2799,9 +2799,29 @@ describe("layer settings", () => {
     await expect
       .poll(() => {
         const [text] = textsIn(window.tin.getSpec()) ?? [];
-        return [text?.position, typeof text?.x, typeof text?.y];
+        return [text?.position, text?.margin, typeof text?.x, typeof text?.y];
       })
-      .toEqual([undefined, "number", "number"]);
+      .toEqual([undefined, undefined, "number", "number"]);
+  });
+
+  test("should name the font, weight and align controls of a text", async () => {
+    // Arrange
+    await mountApp();
+    await window.tin.setSpec(SETTINGS);
+    await expect.poll(() => document.querySelectorAll(".layer-row").length).toBe(2);
+
+    // Act
+    row("Title").click();
+
+    // Assert
+    const settings = page.getByRole("group", { name: "Settings of text 1" });
+    await expect
+      .element(settings.getByRole("button", { name: "Font Inter", exact: true }))
+      .toBeVisible();
+    await expect
+      .element(settings.getByRole("button", { name: "Weight Semibold", exact: true }))
+      .toBeVisible();
+    await expect.element(settings.getByRole("radio", { name: "Align center" })).toBeVisible();
   });
 
   test("should put a text at a point of the image edge from its settings", async () => {

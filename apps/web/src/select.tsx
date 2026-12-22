@@ -228,7 +228,7 @@ export function Select<VALUE extends string>(props: {
   return (
     <div className={props.className ?? "field select"} style={props.style}>
       {!props.hideLabel && (
-        <span className="field-label">
+        <span className="field-label" id={`${listId}-label`}>
           {props.help ? <HelpTerm help={props.help}>{props.label}</HelpTerm> : props.label}
         </span>
       )}
@@ -237,6 +237,10 @@ export function Select<VALUE extends string>(props: {
         type="button"
         className={props.trigger ? "select-trigger-custom" : "select-trigger"}
         aria-label={props.hideLabel ? props.label : undefined}
+        // The visible label and the selected value name the trigger, such as "Font Inter"
+        aria-labelledby={
+          props.hideLabel || props.trigger ? undefined : `${listId}-label ${listId}-value`
+        }
         title={props.trigger ? props.label : undefined}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -252,7 +256,7 @@ export function Select<VALUE extends string>(props: {
         {props.trigger ?? (
           <>
             {selected?.icon}
-            <span className="select-value" style={selected?.labelStyle}>
+            <span className="select-value" id={`${listId}-value`} style={selected?.labelStyle}>
               {selected?.shortLabel ?? selected?.label ?? value}
             </span>
             {selected?.trailing}

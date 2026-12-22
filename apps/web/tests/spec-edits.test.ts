@@ -1886,7 +1886,7 @@ describe("image layers", () => {
     expect(windowsIn(result)[0]).toEqual({ ...window, x: 64, y: 120 });
   });
 
-  test("should take an image off its point of the image edge when it moves", () => {
+  test("should take an image off its point of the image edge and drop its margin when it moves", () => {
     // Arrange
     const spec = {
       layers: [
@@ -1905,7 +1905,7 @@ describe("image layers", () => {
     const result = moveItems(spec, scene, [{ kind: "image", index: 0 }], { dx: -354, dy: -388 });
 
     // Assert
-    expect(imagesIn(result)).toEqual([{ src: LOGO, margin: 8, x: 10, y: 12 }]);
+    expect(imagesIn(result)).toEqual([{ src: LOGO, x: 10, y: 12 }]);
   });
 
   test("should duplicate a layer a little below and right of it", () => {
