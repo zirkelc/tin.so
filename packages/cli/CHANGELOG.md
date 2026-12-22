@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.5.1](https://github.com/zirkelc/tin.so/compare/cli-v2.5.0...cli-v2.5.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **cli:** leave out the trailing empty lines of code, so that the editor link opens at the size of the image ([66cd43e](https://github.com/zirkelc/tin.so/commit/66cd43ea07d7b7fa455bce7646c02f0fe89bc8a7))
+
 ## [2.5.0](https://github.com/zirkelc/tin.so/compare/cli-v2.4.0...cli-v2.5.0) (2026-12-22)
 
 

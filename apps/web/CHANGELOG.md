@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.6.1](https://github.com/zirkelc/tin.so/compare/web-v2.6.0...web-v2.6.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **web:** drop the margin of a layer at a free place, and name the font, weight and align controls ([6939818](https://github.com/zirkelc/tin.so/commit/6939818d7723be9c910ffd7b558d7d76187b0130))
+
 ## [2.6.0](https://github.com/zirkelc/tin.so/compare/web-v2.5.0...web-v2.6.0) (2026-12-22)
 
 
