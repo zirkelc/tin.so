@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.5.1](https://github.com/zirkelc/tin.so/compare/core-v2.5.0...core-v2.5.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **core:** start the error of an invalid preset with "Invalid preset" ([aa349aa](https://github.com/zirkelc/tin.so/commit/aa349aafbf5d18170c8a3faea6cd764f133434c8))
+
 ## [2.5.0](https://github.com/zirkelc/tin.so/compare/core-v2.4.0...core-v2.5.0) (2026-12-22)
 
 
